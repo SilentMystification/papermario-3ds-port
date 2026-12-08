@@ -2125,7 +2125,7 @@ static void wq_pm_gpu_menu_dirty_set(void* a) { Wq_pm_gpu_menu_dirty_set* q = (W
 void pm_gpu_menu_dirty_set(void) { Wq_pm_gpu_menu_dirty_set q = { 0 }; pm_wq_post(wq_pm_gpu_menu_dirty_set, &q, sizeof q); }
 static void pm_gpu_menu_dirty_set_w(void) { menu_dirty = 1; menu_grey_top = 0; } /* MENUFL: the freeze open (pm_main.c:601) sends the top once */
 
-/* MN2: the top screen goes grey while the menu is open. One CPU pass over the top back buffer (BGR8, luma (77 r + 150 g + 29 b) >> 8 into all
+/* MN2: the top screen goes grey and dim while the menu is open. One CPU pass over the top back buffer (BGR8, luma (77 r + 150 g + 29 b) >> 9 into all
  * three bytes), then one data cache flush, then the swap shows it. Called at the pause and after each menu present (the transfer is done first). */
 void pm_gpu_shot_top(const char* name);
 void pm_gpu_menu_grey(void) {
@@ -2139,7 +2139,7 @@ void pm_gpu_menu_grey(void) {
     n = (size_t)w * h * 3;
     GSPGPU_InvalidateDataCache(fb, (u32)n); /* HWFIX: the display transfer wrote fb by DMA: drop stale cache lines before the CPU read */
     for (i = 0; i + 2 < n; i += 3) {
-        unsigned y = (77u * fb[i + 2] + 150u * fb[i + 1] + 29u * fb[i]) >> 8;
+        unsigned y = (77u * fb[i + 2] + 150u * fb[i + 1] + 29u * fb[i]) >> 9; /* half brightness: the pause dims and greys */
         fb[i] = (u8)y; fb[i + 1] = (u8)y; fb[i + 2] = (u8)y;
     }
     GSPGPU_FlushDataCache(fb, (u32)n);

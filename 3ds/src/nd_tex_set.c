@@ -15,6 +15,7 @@
 #include "nd_msnapw.h" /* NWS4C */
 #include "nd_fs.h"
 #include "nd_ds.h" /* NAT5T: NdTxR */
+#include "nd_dual.h" /* SHADE */
 #include "nd_sv.h" /* NSET1 */
 
 /* GLOB: definitions moved here from the former pm_gbi.c (layout only). */
@@ -121,7 +122,7 @@ static __attribute__((noinline)) void nd_tsz_set(unsigned tile, int uls, int ult
             if (tile != 0) return;
             nd_txw.td[0].valid = 0;
             nd_bo.cur = -1; /* GP3: defer pm_tex_load to nd_tile_bind(0) at first draw */
-            if (m1.valid && tex_shaded0(uls, ult)) return;
+            if (m1.valid && tex_shaded0(r)) return;
             m1.valid = 0;
             int x0 = uls >> 2;
             int y0 = ult >> 2;
@@ -452,18 +453,17 @@ __attribute__((noinline)) void tlut_v20(unsigned slot) {
                         }
 }
 
-__attribute__((cold, noinline)) int tex_shaded0(int uls, int ult) { /* NWS4B */
+__attribute__((cold, noinline)) int tex_shaded0(const NdTxR* r) { /* NWS4B */
             if (m1.valid && nd_txw.tst1.tile_fmt[0] == 2 && nd_txw.tst1.tile_siz[0] == 0 && nd_txw.tst1.tile_pal[0] != nd_txw.tst1.tile_pal[1] &&
-                nd_ap->in.tst[0] == G_CCMUX_TEXEL0 && nd_ap->in.tst[2] == G_CCMUX_TEXEL1 && /* NWS4B */
+                nd_shade_comb(r->cw0) && /* SHADE: the combine of this tile size, not of the applied snap */
                 m1.w > 0 && m1.h > 0) {
                 /* Tile 0 starts 256 texels in (the vertices carry that); the light offset moves only the shade index, which is one colour now (KZN04). */
-                (void)uls; (void)ult;
                 m1.valid = 0;
                 pm_gpu_flush();
                 nd_bo.x0 = m1.x0;
                 nd_bo.y0 = m1.y0;
                 nd_bo.fx = nd_bo.fy = 0.f;
-                if (load_shaded_sprite()) {
+                if (load_shaded_sprite(r)) {
                     if (PMDL("shadecen")) shc[2]++;
                     return 1;
                 }
@@ -509,7 +509,7 @@ int glyph_atlas_bound(void) {
  * with its own palette (cached as any sprite) and the shade is the mean of the 16 shade colours weighted by the sprite's use of each palette index
  * (opaque entries only), put through the first cycle with TEXEL1 = 1. pm_gbi_gv_at multiplies the vertex colour by it. */
 float dual_f[4];
-static void shade_mean(const void* sp, const void* sh) {
+static void shade_mean(const void* sp, const void* sh, const NdTxR* r) {
     unsigned cnt[256], cn16[16];
     if (PMDL("shadecen")) shc[13]++;
     memset(cnt, 0, sizeof cnt);
@@ -533,15 +533,17 @@ static void shade_mean(const void* sp, const void* sh) {
     }
     float t0[4] = { s_all[0], s_all[1], s_all[2], 1.f }, t1[4] = { 1.f, 1.f, 1.f, 1.f }, o[4];
     if (wsum > 0.f) { const float iw = 1.f / wsum; for (int q = 0; q < 3; q++) t0[q] = s[q] * iw; }
-    cc_cycle1(t0, t1, o);
+    uint32_t tst[16];
+    nd_comb_tst(r->cw0, r->cw1, 0, 0, tst); /* SHADE */
+    cc_cycle1_in(tst, r->prim, r->env, t0, t1, o);
     for (int q = 0; q < 4; q++) dual_f[q] = o[q];
 }
 
-int load_shaded_sprite(void) {
+int load_shaded_sprite(const NdTxR* r) {
     const void* sp = nd_tm.tlut_pal[nd_txw.tst1.tile_pal[1] & 15];
     const void* sh = nd_tm.tlut_pal[nd_txw.tst1.tile_pal[0] & 15];
     if (!sp || !sh) { if (PMDL("shadecen")) shc[4]++; return 0; }
-    shade_mean(sp, sh);
+    shade_mean(sp, sh, r);
     { const int ok = pm_tex_load_shaded(m1.src, m1.w, m1.h, m1.stride, sp); if (!ok && PMDL("shadecen")) shc[5]++; return ok; }
 }
 

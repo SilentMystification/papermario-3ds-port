@@ -540,6 +540,7 @@ void sfx_play_sound_at_position(s32 soundID, s32 flags, f32 posX, f32 posY, f32 
         s16 pan;
 
         sfx_get_spatialized_sound_params(posX, posY, posZ, &volume, &pan, flags);
+        if (soundID == SOUND_HIT_PLAYER_NORMAL) { extern void pm_log(const char* fmt, ...); pm_log("sfx e1: game request vol %d pan %d", (int)volume, (int)pan); } /* first strike probe */
         if (volume >= 0) {
             sfx_play_sound_with_params(soundID, volume, pan, 0);
         }

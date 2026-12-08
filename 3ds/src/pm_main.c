@@ -397,9 +397,22 @@ static unsigned pace_ticks;
 /* AU1b: the audio ticks of a step run at the kick point (entry of the main nuGfxTaskStart, after the game logic of the step), not at the top of
  * the iteration. pm_audio_step is called once per drawn step. The main loop calls it after pm_gfx_retrace when the step sent no main task. */
 static int au_kicked;
+static void* volatile au_step_tls; /* AUHITCH: the thread inside pm_step_run (its thread local block), NULL outside a step */
+static int au_pumped;
 unsigned pm_audio_last_n; /* DET: ticks of the last audio step, the detlog line reads and clears it */
 /* DET: switch det = the frame schedule is a function of the game steps only: no FS1 skip, no interp skip, 2 audio ticks a step. */
 static int pm_det_on(void) { static int v = -1; if (v < 0) v = pm_debug_has("det"); return v; }
+/* AUHITCH: a map load is one long step, and pm_audio_retraces drops the time above 6 ticks. The loaders call this between their parts, so
+ * the audio ticks go on during a load. It runs only on the thread of the current step (the thread that runs pm_audio_step), and not under
+ * det. No call site is reachable from an snd_* function: the engine reads the ROM with nuPiReadRom, which has none. */
+void pm_audio_pump(void) {
+    if (getThreadLocalStorage() != au_step_tls || pm_det_on()) return;
+    const unsigned n = pm_audio_retraces();
+    if (!n) return;
+    au_pumped = 1;
+    pace_ticks += n;
+    pm_audio_kick(n);
+}
 void pm_audio_step(void) {
     if (au_kicked) return;
     au_kicked = 1;
@@ -408,7 +421,7 @@ void pm_audio_step(void) {
     if (aulag < 0) { char kv[16]; aulag = pm_debug_value("aulag", kv, sizeof kv) > 0 ? atoi(kv) : 0; }
     if (aulag > 0 && !pm_det_on()) svcSleepThread((s64)aulag * 1000000LL);
     unsigned n = pm_det_on() ? 2u : pm_audio_retraces(); /* DET: 2 a step */
-    if (!n) pm_aud_zero_step(); /* AUDDROP census: a step with no audio tick */
+    if (!n && !au_pumped) pm_aud_zero_step(); /* AUDDROP census: a step with no audio tick */
     pm_audio_last_n = n;
     PH_ADD(C_ATICK, n);
     pace_ticks += n;
@@ -489,6 +502,7 @@ void pm_step_run(const LgCmd* c) {
     nuGfxCfb_ptr = (unsigned short*)c->cfb;
     pm_pad_step(&c->pad);
     au_kicked = 0;
+    au_pumped = 0; au_step_tls = getThreadLocalStorage(); /* AUHITCH */
     if (drew) {
         pm_gpu_begin(1);
         pm_gfx_retrace();
@@ -506,6 +520,7 @@ void pm_step_run(const LgCmd* c) {
     pm_warp_tick(c->frame);
     pm_fxtest_tick(c->frame); /* FX1a, switch fxtest */
     if (pm_debug_has("scripts") && c->frame % 120u == 0) pm_dump_scripts();
+    au_step_tls = NULL; /* AUHITCH */
     if (se.key) pm_wq_key(&k); /* the key frame goes after the step tail: the logic of the next step runs while it walks */
 }
 /* INTERP1: interpolation stays on only while the walks of a step fit (core 0 walks twice a step with fps60). Heavy: the last walk or the
@@ -559,8 +574,8 @@ void pm_frame_loop(void) {
     u64 fps_mark = 0;
     float fps = 0.f, fps_draw = 0.f; /* PT24: steps/s (internal) and drawn frames/s (external) */
     /* HUD2: bottom screen memory rows, refreshed at pm_opt.hud_ms (pm_mem_hud). */
-    extern void pm_mem_hud(char out[3][40]);
-    char mem[3][40] = {{0}};
+    extern void pm_mem_hud(char out[4][40]);
+    char mem[4][40] = {{0}};
     float frame_ms = 0.f;
     const u64 tick_hz = SYSCLOCK_ARM11;
     float stat_ms = 0.f;
@@ -986,7 +1001,7 @@ static void game_thread(void* arg) {
     pm_log_w("Paper Mario 3DS");
     pm_log_d("threads: game on core %d (svcGetProcessorID), log writer on core %d", (int)svcGetProcessorID(), pm_log_writer_core());
     pm_log_w("build %s git %s loglevel %d", PM_BUILD_STR, PM_GIT_HASH, pm_log_level());
-    pm_log_w("MODE = %s / 64MB cap (console region %uMB)", is_new ? "N3DS" : "O3DS", ram);
+    { extern int pm_qtm_available(void); pm_log_w("MODE = %s (console region %uMB), QTM RAM %s", is_new ? "N3DS" : "O3DS", ram, pm_qtm_available() ? "mapped 2 MiB" : "absent"); }
     if (sw[0] && sw[0] != '\n') pm_log("switches %s", sw);
     if (sw_cut) pm_log_e("switches: debug3ds.txt is longer than 255 bytes. The last word and the rest are cut. Use tour=@file for a long map list.");
     pm_options_init();

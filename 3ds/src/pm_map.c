@@ -73,7 +73,12 @@ static int shape_load_romfs(u8* buf, u32 size, const char* name, u32 base) {
     n_reloc = (u32)hdr[12] | ((u32)hdr[13] << 8) | ((u32)hdr[14] << 16) | ((u32)hdr[15] << 24);
     if (dsize != size) goto bad;
     if (fseek(f, (long)(16 + n_reloc * 4), SEEK_SET) != 0) goto bad;
-    if (fread(buf, 1, size, f) != size) goto bad;
+    for (k = 0; k < size; ) { /* AUHITCH: in parts, with the audio ticks between them */
+        const u32 c = size - k < 0x10000u ? size - k : 0x10000u;
+        if (fread(buf + k, 1, c, f) != c) goto bad;
+        k += c;
+        pm_audio_pump();
+    }
     if (fseek(f, 16, SEEK_SET) != 0) goto bad;
     for (k = 0; k < n_reloc; ) { /* the reloc list in chunks of 64 words: no heap, no full copy */
         u32 rb[64];
@@ -107,7 +112,9 @@ int pm_yay0_raw(const unsigned char* src, unsigned src_len, unsigned char* dst, 
 static int yay0_decode(const u8* src, u32 src_len, u8* dst, u32 dst_len) {
     int r;
     PH_PUSH(PH_YAY0);
+    pm_audio_pump(); /* AUHITCH */
     r = yay0_decode_raw(src, src_len, dst, dst_len);
+    pm_audio_pump();
     PH_ADD(C_YAYN, 1);
     PH_ADD(C_YAYB, dst_len >> 10);
     PH_POP();
@@ -363,15 +370,18 @@ void pm_btl_prefetch(s32 battleID, s32 stageID) {
 extern void __real_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType);
 extern void __real_set_game_mode(s16 mode);
 
+/* SCREEN e: the intro target's decode (state_intro.c, after its areaID and mapID are set): the same prefetch as a map change */
+void pm_intro_prefetch(void) { map_prefetch(); }
+
 s16 pm_warp_hook(s16 mode);
+void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch); /* SCREEN: game_modes.c */
 void pm_walk_drain(const char* why); /* nd_walk.c, CORE2-3b */
 void pm_tex_scene_begin(const char* name); /* ROOMTEX: pm_tex.c */
 void __wrap_set_game_mode(s16 mode) {
     { /* MTX8: CHANGE_MAP and WORLD free no scene data (state_init_change_map, state_init_world, set_game_mode_slot); the wait stays when the aspect
-       * flags that the walker reads (pm_wide, pm_stretch) change: for these two modes they follow the chapter map only (game_modes.c set_game_mode) */
-        extern int pm_wide, pm_wide_cfg, pm_stretch, pm_stretch_cfg; const s32 a_ = gGameStatusPtr->areaID, m_ = gGameStatusPtr->mapID;
-        const int ch_ = a_ >= 0 && a_ < (s32)ARRAY_COUNT(gAreas) && m_ >= 0 && m_ < gAreas[a_].mapCount && strcmp(gAreas[a_].maps[m_].id, "kmr_22") == 0;
-        const int w_ = pm_wide_cfg && !ch_, s_ = pm_stretch_cfg && !w_ && !ch_;
+       * flags that the walker reads (pm_wide, pm_stretch) change: the flags come from pm_aspect_for_mode (game_modes.c), the same call set_game_mode makes */
+        extern int pm_wide, pm_stretch; s32 w_, s_;
+        pm_aspect_for_mode(mode, &w_, &s_);
         if (!((mode == GAME_MODE_CHANGE_MAP || mode == GAME_MODE_WORLD) && w_ == pm_wide && s_ == pm_stretch)) pm_walk_read("mode", pm_walk_stamp()); } /* MTX1 */ /* a mode change loads and frees scene data */
     mode = pm_warp_hook(mode); /* slice W01 debug switches warp, story, preset */
     if (mode == GAME_MODE_ENTER_WORLD) pm_cheat_enter_world(); /* CHEATSAVE: the slot's cheat file (pm_cheatsave.c) */
@@ -397,12 +407,16 @@ void __wrap_set_game_mode(s16 mode) {
     __real_set_game_mode(mode);
 }
 
+int pm_isk_map; /* SCREEN d: 1 while the loaded map is in area isk (set in __wrap_load_map_by_IDs) */
 void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
     unsigned xt0 = pm_xf.on ? pm_ticks() : 0u; /* MAPX-1: the load and audio stage ticks of the xfer line */
     pm_walk_read("map", pm_walk_stamp()); /* MTX1: the reader entries only */
     pm_audio_join_at(0); /* AU2; MAPX-5b: the control job joins (it may read what the load writes); the mixer render queue is not drained: it reads only
                           * its own command ring and the sample data (docs/plans/AU2_design.md), and the ROM is in RAM. The drain waited about 100 ms on Azahar. */
     if (pm_xf.on) pm_xf.au_t += pm_ticks() - xt0;
+    { /* SCREEN d: the Dry Dry Ruins flag (cam_main.c pm_cam_isk_zoom), set at the load so the old map's fade keeps its camera */
+        pm_isk_map = (loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID) == AREA_ISK;
+    }
     {
         extern unsigned pm_pad_scans;
         pm_log_d("load map area %d map %d scan %u", areaID, mapID, pm_pad_scans);
@@ -453,5 +467,6 @@ u32 __wrap_dma_copy(u8* romStart, u8* romEnd, void* vramDest) {
         pm_mapdata_enter(gMapConfig->id);
         return 0;
     }
+    pm_audio_pump(); /* AUHITCH: asset, texture and sprite reads of a load */
     return __real_dma_copy(romStart, romEnd, vramDest);
 }

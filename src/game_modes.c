@@ -265,24 +265,41 @@ extern int pm_wide, pm_wide_cfg;
 static s32 chapter_native_on;
 
 static s32 is_chapter_map(void) {
-    return strcmp(gAreas[gGameStatusPtr->areaID].maps[gGameStatusPtr->mapID].id, "kmr_22") == 0;
+    const s32 a = gGameStatusPtr->areaID, m = gGameStatusPtr->mapID;
+    return a >= 0 && a < (s32)ARRAY_COUNT(gAreas) && m >= 0 && m < gAreas[a].mapCount && strcmp(gAreas[a].maps[m].id, "kmr_22") == 0;
+}
+
+/* SCREEN: the aspect flags for a game mode. Intro: Fullscreen (stretch 1) for every Resolution Mode. The demo loop (GAME_MODE_DEMO and
+ * every mode while demoState != DEMO_STATE_NONE): 4:3. Logos, title, file select, language select and the chapter screen: 4:3.
+ * Other modes: the user setting. pm_map.c __wrap_set_game_mode calls this too (the walker wait). */
+void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch) {
+    extern int pm_wide_cfg, pm_stretch_cfg;
+    s32 n43;
+    if (mode == GAME_MODE_INTRO) {
+        *wide = 0; *stretch = 1;
+        return;
+    }
+    /* F07-5: logos, title and file select keep 4:3; WIDE3: the chapter screen keeps 4:3 */
+    n43 = mode == GAME_MODE_DEMO || gGameStatusPtr->demoState != DEMO_STATE_NONE ||
+        mode == GAME_MODE_LOGOS || mode == GAME_MODE_TITLE_SCREEN || mode == GAME_MODE_LANGUAGE_SELECT || mode == GAME_MODE_END_LANGUAGE_SELECT ||
+        mode == GAME_MODE_FILE_SELECT || mode == GAME_MODE_END_FILE_SELECT || is_chapter_map();
+    *wide = pm_wide_cfg && !n43;
+    *stretch = pm_stretch_cfg && !*wide && !n43;
 }
 
 void set_game_mode(s16 mode) {
-    /* UA10: the intro cutscene (state_intro.c) plays in the native 4:3 view with wide on, like logos and title */
+    /* UA10: the intro cutscene (state_intro.c) plays Fullscreen (SCREEN: pm_aspect_for_mode) */
     extern void pm_log_d(const char* fmt, ...);
     s16 prevMode = CurGameMode;
     s32 prevWide = pm_wide;
     s32 chapter;
+    s32 w_, s_;
     CurGameMode = mode;
     chapter = is_chapter_map();
-    /* F07-5: logos, title and file select keep 4:3 */
-    /* WIDE3: the chapter screen keeps 4:3 like the intro */
-    {   /* FSUI1: logos, title, file select, intro and the chapter screen keep the Native picture in Widescreen and in Fullscreen */
-        const s32 n43 = mode == GAME_MODE_LOGOS || mode == GAME_MODE_TITLE_SCREEN || mode == GAME_MODE_LANGUAGE_SELECT || mode == GAME_MODE_END_LANGUAGE_SELECT ||
-            mode == GAME_MODE_FILE_SELECT || mode == GAME_MODE_END_FILE_SELECT || mode == GAME_MODE_INTRO || chapter;
-        extern int pm_stretch_cfg, pm_stretch, pm_wout;
-        pm_wide = pm_wide_cfg && !n43; pm_stretch = pm_stretch_cfg && !pm_wide && !n43; pm_wout = pm_wide || pm_stretch;
+    {   /* FSUI1, SCREEN: the flags of this mode */
+        extern int pm_stretch, pm_wout;
+        pm_aspect_for_mode(mode, &w_, &s_);
+        pm_wide = w_; pm_stretch = s_; pm_wout = pm_wide || pm_stretch;
     }
     if (pm_wide != prevWide) { /* INTROSNAP debug: the aspect changes with this mode */
         pm_log_d("aspect: wide %d -> %d mode %d", prevWide, pm_wide, mode);

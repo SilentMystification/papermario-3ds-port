@@ -6,7 +6,7 @@
 #include "pm_port.h"
 #include "pm_gpu_int.h"
 void pm_log_sink_kick(void); /* pm_log.c */
-volatile int pos_on, stats_on; /* set by pm_gpu_hud on the game thread: the Mario row and the stats row are drawn */
+volatile int pos_on, stats_on, qtm_on; /* set by pm_gpu_hud on the game thread: the Mario, stats and QTM rows are drawn */
 int frame_key = -1, frame_lay = -1; /* LOG5: pm_log_header_key of the drawn header, and the layout key; -1: not drawn yet */
 volatile int hud_new, foot_new;
 char foot_row[2][40]; /* BOTLAYOUT: footer rows 28 (map) and 29 (apt, model, build) */
@@ -104,7 +104,7 @@ static void hud_put_line(PrintConsole* c, int row, const char* s) {
 
 /* PI6: the game thread only copies the three HUD rows (no printf, no console call). pm_gpu_hud_flush draws them on the
  * log sink thread, at most 10 times per second. A HUD row written during a draw may show one update late. */
-static char hud_rows[7][40]; /* [0] fps, [1] memory, [2] VRAM, [3] ROOM, [4] to [6] the map block (rows 5 to 7) */
+static char hud_rows[8][40]; /* fps, memory, QTM (New 3DS only), VRAM, ROOM, then the 3 row map block */
 static char pos_row[40]; /* POSHUD: Mario's row, drawn after the map block when pos_on */
 static char stat_row[40]; /* stats: the stats row, drawn after the Mario row when stats_on */
 static void row_copy(char* d, const char* s) { strncpy(d, s ? s : "", 39); d[39] = 0; }
@@ -113,9 +113,10 @@ void pm_gpu_hud(const char* line0, const char* stats, char (*mem)[40], const cha
     if (menu_on) return; /* PT69: the menu owns all rows */
     row_copy(hud_rows[0], line0);
     row_copy(hud_rows[1], mem[0]);
-    row_copy(hud_rows[2], mem[1]);
-    row_copy(hud_rows[3], mem[2]);
-    for (int r = 0; r < 3; r++) row_copy(hud_rows[4 + r], map[r]);
+    qtm_on = mem[1][0] != 0;
+    int n = 2;
+    for (int r = qtm_on ? 1 : 2; r < 4; r++) row_copy(hud_rows[n++], mem[r]);
+    for (int r = 0; r < 3; r++) row_copy(hud_rows[n++], map[r]);
     pos_on = pos != NULL;
     if (pos) row_copy(pos_row, pos);
     stats_on = stats != NULL;
@@ -178,9 +179,9 @@ void pm_gpu_hud_flush(void) {
     wh = c->windowHeight;
     consoleSelect(c);
     if (hud) {
-        int r = 8;
+        int r = 8 + qtm_on;
         consoleSetWindow(c, 1, 1, 40, 7 + HUD_X); /* cursor row 1 is the top row of the screen */
-        for (int i = 0; i < 7; i++) hud_put_line(c, i + 1, hud_rows[i]);
+        for (int i = 0; i < 7 + qtm_on; i++) hud_put_line(c, i + 1, hud_rows[i]);
         if (pos_on) hud_put_line(c, r++, pos_row);
         if (stats_on) hud_put_line(c, r++, stat_row);
     }

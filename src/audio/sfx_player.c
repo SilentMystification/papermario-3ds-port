@@ -1017,6 +1017,7 @@ void au_sfx_try_sound(SoundManager* manager, SoundRequest* request, SoundManager
 }
 
 static void au_sfx_play_sound(SoundManager* manager, SoundPlayer* player, s8* readPos, SoundRequest* request, s32 priority, s32 exclusiveID) {
+    if ((request->soundID & SOUND_ID_LOWER) == SOUND_HIT_PLAYER_NORMAL) pm_log("sfx e1: player %d state %d vol %d", (int)(player - manager->players), (int)manager->state, (int)request->volume); /* first strike probe */
     if (manager->state == SND_MANAGER_STATE_ENABLED) {
         player->sefDataReadPos = readPos;
         player->sefReadStart = readPos;

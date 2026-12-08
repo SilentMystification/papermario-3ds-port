@@ -2,6 +2,7 @@
 #include "hud_element.h"
 #include "sprite.h"
 #include "game_modes.h"
+void pm_intro_prefetch(void); /* SCREEN e: pm_map.c */
 
 enum IntroStates {
     INTRO_INIT                  = 0x00000000,
@@ -47,6 +48,7 @@ void state_init_intro(void) {
             // hos_05 (Star Sanctuary)
             gGameStatusPtr->areaID = AREA_HOS;
             gGameStatusPtr->mapID = 5; //TODO hard-coded map ID
+            pm_intro_prefetch(); /* SCREEN e */
             gGameStatusPtr->entryID = 3;
             break;
         case 1:
@@ -68,6 +70,7 @@ void state_init_intro(void) {
             // hos_04 (Outside the Sanctuary)
             gGameStatusPtr->areaID = AREA_HOS;
             gGameStatusPtr->mapID = 4; //TODO hard-coded map ID
+            pm_intro_prefetch(); /* SCREEN e */
             gGameStatusPtr->entryID = 4;
             break;
         default:
