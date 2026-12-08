@@ -16,6 +16,7 @@
 static __attribute__((cold, noinline)) void dlc_wz_note(const DlcGrp* g, const float (*m)[4], int culled);
 #include "pm_port.h"
 #include "variables.h"
+#include "nd_rnggeom.h"
 /* DLC1: the static list compiler and the group runner (S3F-4: the former dlc include, inlined here, same unit) */
 /* DLC1: compile and replay of the map shape display lists (docs/plans/DLC.md, kind G). Included by the former pm_gbi.c after draw_tri, so it reads the statics of the interpreter.
  * `dlc` is always on,
@@ -651,7 +652,7 @@ void pm_gbi_dlcc(unsigned* o) {
     o[0] = dlc_c.hit + dlc_c.compile; o[1] = dlc_c.grp; o[2] = dlc_c.skip; o[3] = dlc_c.srep; o[4] = dlc_c.i_ring; o[5] = dlc_c.i_mat; o[6] = dlc_c.i_lit; o[7] = dlc_c.sfail + dlc_c.replay;
     o[8] = dbg_dsg; o[9] = dbg_seg;
 }
-/* S3N-3c: the static ranges of a shape list for nd_model_draw. The groups that nd_sg_try replays statically (box test, no lit group, room in the pools), one range per batch as
+/* S3N-3c: the static ranges of a shape list for nd_model_draw. The groups that nd_sg_try replays statically (box test, room in the pools), one range per batch as
  * dlc_static_group cuts them. No replay and no counters. Returns the count; -1 when nd_sg_try would not replay the list statically (the fallback); -2 when out is full. */
 int pm_gpu_grange_would(const float m[4][4], unsigned nidx, const unsigned short* idx);
 int pm_gpu_grange_why(const float m[4][4], unsigned nidx, const unsigned short* idx); /* S4-1 (diagnostic) */
@@ -768,8 +769,7 @@ int pm_dlc_native_ranges(const void* lv, uint32_t entry, NdRng* out, unsigned ma
     const float(*m)[4] = combined;
     if (nd_img_role_m(0, oml, omh) == ROLE_DEPTH) return dnr(5); /* gv_state_why: the z mark pass (fallback) */
     const int wzd = PMDL("wzcull"); /* FFOG: the diagnostic counts of the box test (dlc_wz_note) */
-    const u32 lm = G_TEXTURE_GEN;
-    const u32 bad = fogmix_on && !gv_fog_gpu_ok() ? G_FOG : 0;
+    const int lit_ok = gv_lit_ok(), fog_ok = !(fogmix_on && !gv_fog_gpu_ok());
     unsigned n = 0, gmi = GV_NONE;
     int gmi_ready = 0;
     uint64_t vm = 0;
@@ -781,13 +781,7 @@ int pm_dlc_native_ranges(const void* lv, uint32_t entry, NdRng* out, unsigned ma
         if (k < 64u) vm |= 1ull << k;
         const u32 gg = (entry & g->am) | g->om;
         if (!g->sd || !g->nbat || !g->bat_q) return dnr(6);
-        if (gg & (G_LIGHTING | bad)) return dnr(7); /* lit groups run through the GPU lights path (S3N later row) */
-        u32 x = gg;
-        for (unsigned q = 0; q < g->ng; q++) {
-            const u32* op = e->gop[g->goff + q];
-            x = (x & op[0]) | op[1];
-            if ((x & (G_LIGHTING | bad)) || (x & lm) != (gg & lm)) return dnr(7);
-        }
+        if (!nd_rng_geom_ok(gg, (const uint32_t (*)[2])(e->gop + g->goff), g->ng, lit_ok, fog_ok)) return dnr(7); /* BEHAVFIX: a lit group is a pm5 draw */
         if (!pm_gpu_gidx_room(3u * g->sn) || !pm_gpu_gv_room(g->nvtx + 3u * g->ntri)) return dnr(8);
         if (!pm_gpu_grange_native_would(m, 3u * g->sn, g->sd)) { int w = pm_gpu_grange_why(m, 3u * g->sn, g->sd); return dnr(w ? 10 + w : 9); } /* S4-1: 11 gv or gpu off, 12 zmark, 13 decal and blend, 14 wide, 15 ring */ /* the walker's grange refuses: the group runs on the ring path (not a static draw) */
         if (!gmi_ready) { gmi = dlc_gmi(); gmi_ready = 1; }
