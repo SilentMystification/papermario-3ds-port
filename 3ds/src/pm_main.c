@@ -394,9 +394,22 @@ static unsigned pace_ticks;
 /* AU1b: the audio ticks of a step run at the kick point (entry of the main nuGfxTaskStart, after the game logic of the step), not at the top of
  * the iteration. pm_audio_step is called once per drawn step. The main loop calls it after pm_gfx_retrace when the step sent no main task. */
 static int au_kicked;
+static void* volatile au_step_tls; /* AUHITCH: the thread inside pm_step_run (its thread local block), NULL outside a step */
+static int au_pumped;
 unsigned pm_audio_last_n; /* DET: ticks of the last audio step, the detlog line reads and clears it */
 /* DET: switch det = the frame schedule is a function of the game steps only: no FS1 skip, no interp skip, 2 audio ticks a step. */
 static int pm_det_on(void) { static int v = -1; if (v < 0) v = pm_debug_has("det"); return v; }
+/* AUHITCH: a map load is one long step, and pm_audio_retraces drops the time above 6 ticks. The loaders call this between their parts, so
+ * the audio ticks go on during a load. It runs only on the thread of the current step (the thread that runs pm_audio_step), and not under
+ * det. No call site is reachable from an snd_* function: the engine reads the ROM with nuPiReadRom, which has none. */
+void pm_audio_pump(void) {
+    if (getThreadLocalStorage() != au_step_tls || pm_det_on()) return;
+    const unsigned n = pm_audio_retraces();
+    if (!n) return;
+    au_pumped = 1;
+    pace_ticks += n;
+    pm_audio_kick(n);
+}
 void pm_audio_step(void) {
     if (au_kicked) return;
     au_kicked = 1;
@@ -405,7 +418,7 @@ void pm_audio_step(void) {
     if (aulag < 0) { char kv[16]; aulag = pm_debug_value("aulag", kv, sizeof kv) > 0 ? atoi(kv) : 0; }
     if (aulag > 0 && !pm_det_on()) svcSleepThread((s64)aulag * 1000000LL);
     unsigned n = pm_det_on() ? 2u : pm_audio_retraces(); /* DET: 2 a step */
-    if (!n) pm_aud_zero_step(); /* AUDDROP census: a step with no audio tick */
+    if (!n && !au_pumped) pm_aud_zero_step(); /* AUDDROP census: a step with no audio tick */
     pm_audio_last_n = n;
     PH_ADD(C_ATICK, n);
     pace_ticks += n;
@@ -486,6 +499,7 @@ void pm_step_run(const LgCmd* c) {
     nuGfxCfb_ptr = (unsigned short*)c->cfb;
     pm_pad_step(&c->pad);
     au_kicked = 0;
+    au_pumped = 0; au_step_tls = getThreadLocalStorage(); /* AUHITCH */
     if (drew) {
         pm_gpu_begin(1);
         pm_gfx_retrace();
@@ -503,6 +517,7 @@ void pm_step_run(const LgCmd* c) {
     pm_warp_tick(c->frame);
     pm_fxtest_tick(c->frame); /* FX1a, switch fxtest */
     if (pm_debug_has("scripts") && c->frame % 120u == 0) pm_dump_scripts();
+    au_step_tls = NULL; /* AUHITCH */
     if (se.key) pm_wq_key(&k); /* the key frame goes after the step tail: the logic of the next step runs while it walks */
 }
 /* INTERP1: interpolation stays on only while the walks of a step fit (core 0 walks twice a step with fps60). Heavy: the last walk or the

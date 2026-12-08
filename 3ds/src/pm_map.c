@@ -73,7 +73,12 @@ static int shape_load_romfs(u8* buf, u32 size, const char* name, u32 base) {
     n_reloc = (u32)hdr[12] | ((u32)hdr[13] << 8) | ((u32)hdr[14] << 16) | ((u32)hdr[15] << 24);
     if (dsize != size) goto bad;
     if (fseek(f, (long)(16 + n_reloc * 4), SEEK_SET) != 0) goto bad;
-    if (fread(buf, 1, size, f) != size) goto bad;
+    for (k = 0; k < size; ) { /* AUHITCH: in parts, with the audio ticks between them */
+        const u32 c = size - k < 0x10000u ? size - k : 0x10000u;
+        if (fread(buf + k, 1, c, f) != c) goto bad;
+        k += c;
+        pm_audio_pump();
+    }
     if (fseek(f, 16, SEEK_SET) != 0) goto bad;
     for (k = 0; k < n_reloc; ) { /* the reloc list in chunks of 64 words: no heap, no full copy */
         u32 rb[64];
@@ -107,7 +112,9 @@ int pm_yay0_raw(const unsigned char* src, unsigned src_len, unsigned char* dst, 
 static int yay0_decode(const u8* src, u32 src_len, u8* dst, u32 dst_len) {
     int r;
     PH_PUSH(PH_YAY0);
+    pm_audio_pump(); /* AUHITCH */
     r = yay0_decode_raw(src, src_len, dst, dst_len);
+    pm_audio_pump();
     PH_ADD(C_YAYN, 1);
     PH_ADD(C_YAYB, dst_len >> 10);
     PH_POP();
@@ -453,5 +460,6 @@ u32 __wrap_dma_copy(u8* romStart, u8* romEnd, void* vramDest) {
         pm_mapdata_enter(gMapConfig->id);
         return 0;
     }
+    pm_audio_pump(); /* AUHITCH: asset, texture and sprite reads of a load */
     return __real_dma_copy(romStart, romEnd, vramDest);
 }
