@@ -150,43 +150,43 @@ MusicTriggeredSound MusicSounds[] = {
     }
 };
 
-// TODO: figure out how to make struct properly
-EnvelopePreset SFXEnvelopeFast = {
-    .count = 1,
-    .offsets = { { 0x08, 0x12 } },
+/* The preset offsets are relative to the preset, so header and data must be one object. As two globals the data had no reference:
+ * --gc-sections dropped it and the offsets read the neighbouring symbols. */
+#define ENV_PRESET(n) struct { EnvelopePreset preset; u8 data[n]; }
+_Static_assert(sizeof(EnvelopePreset) == 8, "envelope offsets start at 8");
+
+static ENV_PRESET(14) SFXEnvelopeFast = {
+    .preset = { .count = 1, .offsets = { { 0x08, 0x12 } } },
+    .data = {
+        // press
+        ENV_TIME_290MS,     127,
+        ENV_TIME_900MS,     127,
+        ENV_TIME_1S,        95,
+        ENV_TIME_3S,        0,
+        ENV_CMD_END,        0,
+        // release
+        ENV_TIME_1400MS,    0,
+        ENV_CMD_END,        0
+    },
 };
 
-u8 SFXEnvelopeFastData[] = {
-    // press
-    ENV_TIME_290MS,     127,
-    ENV_TIME_900MS,     127,
-    ENV_TIME_1S,        95,
-    ENV_TIME_3S,        0,
-    ENV_CMD_END,        0,
-    // release
-    ENV_TIME_1400MS,    0,
-    ENV_CMD_END,        0
-};
-
-EnvelopePreset SFXEnvelopeSlow = {
-    .count = 1,
-    .offsets = { { 0x08, 0x1A } },
-};
-
-u8 SFXEnvelopeSlowData[] = {
-    // press
-    ENV_TIME_290MS,     127,
-    ENV_TIME_1800MS,    127,
-    ENV_TIME_290MS,     63,
-    ENV_TIME_1100MS,    31,
-    ENV_TIME_1100MS,    15,
-    ENV_TIME_1100MS,    7,
-    ENV_TIME_1100MS,    3,
-    ENV_TIME_450MS,     0,
-    ENV_CMD_END,        0,
-    // release
-    ENV_TIME_450MS,     0,
-    ENV_CMD_END,        0,
+static ENV_PRESET(22) SFXEnvelopeSlow = {
+    .preset = { .count = 1, .offsets = { { 0x08, 0x1A } } },
+    .data = {
+        // press
+        ENV_TIME_290MS,     127,
+        ENV_TIME_1800MS,    127,
+        ENV_TIME_290MS,     63,
+        ENV_TIME_1100MS,    31,
+        ENV_TIME_1100MS,    15,
+        ENV_TIME_1100MS,    7,
+        ENV_TIME_1100MS,    3,
+        ENV_TIME_450MS,     0,
+        ENV_CMD_END,        0,
+        // release
+        ENV_TIME_450MS,     0,
+        ENV_CMD_END,        0,
+    },
 };
 
 // looks like envelope data, but it's not aligned and not used
@@ -195,22 +195,22 @@ s32 D_800783B0[] = {
 };
 
 EnvelopePreset* SFXEnvelopePresets[] = {
-    &SFXEnvelopeFast,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow,
-    &SFXEnvelopeSlow
+    &SFXEnvelopeFast.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset,
+    &SFXEnvelopeSlow.preset
 };
 
 void (*SefCmdHandlers[])(SoundManager*, SoundPlayer*) = {
@@ -324,18 +324,22 @@ u16 PerceptualVolumeLevels[] = {
     [VOL_LEVEL_FULL] AU_MAX_BUS_VOLUME, // 100.0 %
 };
 
-// TODO: figure out how to make struct properly
-EnvelopePreset DummyInstrumentEnvelope = {
-    .count = 1,
-    .offsets = { { 0x8, 0xC } }, // EnvelopePressDefault, EnvelopePressDefault
+DummyEnvelopePreset DummyInstrumentEnvelope = {
+    .preset = { .count = 1, .offsets = { { 0x8, 0xC } } },
+    .data = {
+        // press
+        ENV_TIME_280MS, 127,
+        ENV_CMD_END, 0,
+        // release
+        ENV_TIME_550MS, 0,
+        ENV_CMD_END, 0
+    },
 };
 
-u8 EnvelopePressDefault[] = {
+// press at 0, release at 4 (au_get_instrument reads both from this one array)
+u8 EnvelopePressDefault[8] = {
     ENV_TIME_280MS, 127,
-    ENV_CMD_END, 0
-};
-
-u8 EnvelopeReleaseDefault[] = {
+    ENV_CMD_END, 0,
     ENV_TIME_550MS, 0,
     ENV_CMD_END, 0
 };
@@ -1732,8 +1736,9 @@ static void au_SEFCmd_17_PlaySound(SoundManager* manager, SoundPlayer* player) {
 
     for (i = 0; i < ARRAY_COUNT(manager->customCmdList); i++) {
         if (manager->customCmdList[i].data[0] == 0) {
-            manager->customCmdList[i].data[0] = buf[1] + (buf[0] << 8);
-            manager->customCmdList[i].data[1] = buf[3] + (buf[2] << 8);
+            /* file (big-endian) byte order: au_sfx_try_sound reads this entry like one in the SEF file */
+            manager->customCmdList[i].data[0] = AU_BE16(buf[1] + (buf[0] << 8));
+            manager->customCmdList[i].data[1] = AU_BE16(buf[3] + (buf[2] << 8));
             break;
         }
     }
