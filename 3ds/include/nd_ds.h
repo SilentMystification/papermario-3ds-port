@@ -8,7 +8,7 @@
 #include "nd_int.h"
 #include "nd_fs.h"
 
-typedef struct NdTxR { uint32_t tile; int32_t uls, ult, lrs, lrt; const uint8_t* src; int32_t w, h, stride, x0; const void* pal; int32_t pal_n; const void* timg; uint32_t m1v; const uint8_t* m1src; int32_t m1stride, m1w, m1h, m1x0, m1y0; } NdTxR; /* NAT5T */
+typedef struct NdTxR { uint32_t tile; int32_t uls, ult, lrs, lrt; const uint8_t* src; int32_t w, h, stride, x0; const void* pal; int32_t pal_n; const void* timg; uint32_t m1v; const uint8_t* m1src; int32_t m1stride, m1w, m1h, m1x0, m1y0; uint32_t cw0, cw1, prim, env; } NdTxR; /* NAT5T; SHADE: the combine words and colours at this tile size */
 
 typedef struct NdDs {
     NdWs w;

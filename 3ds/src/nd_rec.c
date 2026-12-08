@@ -605,6 +605,7 @@ static uint32_t txr_take(uint32_t a, uint32_t b) { /* NAT5T, core 1: the window 
     if (tile == 0u) nd_texw0(t, &s->tm, s->w.timg, uls, ult, lrs, lrt, &wn); else nd_texw1(t, &s->tm, s->w.timg, uls, ult, lrs, lrt, &wn);
     r->tile = tile; r->uls = uls; r->ult = ult; r->lrs = lrs; r->lrt = lrt; r->src = wn.src; r->w = wn.w; r->h = wn.h; r->stride = wn.stride; r->x0 = wn.x0;
     r->pal = s->tm.tlut_pal[t->tile_pal[tile] & 15] ? s->tm.tlut_pal[t->tile_pal[tile] & 15] : s->w.tlut; r->pal_n = s->w.tlut_n; r->timg = s->w.timg;
+    r->cw0 = s->w.comb_w0; r->cw1 = s->w.comb_w1; r->prim = s->w.prim; r->env = s->w.envc; /* SHADE: core 0 applies its snap at a draw, so tex_shaded0 cannot read them there */
     if (tile == 1u && t->tile_fmt[1] == 2 && t->tile_siz[1] == 0 && s->tm.ld_valid && s->w.timg) { r->m1v = 1; r->m1src = (const uint8_t*)s->w.timg + (size_t)s->tm.ld_y * (size_t)t->timg_stride + (size_t)s->tm.ld_x;
         r->m1stride = t->timg_stride * 2; r->m1w = ((lrs - uls) >> 2) + 1; r->m1h = ((lrt - ult) >> 2) + 1; r->m1x0 = uls >> 2; r->m1y0 = ult >> 2; } /* tex_tile1 :457-466 */
     return (uint32_t)(uintptr_t)r; }

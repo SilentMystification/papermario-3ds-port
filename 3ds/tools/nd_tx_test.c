@@ -17,6 +17,7 @@
 #include "nd_gbi.h"
 #include "nd_ds.h" /* NAT4A: the test state of run_one */
 #include "nd_tx.h"
+#include "nd_dual.h"
 
 /* the redirect target of the macro form: gMainGfxPos is the top-level packet pointer (nd_gbi.h D9) */
 Gfx* gMainGfxPos;
@@ -168,6 +169,31 @@ static int same(const Res* a, const Res* b) {
         && a->nmo == b->nmo && memcmp(a->mo, b->mo, sizeof a->mo) == 0 && memcmp(&a->ds, &b->ds, sizeof a->ds) == 0; /* NAT4K */
 }
 
+/* SHADE: the tile size record of tile 0 carries the combine words and the colours that are current at that tile size (tex_shaded0). */
+static void m_shade(void) {
+    gDPSetCombineLERP(gMainGfxPos++, TEXEL0, 0, TEXEL1, 0, 0, 0, 0, TEXEL0, TEXEL0, 0, TEXEL1, 0, 0, 0, 0, TEXEL0);
+    gDPSetPrimColor(gMainGfxPos++, 0, 0, 1, 2, 3, 4);
+    gDPSetEnvColor(gMainGfxPos++, 5, 6, 7, 8);
+    m_tsz();
+}
+static void m_plain(void) {
+    gDPSetCombineMode(gMainGfxPos++, G_CC_DECALRGBA, G_CC_DECALRGBA);
+    m_tsz();
+}
+static const NdTxR* last_txr(void) {
+    for (unsigned i = nulog; i-- > 0u;) if (ulog[2u * i] == ND_FS_W0(ND_FS_TXR, 0)) return (const NdTxR*)(uintptr_t)ulog[2u * i + 1u];
+    return 0;
+}
+static int shade_rec(void) {
+    static Res a;
+    run_one(m_shade, &a);
+    const NdTxR* r = last_txr();
+    if (!r || r->cw0 != a.ds.w.comb_w0 || r->cw1 != a.ds.w.comb_w1 || r->prim != 0x01020304u || r->env != 0x05060708u || !nd_shade_comb(r->cw0)) return 0;
+    run_one(m_plain, &a);
+    r = last_txr();
+    return r && r->cw0 == a.ds.w.comb_w0 && !nd_shade_comb(r->cw0);
+}
+
 typedef struct { const char* name; void (*mac)(void); void (*nat)(void); } Shape;
 static const Shape shapes[] = {
     { "img", m_img, n_img }, { "tile", m_tile, n_tile }, { "ldtile", m_ldtile, n_ldtile }, { "tsz", m_tsz, n_tsz },
@@ -191,6 +217,7 @@ int main(void) {
         if (!same(&a, &b)) { printf("texunit FAIL %s\n", shapes[i].name); return 1; }
         ok++;
     }
+    if (!shade_rec()) { printf("texunit FAIL shade record\n"); return 1; }
     printf("texunit ok %u/%u\n", ok, n);
     return 0;
 }
