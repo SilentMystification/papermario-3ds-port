@@ -118,7 +118,9 @@ c += ['};', 'const int pm_map_rst_n = %d;' % len(owners)]
 c += ['#include "ovl_tags.h"', 'extern unsigned char __ov_d0[], __ov_d1[];']
 c += ['extern unsigned char __ov_%s_d0[], __ov_%s_d1[], __ov_%s_b0[], __ov_%s_b1[];' % ((o,) * 4) for o in sorted(ovl)]
 c += ['const PmOvlRst pm_ovl_rst[] = {']
-c += ['    { PM_OVL_TAG_%s, __ov_%s_d0, __ov_%s_d1, __ov_%s_b0, __ov_%s_b1 },' % ((o,) * 5) for o in sorted(ovl)]
+# the tag of a --defsym range is the address of the zeroed block (stub_include/ovl_tags.h)
+tag = lambda o: '(unsigned)(unsigned long)__ov_%s_b0' % o if re.match(r'^(world_partner_\w+|pause|filemenu)$', o) else 'PM_OVL_TAG_' + o
+c += ['    { %s, __ov_%s_d0, __ov_%s_d1, __ov_%s_b0, __ov_%s_b1 },' % ((tag(o),) + (o,) * 4) for o in sorted(ovl)]
 c += ['};', 'const int pm_ovl_rst_n = %d;' % len(ovl),
       'unsigned char* const pm_ovl_data0 = __ov_d0;', 'unsigned char* const pm_ovl_data1 = __ov_d1;']
 put(os.path.join(root, '3ds', 'src', 'map_restore_table.c'), '\n'.join(c) + '\n')
