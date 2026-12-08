@@ -781,7 +781,7 @@ int pm_dlc_native_ranges(const void* lv, uint32_t entry, NdRng* out, unsigned ma
         if (k < 64u) vm |= 1ull << k;
         const u32 gg = (entry & g->am) | g->om;
         if (!g->sd || !g->nbat || !g->bat_q) return dnr(6);
-        if (!nd_rng_geom_ok(gg, (const uint32_t (*)[2])(e->gop + g->goff), g->ng, lit_ok, fog_ok)) return dnr(7); /* BEHAVFIX: a lit group is a pm5 draw */
+        if (!nd_rng_geom_ok(gg, (const uint32_t (*)[2])(e->gop + g->goff), e->o.gat + g->goff, g->ng, g->sn, lit_ok, fog_ok)) return dnr(7); /* BEHAVFIX: a lit group is a pm5 draw */
         if (!pm_gpu_gidx_room(3u * g->sn) || !pm_gpu_gv_room(g->nvtx + 3u * g->ntri)) return dnr(8);
         if (!pm_gpu_grange_native_would(m, 3u * g->sn, g->sd)) { int w = pm_gpu_grange_why(m, 3u * g->sn, g->sd); return dnr(w ? 10 + w : 9); } /* S4-1: 11 gv or gpu off, 12 zmark, 13 decal and blend, 14 wide, 15 ring */ /* the walker's grange refuses: the group runs on the ring path (not a static draw) */
         if (!gmi_ready) { gmi = dlc_gmi(); gmi_ready = 1; }
