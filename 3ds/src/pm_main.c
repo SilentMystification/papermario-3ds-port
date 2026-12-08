@@ -924,6 +924,12 @@ static void dev_start(void) {
     dc.log_path = "sdmc:/3ds/PaperMario/log.txt";
     dc.report_path = "sdmc:/3ds/PaperMario/crash.txt";
     dc.files_dir = "queue"; /* sdmc:/3ds/PaperMario/queue: the only folder the PC can write (files, queue commands) */
+    unsigned soc_bytes = 0;
+    void* soc = pm_soc_buffer(&soc_bytes); /* libctru socInit needs a normal-heap block (pm_mem.c HW1); the malloc heap here is linear */
+    if (soc != NULL && soc_bytes >= 0x20000) {
+        dc.soc_buffer = soc;
+        dc.soc_buffer_size = soc_bytes;
+    }
     dc.on_relaunch = dev_on_relaunch;
     dc.log = dev_log;
     int32_t rc = devupdate_start(&dc);
