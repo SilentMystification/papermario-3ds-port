@@ -38,6 +38,10 @@ void update_encounters_neutral(void);
 void update_player(void);
 void update_input(void);
 void clear_input(void);
+void pm_cheat_tick(void);
+void pm_cheat_set(int k, int on);
+void pm_cheat_moon_set(int on);
+int pm_cheat_action_on(void);
 API_CALLABLE(BasicAI_Main);
 
 static DisplayContext dc;
@@ -165,6 +169,16 @@ static void launch_scene(s32 scene) {
     state_step_demo();
 }
 
+/* The user left a game with every cheat on and the title ran into the demo. */
+static void cheats_on(void) {
+    int k;
+
+    for (k = 0; k < 6; k++) {
+        pm_cheat_set(k, 1);
+    }
+    pm_cheat_moon_set(1);
+}
+
 /* gRandSeed after the launch of each demo scene, and after the step that ends the loop (it sets no seed). */
 static int seeds(u32 boot) {
     s32 n;
@@ -186,6 +200,9 @@ static int trace(int mode, u32 seed, int script, int noise, int steps) {
     gRandSeed = seed; /* the seed of this boot (pm_os.c osGetCount salt) */
     gGameStatusPtr->contBitPattern = 1;
     clear_input();
+    if (getenv("MT_CHEATS")) {
+        cheats_on();
+    }
     launch_scene(demos[script].scene);
     init_camera();
     init_player();
@@ -219,6 +236,7 @@ static int trace(int mode, u32 seed, int script, int noise, int steps) {
         }
         follow_player();
         rand_int(1); /* the end of step_game_loop */
+        pm_cheat_tick(); /* pm_warp_tick, after the game logic of the step */
 
         if (s == 0) {
             startX = ps->pos.x;
@@ -291,6 +309,10 @@ static int input(void) {
     mt_pad.button = BUTTON_START;
     update_input();
     CHECK(gGameStatusPtr->demoState == DEMO_STATE_CHANGE_MAP, "start ends the demo");
+    cheats_on();
+    CHECK(!pm_cheat_action_on(), "perfect action commands in the demo");
+    gGameStatusPtr->demoState = DEMO_STATE_NONE;
+    CHECK(pm_cheat_action_on(), "perfect action commands outside the demo");
     return fail;
 }
 

@@ -14,7 +14,8 @@ SRC="src/43F0.c src/input.c src/evt/demo_api.c src/evt/evt.c src/evt/script_list
  src/world/action/hammer.c src/world/action/hit_lava.c src/world/action/hit_fire.c src/world/action/knockback.c src/world/action/spin_jump.c
  src/world/action/tornado_jump.c src/world/action/use_tweester.c src/world/action/use_munchlesia.c src/world/action/use_spinning_flower.c
  src/world/action/sneaky_parasol.c src/enemy_ai.c src/npc.c src/npc_collision.c src/encounter.c src/cam_main.c src/cam_mode_no_interp.c
- src/os/perspective.c src/os/lookatref.c src/os/guOrtho.c src/os/sins.c src/os/coss.c 3ds/src/pm_gu.c"
+ src/os/perspective.c src/os/lookatref.c src/os/guOrtho.c src/os/sins.c src/os/coss.c 3ds/src/pm_gu.c
+ 3ds/src/pm_dbg_game.c"
 OBJS=""
 for f in $SRC 3ds/tests/movetest/mt_sim.c 3ds/tests/movetest/mt_stubs.c 3ds/tests/movetest/mt_noop.c; do
     o=$OUT/$(echo $f | tr / _ | sed 's/\.c$/.o/')

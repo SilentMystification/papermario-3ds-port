@@ -39,6 +39,9 @@ done
 trace $S 0 0x9e3779b1 0 boot2; cmp -s $D/native $D/boot2 || fail "the boot seed changes the demo"
 # 4: the console pad (no A, B, Z, Start) changes nothing in the demo
 trace $S 0 1 1 noise; cmp -s $D/native $D/noise || fail "the console pad changes the demo"
+# 5: cheats left on in RAM (speed x2, no battles, moon jump, infinite HP, FP, star power) change nothing in the demo
+MT_CHEATS=1 $S trace 0 1 0 0 270 > $D/cheats 2> $D/cheats.err || { grep -m3 FAIL $D/cheats; fail "cheat trace"; }
+cmp -s $D/native $D/cheats || fail "a cheat changes the demo: $(cmp $D/native $D/cheats)"
 # seeded faults: <name> <file> <sed script>
 seed() {
     mkdir -p $D/$1/$(dirname $2)
@@ -54,11 +57,27 @@ trace $D/target/b/mt_sim 1 1 0 target_s; cmp -s $D/native $D/target_s && fail "s
 seed demoseed src/state_demo.c '/gRandSeed = DemoRandSeeds/d'
 trace $D/demoseed/b/mt_sim 0 1 0 boot1_s; trace $D/demoseed/b/mt_sim 0 0x9e3779b1 0 boot2_s
 cmp -s $D/boot1_s $D/boot2_s && fail "seed demoseed: the boot seed was not seen"
-# 5: a skipped draw. Draw code calls the random number generator, so the demo loop skips no draw.
+seed cheat 3ds/src/pm_dbg_game.c 's/if (demo_on()) { spd.on = 0; return; }//'
+MT_CHEATS=1 $D/cheat/b/mt_sim trace 0 1 0 0 270 > $D/cheat_s 2> $D/cheat_s.err
+cmp -s $D/native $D/cheat_s && fail "seed cheat: a cheat in the demo was not seen"
+# a skipped draw. Draw code calls the random number generator, so the demo loop skips no draw.
 gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o $D/fskip 3ds/tests/movetest/mt_fskip.c && $D/fskip || fail fskip
 grep -q 'pm_fs1_allowed(pm_demo_state())) {' 3ds/src/pm_main.c || fail "pm_main.c FS1 does not ask pm_fs1_allowed"
 # the other logic reads of a screen position use the N64 view
 [ "$(grep -c 'pm_get_logic_screen_coords(' src/battle/camera.c)" = 2 ] && [ "$(grep -c 'pm_get_logic_screen_coords(' src/battle/partner/parakarry.c)" = 2 ] &&
     grep -q 'pm_get_logic_screen_coords(' src/world/common/enemy/ai/SpinyAI.inc.c && grep -q 'pm_get_logic_screen_coords(' src/world/area_mgm/mgm_02/npc.c ||
     fail "a logic site reads the drawn screen position"
-echo "movetest ok: 270 steps equal over runs, 3 display modes, 2 boot seeds, pad noise; 18 N64 scene seeds; 12 demo scripts; freeze grid $(wc -l < $D/freeze0) points equal; 3 seeded faults seen"
+# 6: byte order of the collision and camera zone data of every map (the port swap, then the real loader)
+{ printf '#include "common.h"\n#include <string.h>\nstatic void swap_hit_section(u8* hit, u32 size, u32 off);\n'
+  for fn in rbe w32 swap_u32s swap_u16s swap_hit_section swap_hit_file; do
+      tr -d '\r' < 3ds/src/pm_map.c | awk -v f=" $fn" '/^static / && index($0, f "(") && !/;$/ { on = 1 } on { print } on && /^}/ { exit }'
+  done
+  printf 'void mt_swap_hit_file(u8* hit, u32 size) { swap_hit_file(hit, size); }\n'; } > $D/hitswap.c
+HF="-m32 -w -O1 -msse2 -mfpmath=sse -ffp-contract=off -ffunction-sections -fdata-sections -fsigned-char -fno-strict-aliasing -fwrapv -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -DVERSION=us -D_MIPS_SZLONG=32 -Dnullptr=NULL -I 3ds/include -I 3ds/stub_include -I 3ds/tools/gbi_inc -I include -I src -I assets/us -I ver/us/build/include"
+gcc $HF -Wl,--gc-sections -o $D/mt_hit 3ds/tests/movetest/mt_hit.c $D/hitswap.c src/collision.c -lm || fail "hit build"
+$D/mt_hit assets/us/mapfs/geom/*_hit.bin || fail "hit data"
+sed '/swap_u16s(hit + vertOff, numVerts \* 3);/d' $D/hitswap.c > $D/hitswap_s.c
+cmp -s $D/hitswap.c $D/hitswap_s.c && fail "seed hit changed nothing"
+gcc $HF -Wl,--gc-sections -o $D/mt_hit_s 3ds/tests/movetest/mt_hit.c $D/hitswap_s.c src/collision.c -lm || fail "seed hit build"
+$D/mt_hit_s assets/us/mapfs/geom/mac_00_hit.bin > $D/hit_s.txt && fail "seed hit: unswapped vertices were not seen"
+echo "movetest ok: 270 steps equal over runs, 3 display modes, 2 boot seeds, pad noise; 18 N64 scene seeds; 12 demo scripts; freeze grid $(wc -l < $D/freeze0) points equal; cheats off in the demo; 5 seeded faults seen"
