@@ -1,7 +1,5 @@
 #include "common.h"
 #include "camera.h"
-#include "game_modes.h" /* SCREEN: GAME_MODE_BATTLE in pm_cam_isk_zoom */
-void pm_cam_isk_zoom(s32 id, Camera* camera); /* SCREEN: the Dry Dry Ruins zoom, below */
 #include "nu/nusys.h"
 #include "hud_element.h"
 #include "camera.h"
@@ -89,7 +87,6 @@ void update_cameras(void) {
             }
 
             guPerspectiveF(cam->mtxPerspective, &cam->perspNorm, cam->vfov, (f32) cam->viewportW / (f32) cam->viewportH * (pm_wide && i <= CAM_BATTLE ? 1.25f : 1.0f), (f32) cam->nearClip, (f32) cam->farClip, 1.0f);
-            pm_cam_isk_zoom(i, cam);
 
             if (cam->flags & CAMERA_FLAG_SHAKING) {
                 guMtxCatF(cam->mtxViewShaking, cam->mtxPerspective, cam->mtxPerspective);
@@ -447,18 +444,6 @@ Camera* initialize_next_camera(CameraInitData* initData) {
     camera->leadAmtScale = 0.2f;
     camera->moveSpeed = 1.0f;
     return camera;
-}
-
-/* SCREEN: the Dry Dry Ruins zoom of CAM_DEFAULT. pm_isk_map is set at the map load (pm_map.c). The projection x and y scale grows by
- * 1 / CAM_ISK_ZOOM, the same as tan(vfov/2) * CAM_ISK_ZOOM; camera->vfov is not changed. Not in demo scenes and not in battle. */
-#define CAM_ISK_ZOOM 0.888f
-extern int pm_isk_map;
-void pm_cam_isk_zoom(s32 id, Camera* camera) {
-    const f32 k = 1.0f / CAM_ISK_ZOOM;
-    if (id != CAM_DEFAULT || !pm_isk_map || gGameStatusPtr->demoState != DEMO_STATE_NONE) return;
-    if (get_game_mode() == GAME_MODE_BATTLE || get_game_mode() == GAME_MODE_END_BATTLE) return;
-    camera->mtxPerspective[0][0] *= k;
-    camera->mtxPerspective[1][1] *= k;
 }
 
 void set_cam_viewport(s16 id, s16 x, s16 y, s16 width, s16 height) {
