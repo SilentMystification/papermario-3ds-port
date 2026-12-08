@@ -37,8 +37,10 @@ Merge with `sh 3ds/tools/merge_row.sh <row>`. Then delete docs/handoff/ws_SHADE.
 4. The push does not show the ctr-devkit updater screen on the bottom screen (user). The user expects it during a push. Fix after the
    pushes.
 5. HOME menu: the user saw a slow resume on the old build. Not checked on a build with the HOMECPU change.
-6. QTM RAM is mapped and has no user: nothing calls pm_qtm_alloc (3ds/src/pm_qtm.c). First candidate: the vertex ring nb.gring;
-   profile first. The title is now "Paper Mario 64 3D"; if HOME still shows a build number, check the HOME Menu cache.
+6. QTM: branch QTMBUF in the console tree (72f3a8d96c be27dc1c18 and the runner fix) puts the vertex area and both index buffers
+   (896 KB) in QTM. Azahar (CXI, New 3DS): 6 tour shots byte-equal with and without the switch noqtm. Not on the console. The
+   largest per frame buffer, the GPU command buffer (1536 KB), stays in FCRAM; Azahar crashes on a command list in QTM.
+   The title is now "Paper Mario 64 3D"; if HOME still shows a build number, check the HOME Menu cache.
    Open from the 2026-12-08 QTM handoff: O3DS start with the QTM mapping, texture cache and the extra RAM. memcheck reports
    OVER on o3ds_xl (margin 234 KB, limit 256 KB).
 7. No camera zoom (user). Dry Dry Ruins draws a black background (area test at the 3 world set_background calls). The entrance
