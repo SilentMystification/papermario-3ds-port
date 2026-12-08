@@ -363,6 +363,9 @@ void pm_btl_prefetch(s32 battleID, s32 stageID) {
 extern void __real_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType);
 extern void __real_set_game_mode(s16 mode);
 
+/* SCREEN e: the intro target's decode (state_intro.c, after its areaID and mapID are set): the same prefetch as a map change */
+void pm_intro_prefetch(void) { map_prefetch(); }
+
 s16 pm_warp_hook(s16 mode);
 void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch); /* SCREEN: game_modes.c */
 void pm_walk_drain(const char* why); /* nd_walk.c, CORE2-3b */
