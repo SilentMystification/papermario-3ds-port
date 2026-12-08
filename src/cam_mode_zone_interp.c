@@ -692,10 +692,6 @@ void update_camera_zone_interp(Camera* camera) {
             cs = &camera->controlSettings;
         } else {
             cs = test_ray_zone_aabb(targetX, targetY + 10.0f, targetZ);
-            /* No floor zones yet. The scripted boom still has to drive the eye. */
-            if (cs == nullptr) {
-                cs = &camera->controlSettings;
-            }
         }
 
         cond2 = false;
