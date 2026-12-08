@@ -1996,7 +1996,9 @@ static void pm_gpu_init_w(void) {
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, gsp_adopt, NULL, true); /* LIBTHR: one shot, on the GSP event thread */
     extern unsigned pm_linear_qtm_want, pm_qtm_used(void);
     pm_linear_qtm_want = PM_CMDBUF_BYTES; /* QTM: the command list is the largest per frame traffic, so it is placed first */
-    if (!C3D_Init(PM_CMDBUF_BYTES)) { /* MEM1: 1.5 MB command buffer (worst fill seen 369 KB). With the 512 KB vertex area it fills the 2 MiB of QTM */
+    int c3d_ok = C3D_Init(PM_CMDBUF_BYTES);
+    pm_linear_qtm_want = 0; /* QTM: the want is used by the first block of that size only, on success and on failure */
+    if (!c3d_ok) { /* MEM1: 1.5 MB command buffer (worst fill seen 369 KB). With the 512 KB vertex area it fills the 2 MiB of QTM */
         pm_con_lock();
         consoleInit(GFX_BOTTOM, &bottom_con);
         printf("C3D_Init failed. No graphics.");
@@ -3121,6 +3123,8 @@ static int fh_on(void); /* FRAMEHASH3: defined with fh_frame, above pm_gpu_end_w
 unsigned pm_gpu_seq; /* GRABSEQ: one step per frame begin, where the off-screen slots drop (nd_target.c grab_cur keys the grab hold and the splash grab on it) */
 void pm_gpu_begin_wait(void) {
     PM_WALK_OWN(); /* CORE2-3a */
+    extern volatile int pm_apt_regs_lost; /* APT: set by the restore and wake hooks (pm_log.c) */
+    if (pm_apt_regs_lost) { pm_apt_regs_lost = 0; sr_force_all(); } /* HOME: the HOME Menu changed registers the shadow does not know */
     if (!begin_pend) return;
     begin_pend = 0;
     pm_gpu_seq++; /* GRABSEQ: a walked key frame and the next L frame share pm_frame_count(); each begin is a new drawn frame */

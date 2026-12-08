@@ -1303,6 +1303,7 @@ int pm_lg_quiesce_ms(unsigned ms); /* pm_logic.c */
  * unbounded wait ended the game (watchdog). On a timeout the suspend goes on; the exit flush is skipped (its save could be half written). */
 #define HOOK_QUIESCE_MS 200u
 static int hook_idle = 1; /* the last suspend, sleep or exit hook found the logic idle */
+volatile int pm_apt_regs_lost; /* set by the restore and wake hooks: the native register shadow is stale (pm_gpu_begin_wait) */
 static void cpu_hook(APT_HookType h, void* param) {
     if (!pm_thread_name_current()) pm_thread_adopt("apt"); /* LIBTHR: a hook on the APT thread gets a crash handler */
     (void)param;
@@ -1319,12 +1320,13 @@ static void cpu_hook(APT_HookType h, void* param) {
     case APTHOOK_ONSUSPEND: pm_wd_quiet = 1; pm_log("home: suspend"); quiet_enter("home", "HOME menu opens"); break;
     case APTHOOK_ONSLEEP: sleep_enter_hook(); break;
     case APTHOOK_ONRESTORE:
+        pm_apt_regs_lost = 1;
         io_gate(0);
         pm_wd_quiet = 0;
         pm_step_timed(PM_STEP_FLASH, notes_step, NULL, 400); /* SLEEP1: the HOME notes go to crash.txt now, bounded */
         cpu_apply(cpu_game, "HOME menu closed");
         break;
-    case APTHOOK_ONWAKEUP: wake_hook(); break;
+    case APTHOOK_ONWAKEUP: pm_apt_regs_lost = 1; wake_hook(); break;
     case APTHOOK_ONEXIT: pm_audio_drain(3); if (hook_idle) pm_flash_flush("exit hook"); else pm_log("exit: flush skipped, logic not idle"); if (cpu_now != 30) cpu_hold("exit", 30, "exit"); break;
     default: break;
     }
