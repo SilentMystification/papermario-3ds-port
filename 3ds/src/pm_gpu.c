@@ -292,6 +292,7 @@ static void ndunit_scan(void); /* switch ndunit */
 static void sh_clear(void);
 static int want_clear; /* see below */
 /* QTM first (New 3DS with the mapping), else the linear heap. Only for buffers the CPU writes and the PICA reads, that are never freed. */
+enum { PM_CMDBUF_BYTES = 0x180000 };
 static __attribute__((cold, noinline)) void* qtm_or_linear(const char* what, unsigned bytes) {
     void* q = pm_qtm_alloc(bytes, 128);
     void* p = q ? q : pm_linear_alloc(bytes);
@@ -719,6 +720,8 @@ static __attribute__((cold, noinline)) void drec_end(void) { /* end of a frame, 
       pm_log_evt("%s", eb); }
     drec_f = NULL; drec_vb = NULL; drec_regs = NULL; drec_idx = NULL; drec_idx_cap = 0; drec_on = 0; drec_win = -1; /* one window per run */
 }
+extern u32 __ctru_linear_heap;
+static u32 pm_lin_delta(void) { return (u32)osConvertVirtToPhys((void*)__ctru_linear_heap) - __ctru_linear_heap; }
 static const uint8_t* drec_p2v(uint32_t phys, uint32_t dl) { /* the inverse of osConvertVirtToPhys for the regions a draw reads: VRAM (the texture cache), QTM (the raw Vtx and index areas) and the linear heap (dl = phys - virt of a linear pointer) */
     if (phys - PM_QTM_PADDR < PM_QTM_BYTES) return (const uint8_t*)(uintptr_t)(phys - PM_QTM_PADDR + PM_QTM_VADDR);
     if (phys >= 0x18000000u && phys < 0x18600000u) return (const uint8_t*)(uintptr_t)(phys + 0x07000000u);
@@ -762,7 +765,7 @@ static __attribute__((cold, noinline)) void drec_draw(const NdDraw* d, int stat)
     NdDrec rec; memset(&rec, 0, sizeof rec);
     rec.seq = drec_seq++; rec.kind = 1; rec.n = d->nidx; rec.regs = r; rec.nregs = n; rec.vx = (uint8_t)drec_vx; /* CRK2 */
     const uint8_t* vb = (const uint8_t*)(stat ? (const void*)nb.rchunk[0].vtx : (const void*)nb.gring);
-    const uint32_t dl = (uint32_t)osConvertVirtToPhys(kc_base) - (uint32_t)(uintptr_t)kc_base; /* a linear heap pointer: vb may be in QTM */
+    const uint32_t dl = pm_lin_delta(); /* vb and the command buffer may be in QTM */
     for (unsigned u = 0; u < 3; u++) if (d->u[u].dim) {
         static const uint8_t bits[14] = { 32, 24, 16, 16, 16, 16, 16, 8, 8, 8, 4, 4, 4, 8 };
         const unsigned ty = d->u[u].type & 0xFu, w = d->u[u].dim >> 16 & 0x7FFu, h = d->u[u].dim & 0x7FFu;
@@ -1979,7 +1982,9 @@ static void pm_gpu_init_w(void) {
     pm_log("gpu: wide=%d stretch=%d", pm_wide, pm_stretch);
     gfxInitDefault();
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, gsp_adopt, NULL, true); /* LIBTHR: one shot, on the GSP event thread */
-    if (!C3D_Init(0x180000)) { /* MEM1: 1.5 MB command buffer. The worst fill seen was 9 percent of 4 MB (369 KB), the new size keeps 4 times that. 2.5 MB of linear memory come back */
+    extern unsigned pm_linear_qtm_want, pm_qtm_used(void);
+    pm_linear_qtm_want = PM_CMDBUF_BYTES; /* QTM: the command list is the largest per frame traffic, so it is placed first */
+    if (!C3D_Init(PM_CMDBUF_BYTES)) { /* MEM1: 1.5 MB command buffer (worst fill seen 369 KB). With the 512 KB vertex area it fills the 2 MiB of QTM */
         pm_con_lock();
         consoleInit(GFX_BOTTOM, &bottom_con);
         printf("C3D_Init failed. No graphics.");
@@ -1987,6 +1992,7 @@ static void pm_gpu_init_w(void) {
         pm_log_e("C3D_Init failed (command buffer 1.5MB), no graphics");
         return;
     }
+    pm_log_w("qtm: command buffer %u KB in %s", PM_CMDBUF_BYTES >> 10, pm_qtm_used() ? "QTM" : "linear");
     { gxCmdQueue_s* q_ = (gxCmdQueue_s*)&__C3D_Context; pres_prev = q_->callback; q_->callback = pres_cb; } /* PRES0 */
     /* Width 240, height 400: that is the top screen's rotated framebuffer.
      * A 320-tall target copied into it skews every scanline. */
@@ -3373,7 +3379,7 @@ static uint32_t fh_role(uint32_t pa, void* ctx) {
 }
 static __attribute__((cold, noinline)) void fh_frame(void) {
     gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context;
-    const u32 dl = (u32)osConvertVirtToPhys(kc_base) - (u32)(uintptr_t)kc_base; /* phys - virt of the command buffer (linear heap) */
+    const u32 dl = pm_lin_delta(); /* phys - virt of the linear heap */
     NdFhEnv env = { fh_map, fh_role, (void*)&dl };
     kc_take(q);
     uint64_t h = ND_FH_INIT;
