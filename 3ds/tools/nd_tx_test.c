@@ -194,6 +194,33 @@ static int shade_rec(void) {
     return r && r->cw0 == a.ds.w.comb_w0 && !nd_shade_comb(r->cw0);
 }
 
+/* WIPE: each rectangle of a drawing list (nd_lsc_on, its snap table holds triangles only) takes a snap of the list state at that unit. */
+extern unsigned char nd_lsc_on; /* nd_ds.c */
+static unsigned sa_n, sa_rect; static uint32_t sa_prim[4];
+void nd_snap_alt(const NdDs* s, int rect) { if (sa_n < 4u) sa_prim[sa_n] = s->w.prim; sa_n++; sa_rect += rect != 0; }
+static int list_rects(void) {
+    static const uint32_t l[] = {
+        ND_FS_W0(ND_FS_PRIM, 0), 0x00000000u, ND_FS_W0(ND_FS_TRI1, 0), 0u,
+        ND_FS_W0(ND_FS_PRIM, 0), 0x00000080u, ND_FS_W0(ND_FS_RECT, 0), 0u,
+        ND_FS_W0(ND_FS_TRI1, 0), 0u,
+        ND_FS_W0(ND_FS_RECT, 0), ND_FS_RECT_TEX, ND_NOP_A, 0u, ND_NOP_A, 0u,
+        ND_FS_W0(ND_FS_END, 0), 0u,
+    };
+    static NdDs d0;
+    uint32_t ab[2];
+    d0 = nd_ds;
+    gMainGfxPos = nd_rec_task();
+    uint32_t* const br = nd_alt_open();
+    sa_n = sa_rect = 0;
+    nd_alt_raw_on = 1; nd_lsc_on = 1;
+    nd_ds_list(&nd_ds, l, 0);
+    nd_alt_raw_on = 0; nd_lsc_on = 0;
+    nd_alt_close(br, ab);
+    nd_rec_end();
+    nd_ds = d0;
+    return sa_n == 2u && sa_rect == 2u && sa_prim[0] == 0x80u && sa_prim[1] == 0x80u;
+}
+
 typedef struct { const char* name; void (*mac)(void); void (*nat)(void); } Shape;
 static const Shape shapes[] = {
     { "img", m_img, n_img }, { "tile", m_tile, n_tile }, { "ldtile", m_ldtile, n_ldtile }, { "tsz", m_tsz, n_tsz },
@@ -218,6 +245,7 @@ int main(void) {
         ok++;
     }
     if (!shade_rec()) { printf("texunit FAIL shade record\n"); return 1; }
+    if (!list_rects()) { printf("texunit FAIL list rectangle snaps %u rect %u\n", sa_n, sa_rect); return 1; }
     printf("texunit ok %u/%u\n", ok, n);
     return 0;
 }
