@@ -1,6 +1,8 @@
 #include <string.h>
 #include <stdio.h>
 #include "common.h"
+#include "pm_ovl.h"
+#include "nu/nusys.h"
 #include "model.h"
 #include "sprite.h"
 #include "camera.h"
@@ -458,6 +460,7 @@ s16 __wrap_update_enter_map_screen_overlay(s16* progress) {
 extern MapConfig* gMapConfig;
 extern u32 __real_dma_copy(u8* romStart, u8* romEnd, void* vramDest);
 u32 __wrap_dma_copy(u8* romStart, u8* romEnd, void* vramDest) {
+    pm_ovl_load(romStart, romEnd); /* BEHAVFIX: the statics of a linked code overlay, where the N64 copied it */
     if (romStart == (u8*)0x70000001 && romEnd == romStart) {
         extern void pm_mapdata_enter(const char* id);
         pm_mapdata_enter(gMapConfig->id);
@@ -465,4 +468,11 @@ u32 __wrap_dma_copy(u8* romStart, u8* romEnd, void* vramDest) {
     }
     pm_audio_pump(); /* AUHITCH: asset, texture and sprite reads of a load */
     return __real_dma_copy(romStart, romEnd, vramDest);
+}
+
+/* BEHAVFIX: the pause and file menu overlays load through nuPiReadRomOverlay (it also cleared .bss on the N64). */
+extern void __real_nuPiReadRomOverlay(NUPiOverlaySegment* segment);
+void __wrap_nuPiReadRomOverlay(NUPiOverlaySegment* segment) {
+    pm_ovl_load(segment->romStart, segment->romEnd);
+    __real_nuPiReadRomOverlay(segment);
 }

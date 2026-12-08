@@ -173,4 +173,5 @@ extern Addr filemenu_RODATA_END;
 extern Addr filemenu_BSS_START;
 extern Addr filemenu_BSS_END;
 
+#include "ovl_tags.h" /* BEHAVFIX, last: it replaces the ranges of the overlays with statics to reset */
 #endif

@@ -433,7 +433,7 @@ target_include_directories(pm_3ds PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 set(MS_LD_DIR ${CMAKE_CURRENT_SOURCE_DIR}/ld)
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/ld/3dsx.ld.in ${CMAKE_BINARY_DIR}/ldscripts/3dsx.ld @ONLY)
 target_link_options(pm_3ds PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/map_syms.lds -B${CMAKE_BINARY_DIR}/ldscripts/ -Wl,--gc-sections -Wl,-Map,${CMAKE_BINARY_DIR}/pm_3ds.map -Wl,--no-enum-size-warning
-    -Wl,--wrap=set_game_mode -Wl,--wrap=load_map_by_IDs -Wl,--wrap=load_battle_section -Wl,--wrap=dma_copy -Wl,--wrap=load_asset_by_name -Wl,--wrap=update_enter_map_screen_overlay
+    -Wl,--wrap=set_game_mode -Wl,--wrap=load_map_by_IDs -Wl,--wrap=load_battle_section -Wl,--wrap=dma_copy -Wl,--wrap=load_asset_by_name -Wl,--wrap=update_enter_map_screen_overlay -Wl,--wrap=nuPiReadRomOverlay
     -Wl,--wrap=step_game_loop -Wl,--wrap=gfx_draw_frame -Wl,--wrap=gfx_task_background -Wl,--wrap=appendGfx_darkness_stencil
     -Wl,--wrap=_heap_create -Wl,--wrap=linearAlloc -Wl,--wrap=linearMemAlign -Wl,--wrap=linearFree -Wl,--wrap=linearRealloc -Wl,--wrap=GX_ProcessCommandList -Wl,--wrap=gfxFlushBuffers
     ${SND_GATE_WRAPS}
@@ -505,6 +505,16 @@ target_link_options(pm_3ds PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/map_syms.lds -B${
     -Wl,--defsym,fx_sun_undeclared=fx_sun
     # effect_shims.yaml entries are asm jumps through effectFuncs in the N64 build. Here each one is an alias of the real function.
     ${EFFECT_SHIM_DEFSYMS})
+# BEHAVFIX: the ranges above are one value, so the pause, file menu and partner overlays with statics to reset get their
+# own empty range (the tag of stub_include/ovl_tags.h). A later --defsym replaces the earlier one.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/stub_include/ovl_tags.h OVL_TAG_LINES REGEX "^#define PM_OVL_TAG_(pause|filemenu|world_partner_[a-z]+) ")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/stub_include/ovl_tags.h)
+foreach(line ${OVL_TAG_LINES})
+    string(REGEX REPLACE "^#define PM_OVL_TAG_([a-z_]+) (0x[0-9A-F]+).*" "\\1;\\2" tag "${line}")
+    list(GET tag 0 seg)
+    list(GET tag 1 val)
+    target_link_options(pm_3ds PRIVATE -Wl,--defsym,${seg}_ROM_START=${val} -Wl,--defsym,${seg}_ROM_END=${val})
+endforeach()
 set_target_properties(pm_3ds PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/map_syms.lds;${CMAKE_CURRENT_SOURCE_DIR}/ld/3dsx.ld.in;${CMAKE_CURRENT_SOURCE_DIR}/ld/hot_order.ld;${CMAKE_CURRENT_SOURCE_DIR}/ld/map_restore.ld;${CMAKE_CURRENT_SOURCE_DIR}/ld/map_restore_bss.ld")
 target_link_libraries(pm_3ds pm_shader4_lib pm_shader5_lib citro3d ctru m)
 
