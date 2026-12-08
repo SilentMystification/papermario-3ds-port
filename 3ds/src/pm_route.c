@@ -48,6 +48,7 @@ void pm_route_goto(const char* name, int entry) {
 
 /* ROUTE: the area and map of the game status, for the shot file names (pm_gpu.c dump_shot). */
 void pm_route_mapid(int* area, int* map) { *area = gGameStatusPtr->areaID; *map = gGameStatusPtr->mapID; }
+int pm_route_mode(void) { return (int)get_game_mode(); } /* switch membytes */
 
 /* ROUTE: padscript token ev_<name>: waits for a game event, takes no scan. Logs `route: ev <name> f<step>` once it holds. */
 static const char* ev_names[] = { "", "title", "file", "world", "map", "battle", "pause" };

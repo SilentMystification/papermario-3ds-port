@@ -1,5 +1,6 @@
 #include <3ds.h>
 #include "pm_linear.h"
+#include "pm_membytes.h"
 void pm_gx_room(void); /* HANG1a */
 #include <3ds/gpu/gpu.h>
 #include <3ds/gpu/registers.h>
@@ -301,8 +302,8 @@ static unsigned sc_prg, sc_shr, sc_upd, sc_spl; static unsigned sc_gd[2], sc_gw[
 static void gpu_flush_written(void) {
     unsigned g0 = dc_on ? pm_ticks() : 0;
     pm_tex_flush_pend_only();
-    if (nb.gring && nb.gring_n > nb.gring_fl) { pm_fl_dc(nb.gring + nb.gring_fl * 16, (nb.gring_n - nb.gring_fl) * 16); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gring_n - nb.gring_fl) * 16 >> 10); nb.gring_fl = nb.gring_n; dcs_fl++; }
-    if (nb.gidx && nb.gidx_n > nb.gidx_fl) { pm_fl_dc(nb.gidx + nb.gidx_fl, (nb.gidx_n - nb.gidx_fl) * 2); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gidx_n - nb.gidx_fl) * 2 >> 10); nb.gidx_fl = nb.gidx_n; dcs_fl++; }
+    if (nb.gring && nb.gring_n > nb.gring_fl) { pm_fl_dc(nb.gring + nb.gring_fl * 16, (nb.gring_n - nb.gring_fl) * 16); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gring_n - nb.gring_fl) * 16 >> 10); MB_ADD(MB_W_RINGV, (nb.gring_n - nb.gring_fl) * 16u); nb.gring_fl = nb.gring_n; dcs_fl++; }
+    if (nb.gidx && nb.gidx_n > nb.gidx_fl) { pm_fl_dc(nb.gidx + nb.gidx_fl, (nb.gidx_n - nb.gidx_fl) * 2); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gidx_n - nb.gidx_fl) * 2 >> 10); MB_ADD(MB_W_RINGI, (nb.gidx_n - nb.gidx_fl) * 2u); nb.gidx_fl = nb.gidx_n; dcs_fl++; }
     if (dc_on) dcs_gt += (pm_ticks() - g0) * 8u;
 }
 /* B2: queue order is clear of the main target, then every part. The first split of a frame queues the clear first. */
@@ -3316,6 +3317,7 @@ void pm_gpu_key_show(void) {
     C3D_FrameDrawOn(target);
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
     pres_arm_set(2u); /* PRES0 */
+    if (__builtin_expect(pm_mb_on, 0)) pm_mb_key(kc_tail_w + kc_tail_n);
     rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
     c0k_kf = 1; /* CPT0 */
     if (pm_pf_on) pm_ik[5] += (unsigned)svcGetSystemTick() - ks0_; /* IK0 */
@@ -3378,6 +3380,7 @@ static __attribute__((cold, noinline)) void fh_frame(void) {
     words += toff;
     pm_log_evt("fhash f%u h %016llx draws %u words %u", pm_frame_count(), (unsigned long long)h, draws_frame, words);
 }
+static __attribute__((cold, noinline)) void mb_frame_end(void); /* below the static index area */
 static void pm_gpu_end_w(void) {
     if (__builtin_expect(stereo_frame &&pm_frame_count() % 10u == 0, 0)) eyecw_log();
     if (__builtin_expect(mfr_on, 0)) mfr_frame(); /* TIK19 debug: the mfr line of the frame */
@@ -3434,6 +3437,7 @@ static void pm_gpu_end_w(void) {
     if (__builtin_expect(fh_on(), 0)) fh_frame(); /* FRAMEHASH3: before kc_build, which takes the same entries */
     pp_frame_end(); /* PIPE0 */
     { const unsigned kb0_ = pm_pf_on ? (unsigned)svcGetSystemTick() : 0u; kc_build(); if (pm_pf_on) pm_ik[0] += (unsigned)svcGetSystemTick() - kb0_; } /* IK0 */ /* INTERPB3: the K copy of an L frame, from the recorded entries and the used command buffer */
+    if (__builtin_expect(PMDL("membytes"), 0)) mb_frame_end(); /* switch membytes */
     if (__builtin_expect(PMDL("icmp"), 0)) icmp_frame((gxCmdQueue_s*)&__C3D_Context); /* INTERP2M: after the frame-end take, before the queue is cleared */
     pres_arm_set(pm_icmp_kind == 1 ? 1u : pm_icmp_kind == 2 ? 2u : 0u); /* PRES0 */
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
@@ -3762,7 +3766,7 @@ int pm_gpu_gstat_alloc(unsigned n, unsigned char** out) {
     *out = nb.rchunk[0].vtx + 16u * first;
     return (int)first;
 }
-void pm_gpu_gstat_commit(unsigned first, unsigned n) { pm_fl_dc(nb.rchunk[0].vtx + 16u * first, n * 16u); }
+void pm_gpu_gstat_commit(unsigned first, unsigned n) { MB_ADD(MB_W_STATV, n * 16u); pm_fl_dc(nb.rchunk[0].vtx + 16u * first, n * 16u); }
 /* DS1: svc flush first; the GSP call only when the svc fails. */
 unsigned pm_fl_gsp_n;
 void pm_fl_dc(const void* p, unsigned n) {
@@ -3780,8 +3784,13 @@ unsigned short* pm_gpu_gidxs_alloc(unsigned n) {
     gidxs_n += n;
     return p;
 }
-void pm_gpu_gidxs_commit(const unsigned short* p, unsigned n) { pm_fl_dc(p, n * 2u); }
+void pm_gpu_gidxs_commit(const unsigned short* p, unsigned n) { MB_ADD(MB_W_STATI, n * 2u); pm_fl_dc(p, n * 2u); }
 unsigned pm_gpu_gidxs_used(void) { return gidxs_n; }
+static void mb_frame_end(void) {
+    u32 *tb, csz, toff;
+    GPUCMD_GetBuffer(&tb, &csz, &toff);
+    if (tb >= kc_base) pm_mb_frame((const unsigned*)kc_base, (unsigned)(tb - kc_base) + toff, gidxs, GSTAT_IDX, kc_valid ? kc_tail_w + kc_tail_n : 0u);
+}
 void pm_gpu_gstat_reset(void) { gidxs_n = 0; if (gstat_n) { flush(); gstat_n = 0; } }
 unsigned pm_gpu_gstat_used(void) { return gstat_n; }
 
