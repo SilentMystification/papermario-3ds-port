@@ -560,9 +560,14 @@ if(PM_DEVKIT)
     find_program(PM_BANNERTOOL bannertool)
     if(PM_MAKEROM AND PM_BANNERTOOL)
         set(PM_ART "${PM_CTRDK}/cmake/art")
+        # The banner picture: build.sh writes /out/disc_art/banner.png (the game's title logo, or the kit placeholder).
+        set(PM_BANNER_PNG "${PM_ART}/banner.png")
+        if(EXISTS "/out/disc_art/banner.png")
+            set(PM_BANNER_PNG "/out/disc_art/banner.png")
+        endif()
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
-            COMMAND "${PM_BANNERTOOL}" makebanner -i "${PM_ART}/banner.png" -a "${PM_ART}/banner.wav" -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
-            DEPENDS "${PM_ART}/banner.png" "${PM_ART}/banner.wav" VERBATIM)
+            COMMAND "${PM_BANNERTOOL}" makebanner -i "${PM_BANNER_PNG}" -a "${PM_ART}/banner.wav" -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+            DEPENDS "${PM_BANNER_PNG}" "${PM_ART}/banner.wav" VERBATIM)
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia"
             COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia" -target t -exefslogo
                 -elf "$<TARGET_FILE:pm_3ds>" -rsf "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf"

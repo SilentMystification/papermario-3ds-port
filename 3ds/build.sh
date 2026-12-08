@@ -52,6 +52,16 @@ GEN_FILES="3ds/src/nd_gfx_tab.c 3ds/src/nd_ntab_descs.c 3ds/src/nd_pso_tab.c 3ds
 . 3ds/tools/build_slot.sh
 stage() { now=$(date +%s); echo "STAGE $1 $((now - TB)) s" >&2; TB=$now; }
 if command -v py >/dev/null 2>&1; then PYX="py -3"; else PYX=python3; fi
+# BANNER: the CIA banner is the game's title screen logo (assets/us/mapfs/title/logotype.png, ROM-derived and git-ignored) for a
+# dev build (PM_DEVKIT=1). PM_DISC_ART=0 or a missing logo gives the kit placeholder. The file stays in build3ds/disc_art (local only,
+# never committed or shipped) and is only rewritten when the picture changes, so ninja rebuilds the banner only then.
+mkdir -p $OUT/disc_art
+BANNER_LOGO=none
+if [ "${PM_DISC_ART:-1}" != 0 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/assets/us/mapfs/title/logotype.png" ]; then
+    BANNER_LOGO="$ASSET_BASE/assets/us/mapfs/title/logotype.png"
+fi
+$PYX 3ds/tools/make_banner.py --logo "$BANNER_LOGO" --fallback libs/ctr-devkit/cmake/art/banner.png --out $OUT/disc_art/banner.new.png >&2
+if cmp -s $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; then rm -f $OUT/disc_art/banner.new.png; else mv -f $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; fi
 # BN1: build number V0 + (commit count - C0) (3ds/build_base.txt); suffix -<lane> or -laneB. PM_BUILD_REV: the commit to build.
 read V0 C0 <<EOF2
 $(tr -d '\015' < 3ds/build_base.txt)
