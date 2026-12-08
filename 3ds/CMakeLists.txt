@@ -506,14 +506,13 @@ target_link_options(pm_3ds PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/map_syms.lds -B${
     # effect_shims.yaml entries are asm jumps through effectFuncs in the N64 build. Here each one is an alias of the real function.
     ${EFFECT_SHIM_DEFSYMS})
 # BEHAVFIX: the ranges above are one value, so the pause, file menu and partner overlays with statics to reset get their
-# own empty range (the tag of stub_include/ovl_tags.h). A later --defsym replaces the earlier one.
-file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/stub_include/ovl_tags.h OVL_TAG_LINES REGEX "^#define PM_OVL_TAG_(pause|filemenu|world_partner_[a-z]+) ")
+# own empty range: the start of their zeroed block (stub_include/ovl_tags.h). It must be an address inside the image, because
+# 3dsxtool makes a relocation of every use (a plain number there stops the 3dsx load). A later --defsym replaces the earlier one.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/stub_include/ovl_tags.h OVL_TAG_LINES REGEX "^/[*] PM_OVL_DEFSYM ")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/stub_include/ovl_tags.h)
 foreach(line ${OVL_TAG_LINES})
-    string(REGEX REPLACE "^#define PM_OVL_TAG_([a-z_]+) (0x[0-9A-F]+).*" "\\1;\\2" tag "${line}")
-    list(GET tag 0 seg)
-    list(GET tag 1 val)
-    target_link_options(pm_3ds PRIVATE -Wl,--defsym,${seg}_ROM_START=${val} -Wl,--defsym,${seg}_ROM_END=${val})
+    string(REGEX REPLACE ".*PM_OVL_DEFSYM ([a-z_]+).*" "\\1" seg "${line}")
+    target_link_options(pm_3ds PRIVATE -Wl,--defsym,${seg}_ROM_START=__ov_${seg}_b0 -Wl,--defsym,${seg}_ROM_END=__ov_${seg}_b0)
 endforeach()
 set_target_properties(pm_3ds PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/map_syms.lds;${CMAKE_CURRENT_SOURCE_DIR}/ld/3dsx.ld.in;${CMAKE_CURRENT_SOURCE_DIR}/ld/hot_order.ld;${CMAKE_CURRENT_SOURCE_DIR}/ld/map_restore.ld;${CMAKE_CURRENT_SOURCE_DIR}/ld/map_restore_bss.ld")
 target_link_libraries(pm_3ds pm_shader4_lib pm_shader5_lib citro3d ctru m)

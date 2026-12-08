@@ -20,8 +20,8 @@ void pm_ovl_load(const void* romStart, const void* romEnd) {
         }
         memcpy(ovl_save, pm_ovl_data0, n);
     }
-    /* a linked overlay has an empty range with its own tag in the top byte 0x71 */
-    if (romStart != romEnd || (tag >> 24) != 0x71) {
+    /* a linked overlay has an empty range with its own value; a real ROM read is not empty */
+    if (romStart != romEnd) {
         return;
     }
     for (i = 0; i < pm_ovl_rst_n; i++) {
@@ -35,6 +35,5 @@ void pm_ovl_load(const void* romStart, const void* romEnd) {
         if (r->b1 > r->b0) {
             memset(r->b0, 0, r->b1 - r->b0);
         }
-        return;
     }
 }

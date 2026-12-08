@@ -17,7 +17,9 @@ done
 { echo 'SECTIONS {'; sed 's/} : data/}/' $T/gen/3ds/ld/map_restore.ld; echo '} INSERT BEFORE .data;'
   echo 'SECTIONS { .bfbss : {'; sed 's/SORT_BY_NAME(\([^)]*\))/\1/' $T/gen/3ds/ld/map_restore_bss.ld; echo '} } INSERT BEFORE .bss;'; } > $T/blocks.ld
 # the --defsym ranges of CMakeLists.txt that carry a tag
-D=$(sed -n 's/^#define PM_OVL_TAG_\(pause\) \(0x[0-9A-F]*\).*/-Wl,--defsym,\1_ROM_START=\2 -Wl,--defsym,\1_ROM_END=\2/p' 3ds/stub_include/ovl_tags.h)
+grep -q 'PM_OVL_DEFSYM pause ' 3ds/stub_include/ovl_tags.h
+D="-Wl,--defsym,pause_ROM_START=__ov_pause_b0 -Wl,--defsym,pause_ROM_END=__ov_pause_b0"
 gcc $F -static -no-pie -o $T/t 3ds/tools/nd_ovl_test.c 3ds/src/pm_ovl.c 3ds/src/pm_mapdata.c $T/gen/3ds/src/map_restore_table.c $OBJS \
     $D -Wl,--unresolved-symbols=ignore-all -Wl,-T,$T/blocks.ld
 $T/t
+grep -q -- '--defsym,${seg}_ROM_START=__ov_${seg}_b0' 3ds/CMakeLists.txt # an address inside the image: a number here stops the 3dsx load
