@@ -1,7 +1,8 @@
 /* MOVETEST: a host world that runs the real game movement code (3ds/tests/host.d/movetest.sh lists the files). One step mirrors the order of
  * step_game_loop: update_input, scripts (a real map demo input script), the enemy encounter update with the off screen freeze, update_player,
  * the enemy AI (BasicAI_Main), the camera, and the rand_int(1) of the step. The map is a flat floor at y 0 (mt_stubs.c).
- * Usage: mt_sim trace <mode 0 Native|1 Widescreen|2 Fullscreen> <boot seed> <demo init 0|1> <pad noise 0|1> [steps]
+ * Usage: mt_sim trace <mode 0 Native|1 Widescreen|2 Fullscreen> <boot seed> <script 0..11> <pad noise 0|1> [steps]
+ *        mt_sim seeds <boot seed>
  *        mt_sim freeze <mode>
  *        mt_sim input */
 #include "common.h"
@@ -18,8 +19,17 @@ extern DisplayContext* gDisplayContext;
 extern EncounterStatus gCurrentEncounter;
 extern s32 gEncounterState;
 extern OSContPad mt_pad;
-extern EvtScript mac_00_EVS_ProvideDemoInputs;
+/* every demo input script of the game, with the demo scene (state_demo.c DemoScenes) that runs it */
+#define SCRIPTS(X) X(mac_00_EVS_ProvideDemoInputs, 7) X(nok_12_EVS_ProvideDemoInputs1, 0) X(isk_04_EVS_ProvideDemoInputs, 2) \
+    X(tik_03_EVS_ProvideDemoInputs, 3) X(trd_09_EVS_ProvideDemoInputs, 4) X(jan_04_EVS_ProvideDemoInputs, 5) \
+    X(kzn_02_EVS_ProvideDemoInputs, 8) X(nok_02_EVS_ProvideDemoInputs, 11) X(kkj_11_EVS_ProvideDemoInputs, 13) \
+    X(arn_08_EVS_ProvideDemoInputs, 14) X(nok_12_EVS_ProvideDemoInputs2, 16) X(kkj_26_EVS_ProvideDemoInputs, 17)
+#define DECL(name, scene) extern EvtScript name;
+SCRIPTS(DECL)
+#define ENTRY(name, scene) { &name, scene },
+static const struct { EvtScript* script; s32 scene; } demos[] = { SCRIPTS(ENTRY) };
 void state_init_demo(void);
+void state_step_demo(void);
 void clear_script_list(void);
 Evt* start_script(EvtScript* source, s32 priority, s32 flags);
 void update_scripts(void);
@@ -147,7 +157,27 @@ static u32 bits(f32 f) {
     return v.u;
 }
 
-static int trace(int mode, u32 seed, int demoInit, int noise, int steps) {
+/* The real demo init and the real launch of one demo scene: the demo owns the pad and the seed of the scene from here. */
+static void launch_scene(s32 scene) {
+    gGameStatusPtr->demoState = DEMO_STATE_NONE;
+    state_init_demo();
+    gGameStatusPtr->nextDemoScene = scene;
+    state_step_demo();
+}
+
+/* gRandSeed after the launch of each demo scene, and after the step that ends the loop (it sets no seed). */
+static int seeds(u32 boot) {
+    s32 n;
+
+    for (n = 0; n <= LAST_DEMO_SCENE_IDX; n++) {
+        gRandSeed = boot;
+        launch_scene(n);
+        printf("%d %08x\n", n, gRandSeed);
+    }
+    return 0;
+}
+
+static int trace(int mode, u32 seed, int script, int noise, int steps) {
     s32 s, i;
     s32 moved = 0, suspended = 0, states = 0, jumps = 0;
     f32 startX = 0, startZ = 0;
@@ -155,18 +185,14 @@ static int trace(int mode, u32 seed, int demoInit, int noise, int steps) {
     set_mode(mode);
     gRandSeed = seed; /* the seed of this boot (pm_os.c osGetCount salt) */
     gGameStatusPtr->contBitPattern = 1;
-    gGameStatusPtr->demoState = DEMO_STATE_NONE;
     clear_input();
-    if (demoInit) {
-        state_init_demo(); /* the real demo init: the demo owns the pad from here */
-    }
-    gGameStatusPtr->demoState = DEMO_STATE_ACTIVE;
+    launch_scene(demos[script].scene);
     init_camera();
     init_player();
     init_enemies();
     follow_player();
     clear_script_list();
-    start_script(&mac_00_EVS_ProvideDemoInputs, EVT_PRIORITY_1, 0);
+    start_script(demos[script].script, EVT_PRIORITY_1, 0);
 
     for (s = 0; s < steps; s++) {
         PlayerStatus* ps = &gPlayerStatus;
@@ -271,6 +297,9 @@ static int input(void) {
 int main(int argc, char** argv) {
     if (argc >= 6 && argv[1][0] == 't') {
         return trace(atoi(argv[2]), strtoul(argv[3], NULL, 0), atoi(argv[4]), atoi(argv[5]), argc > 6 ? atoi(argv[6]) : 270);
+    }
+    if (argc == 3 && argv[1][0] == 's') {
+        return seeds(strtoul(argv[2], NULL, 0));
     }
     if (argc == 3 && argv[1][0] == 'f') {
         return freeze(atoi(argv[2]));

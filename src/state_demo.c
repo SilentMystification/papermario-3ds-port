@@ -141,8 +141,14 @@ DemoSceneData DemoScenes[] = {
     {} // final entry blank
 };
 
-#define DEMO_RAND_SEED 0x12345678u
+/* MOVETEST: gRandSeed of the N64 when it launches each demo scene, so enemies move as on the N64 on every boot and every pass of the loop.
+ * The values come from an emulator recording (US ROM, gopher64, one full attract loop): gRandSeed in the frame before nextDemoScene goes
+ * from N to N + 1. */
 extern u32 gRandSeed;
+static const u32 DemoRandSeeds[LAST_DEMO_SCENE_IDX] = {
+    0xad3e0c55, 0x6a86cbb8, 0x936c3816, 0xd1950cd0, 0xa15c5319, 0x4a3800f5, 0xa5c473ce, 0xb0523f42, 0xfe31e540,
+    0x33f3daca, 0x7fe87c8c, 0x1b44642b, 0xfd2adf68, 0x86fa0ed4, 0xa6e5ec19, 0x9ed04514, 0xacf8f63f, 0x87cbbe5b,
+};
 
 void state_init_demo(void) {
     if (gGameStatusPtr->demoState == DEMO_STATE_NONE) {
@@ -153,10 +159,6 @@ void state_init_demo(void) {
     gGameStatusPtr->demoButtonInput = 0;
     gGameStatusPtr->demoStickX = 0;
     gGameStatusPtr->demoStickY = 0;
-
-    /* MOVETEST: each demo scene starts from one seed, so enemy movement is the same on every boot and on every pass of the loop.
-     * The value is a port choice: the seed of the N64 at this point is not known. */
-    gRandSeed = DEMO_RAND_SEED + gGameStatusPtr->nextDemoScene;
 
     snd_disable_sfx();
     set_map_transition_effect(TRANSITION_END_DEMO_SCENE_BLACK);
@@ -177,6 +179,10 @@ void state_step_demo(void) {
     }
     if (gGameStatusPtr->demoState == DEMO_STATE_DONE) {
         mode = DEMO_SCENE_EXIT;
+    }
+
+    if (mode == DEMO_SCENE_WORLD || mode == DEMO_SCENE_PEACH || mode == DEMO_SCENE_BATTLE) {
+        gRandSeed = DemoRandSeeds[gGameStatusPtr->nextDemoScene];
     }
 
     switch (mode) {
