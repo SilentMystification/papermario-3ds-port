@@ -37,14 +37,18 @@ Merge with `sh 3ds/tools/merge_row.sh <row>`. Then delete docs/handoff/ws_SHADE.
 4. The push does not show the ctr-devkit updater screen on the bottom screen (user). The user expects it during a push. Fix after the
    pushes.
 5. HOME menu: the user saw a slow resume on the old build. Not checked on a build with the HOMECPU change.
-6. QTM: branch QTMBUF in the console tree (72f3a8d96c be27dc1c18 and the runner fix) puts the vertex area and both index buffers
-   (896 KB) in QTM. Azahar (CXI, New 3DS): 6 tour shots byte-equal with and without the switch noqtm. Not on the console. The
-   largest per frame buffer, the GPU command buffer (1536 KB), stays in FCRAM; Azahar crashes on a command list in QTM.
+6. QTM: branch QTMBUF in the console tree (head: see git log) puts the GPU command list (1536 KB) and the vertex area (512 KB)
+   in QTM; the index buffers stay in FCRAM. Azahar 3dsx (no QTM): 6 tour shots byte-equal to the build before QTM. The QTM path
+   with the command list runs only on the console and is not on it yet; the switch noqtm keeps FCRAM. Open: a 1024 KB command
+   buffer changed the Azahar shots (cause not found, size kept at 1536 KB).
    The title is now "Paper Mario 64 3D"; if HOME still shows a build number, check the HOME Menu cache.
    Open from the 2026-12-08 QTM handoff: O3DS start with the QTM mapping, texture cache and the extra RAM. memcheck reports
    OVER on o3ds_xl (margin 234 KB, limit 256 KB).
-7. No camera zoom (user). Dry Dry Ruins draws a black background (area test at the 3 world set_background calls). The entrance
-   room isk_01 is black too; not confirmed by the user.
+7. No camera zoom (user). Dry Dry Ruins draws a black background (area test at the 3 world set_background calls). This hides the
+   desert picture; why the picture is visible is not found. Sides: Widescreen is wider than the N64 view. Bottom: open. The rooms
+   set no fog, shroud or remap tint. Next: compare with an accurate N64 emulator (ares); if the N64 shows black there, trace the
+   model draw the port misses and remove the area test.
+8. Movement unit tests (row MOVETEST): demo desync, seed, display mode independence.
 
 ## To verify on the console (user)
 Sprites in the attract loop (Dry Dry Ruins, Peach's Castle), battle star wipe, QTM row between MEM and VRAM, spirit cards, ruins rise
