@@ -1328,7 +1328,7 @@ API_CALLABLE(BattleCam_Update_FollowActorY) {
             break;
     }
 
-    get_screen_coords(CAM_BATTLE, BattleCam_PosX, y, BattleCam_PosZ, &screenX, &screenY, &screenZ);
+    pm_get_logic_screen_coords(CAM_BATTLE, BattleCam_PosX, y, BattleCam_PosZ, &screenX, &screenY, &screenZ);
 
     if (screenY < 100) {
         y += 25.0f;
@@ -1397,7 +1397,7 @@ API_CALLABLE(BattleCam_Update_FollowActorPos) {
         BattleCam_InitialBoomPitch = camera->params.basic.pitch;
     }
 
-    get_screen_coords(CAM_BATTLE, x, y, z, &screenX, &screenY, &screenZ);
+    pm_get_logic_screen_coords(CAM_BATTLE, x, y, z, &screenX, &screenY, &screenZ);
 
     if (screenY < 100) {
         y += 25.0f;

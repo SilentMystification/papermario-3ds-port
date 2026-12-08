@@ -141,6 +141,9 @@ DemoSceneData DemoScenes[] = {
     {} // final entry blank
 };
 
+#define DEMO_RAND_SEED 0x12345678u
+extern u32 gRandSeed;
+
 void state_init_demo(void) {
     if (gGameStatusPtr->demoState == DEMO_STATE_NONE) {
         gGameStatusPtr->nextDemoScene = 0;
@@ -150,6 +153,10 @@ void state_init_demo(void) {
     gGameStatusPtr->demoButtonInput = 0;
     gGameStatusPtr->demoStickX = 0;
     gGameStatusPtr->demoStickY = 0;
+
+    /* MOVETEST: each demo scene starts from one seed, so enemy movement is the same on every boot and on every pass of the loop.
+     * The value is a port choice: the seed of the N64 at this point is not known. */
+    gRandSeed = DEMO_RAND_SEED + gGameStatusPtr->nextDemoScene;
 
     snd_disable_sfx();
     set_map_transition_effect(TRANSITION_END_DEMO_SCENE_BLACK);
@@ -269,6 +276,11 @@ void state_step_demo(void) {
     if (gGameStatusPtr->nextDemoScene > LAST_DEMO_SCENE_IDX) {
         gGameStatusPtr->nextDemoScene = LAST_DEMO_SCENE_IDX;
     }
+}
+
+/* MOVETEST: pm_main.c reads the demo state for the draw skip rule (pm_fpsmode.h pm_fs1_allowed). */
+int pm_demo_state(void) {
+    return gGameStatusPtr->demoState;
 }
 
 void state_drawUI_demo(void) {
