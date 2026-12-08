@@ -521,6 +521,13 @@ ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh"
     AUTHOR "Dadrewster569"
     ICON "${DECOMP}/LaunchIcon.png"
 )
+# The installed title (CIA): HOME Menu and FBI show the name and the description. The build number stays in the 3dsx smdh only.
+ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh"
+    NAME "Paper Mario 64"
+    DESCRIPTION "Paper Mario 64 3DS Port"
+    AUTHOR "Dadrewster569"
+    ICON "${DECOMP}/LaunchIcon.png"
+)
 
 # CTRDK: ctr-devkit (git submodule libs/ctr-devkit, MIT). devupdate is the network CIA updater for development builds:
 # pm_main.c starts it only when the launch has the switch word `devupdate` (see docs/CTR_DEVKIT.md). PM_DEVKIT=0
@@ -559,10 +566,10 @@ if(PM_DEVKIT)
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia"
             COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia" -target t -exefslogo
                 -elf "$<TARGET_FILE:pm_3ds>" -rsf "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf"
-                -icon "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" -banner "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
-                "-DAPP_TITLE=Paper Mario 64 3DS Port" "-DAPP_PRODUCT_CODE=CTR-P-PM64" "-DAPP_UNIQUE_ID=0xFD960"
+                -icon "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh" -banner "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+                "-DAPP_TITLE=PM64" "-DAPP_PRODUCT_CODE=CTR-P-PM64" "-DAPP_UNIQUE_ID=0xFD960"
                 "-DAPP_ROMFS_ROOT=/work/romfs"
-            DEPENDS pm_3ds "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+            DEPENDS pm_3ds "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
             VERBATIM COMMENT "Building pm_3ds.cia")
         add_custom_target(pm_3ds_cia ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia")
     else()
