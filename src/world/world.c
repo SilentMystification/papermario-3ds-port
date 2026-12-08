@@ -221,7 +221,7 @@ void load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
     }
     pm_audio_pump(); /* AUHITCH */
 
-    if (mapSettings->background != nullptr) {
+    if (mapSettings->background != nullptr && areaID != AREA_ISK) { /* Dry Dry Ruins: black, no desert picture */
         set_background(mapSettings->background);
     } else {
         set_background_size(SCREEN_XMAX - SCREEN_XMIN, SCREEN_YMAX - SCREEN_YMIN,

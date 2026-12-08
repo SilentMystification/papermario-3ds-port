@@ -511,20 +511,20 @@ target_link_libraries(pm_3ds pm_shader4_lib pm_shader5_lib citro3d ctru m)
 # HC4f2: build.sh gen_shapes fills /out/romfs/shape. LINKFAST: build.sh copies it into the build volume (/work/romfs, checked by
 # romfs.sha1): 3dsxtool reads it in 0.6 s there, 4.5 s from the C:\ bind mount (FACT oracle FASTLOOP).
 ctr_create_3dsx(pm_3ds SMDH "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" ROMFS /work/romfs)
-# CONCOL: the build number comes from build.sh (-DPM_BUILD_NUM). It sets the smdh description at configure time.
+# CONCOL: the build number comes from build.sh (-DPM_BUILD_NUM). It is not part of the title names.
 if(NOT PM_BUILD_NUM)
     set(PM_BUILD_NUM "dev")
 endif()
 ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh"
-    NAME "Paper Mario 64 3DS Port"
-    DESCRIPTION "${PM_BUILD_NUM}"
+    NAME "Paper Mario 64 3D"
+    DESCRIPTION "Paper Mario 64 3D"
     AUTHOR "Dadrewster569"
     ICON "${DECOMP}/LaunchIcon.png"
 )
-# The installed title (CIA): HOME Menu and FBI show the name and the description. The build number stays in the 3dsx smdh only.
+# The installed title (CIA): HOME Menu and FBI show the name and the description.
 ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh"
-    NAME "Paper Mario 64"
-    DESCRIPTION "Paper Mario 64 3DS Port"
+    NAME "Paper Mario 64 3D"
+    DESCRIPTION "Paper Mario 64 3D"
     AUTHOR "Dadrewster569"
     ICON "${DECOMP}/LaunchIcon.png"
 )
