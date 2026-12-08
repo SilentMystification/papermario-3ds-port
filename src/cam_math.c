@@ -2,6 +2,7 @@
 #include "camera.h"
 
 extern int pm_wide; /* F07-2 */
+void pm_cam_isk_zoom(s32 id, Camera* camera); /* SCREEN: cam_main.c */
 extern f32 pm_wide_lead_ratio(Camera* c);
 s32 gCurrentCameraID = CAM_DEFAULT;
 
@@ -396,6 +397,7 @@ void apply_constraints_to_lead_amount(Camera* camera) {
             if (camera->needsInitialConstrainDir) {
                 guPerspectiveF(camera->mtxPerspective, &camera->perspNorm, camera->vfov,
                     (f32)camera->viewportW / (f32)camera->viewportH * (pm_wide && (camera == &gCameras[CAM_DEFAULT] || camera == &gCameras[CAM_BATTLE]) ? 1.25f : 1.0f), camera->nearClip, camera->farClip, 1.0f);
+                pm_cam_isk_zoom(camera == &gCameras[CAM_DEFAULT] ? CAM_DEFAULT : -1, camera); /* SCREEN d: same zoom as cam_main.c update */
                 guMtxCatF(camera->mtxViewPlayer, camera->mtxPerspective, camera->mtxPerspective);
                 transform_point(camera->mtxPerspective, camera->targetPos.x, camera->targetPos.y, camera->targetPos.z,
                     1.0f, &X, &Y, &Z, &W);

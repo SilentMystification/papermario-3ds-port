@@ -397,12 +397,16 @@ void __wrap_set_game_mode(s16 mode) {
     __real_set_game_mode(mode);
 }
 
+int pm_isk_map; /* SCREEN d: 1 while the loaded map is in area isk (set in __wrap_load_map_by_IDs) */
 void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
     unsigned xt0 = pm_xf.on ? pm_ticks() : 0u; /* MAPX-1: the load and audio stage ticks of the xfer line */
     pm_walk_read("map", pm_walk_stamp()); /* MTX1: the reader entries only */
     pm_audio_join_at(0); /* AU2; MAPX-5b: the control job joins (it may read what the load writes); the mixer render queue is not drained: it reads only
                           * its own command ring and the sample data (docs/plans/AU2_design.md), and the ROM is in RAM. The drain waited about 100 ms on Azahar. */
     if (pm_xf.on) pm_xf.au_t += pm_ticks() - xt0;
+    { /* SCREEN d: the Dry Dry Ruins flag (cam_main.c pm_cam_isk_zoom), set at the load so the old map's fade keeps its camera */
+        pm_isk_map = (loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID) == AREA_ISK;
+    }
     {
         extern unsigned pm_pad_scans;
         pm_log_d("load map area %d map %d scan %u", areaID, mapID, pm_pad_scans);
