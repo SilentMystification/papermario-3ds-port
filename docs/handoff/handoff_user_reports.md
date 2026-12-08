@@ -41,6 +41,10 @@ Merge with `sh 3ds/tools/merge_row.sh <row>`. Then delete docs/handoff/ws_SHADE.
 5. HOME menu: the user saw a slow resume on the old build. Not checked on a build with the HOMECPU change.
 6. Open from the 2026-12-08 QTM handoff: CIA name, O3DS start with the QTM mapping, texture cache and the extra RAM. memcheck reports
    OVER on o3ds_xl (margin 234 KB, limit 256 KB).
+7. Camera zoom, user rule: zoom only in Dry Dry Ruins and in other places the user marks, never in the whole game. Code now (SCREEN
+   7d546332df): pm_isk_map (3ds/src/pm_map.c, area == AREA_ISK at the map load) gates pm_cam_isk_zoom (src/cam_main.c, 0.888, CAM_DEFAULT,
+   not in demo or battle). When the user marks a new place, replace the area test with one list of areas or maps. Add nothing the user
+   did not mark. Not yet checked on the console.
 
 ## To verify on the console (user)
 Sprites in the attract loop (Dry Dry Ruins, Peach's Castle), battle star wipe, QTM row between MEM and VRAM, spirit cards, ruins rise
