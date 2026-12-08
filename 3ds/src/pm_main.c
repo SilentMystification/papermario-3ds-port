@@ -13,6 +13,9 @@
 #include "pm_fpsmode.h"
 #include "pm_thread.h"
 #include "pm_crash_page.h"
+#ifdef PM_DEVKIT
+#include "ctrdk/devupdate.h"
+#endif
 unsigned pm_log_late_con(void); /* pm_log.c: B1 check */
 unsigned pm_log_con_copies(void), pm_log_con_nomenu(void), pm_log_late_drop(void);
 /* O6: a switch word read once. Not for the words the options panel changes at run time (nofog, nolight). */
@@ -896,6 +899,39 @@ static void pm_boot_report(void) {
     if (pmb_rc[PMB_TITLE]) pm_log_w("romorder chunks first %u title %u of %u direct first %u title %u", pmb_rc[PMB_DRAW], pmb_rc[PMB_TITLE], 320u, pmb_dc[PMB_DRAW], pmb_dc[PMB_TITLE]); /* PM_ROM_FULL >> 17 */
 }
 
+#ifdef PM_DEVKIT
+/* CTRDK: ctr-devkit devupdate (docs/CTR_DEVKIT.md). A development server on TCP 5050: `devupdate.py push <cia>` installs a CIA
+ * through AM and relaunches the title. It starts only when the launch has the switch word `devupdate`, or when devupdate itself
+ * relaunched this process (so the chain of pushes goes on). It never runs in a plain launch. The relaunch is the normal clean
+ * exit: pm_exit_request ends the main loop, pm_shutdown flushes the saves, main returns, libctru's exit runs aptExit with the
+ * chainloader that the library set. The crash handler stays pm_main.c's own (crash.txt, crash page, svcExitProcess path). */
+static int dev_up;
+static void dev_log(int level, const char* text, void* user) {
+    (void)user;
+    if (level <= 0) pm_log_e("devupdate: %s", text);
+    else if (level == 1) pm_log_w("devupdate: %s", text);
+    else pm_log("devupdate: %s", text);
+}
+static void dev_on_relaunch(void* user) {
+    (void)user;
+    pm_exit_request = 1; /* the main loop ends; the chainloader is already set (devupdate_prepare_relaunch) */
+}
+static void dev_start(void) {
+    if (!pm_debug_has("devupdate") && !devupdate_launched()) return;
+    static DevUpdateConfig dc; /* the library copies it, static keeps the stack small */
+    memset(&dc, 0, sizeof dc);
+    dc.version = PM_BUILD_STR " " PM_GIT_HASH;
+    dc.log_path = "sdmc:/3ds/PaperMario/log.txt";
+    dc.report_path = "sdmc:/3ds/PaperMario/crash.txt";
+    dc.files_dir = "queue"; /* sdmc:/3ds/PaperMario/queue: the only folder the PC can write (files, queue commands) */
+    dc.on_relaunch = dev_on_relaunch;
+    dc.log = dev_log;
+    int32_t rc = devupdate_start(&dc);
+    dev_up = rc == 0;
+    if (rc != 0) pm_log_e("devupdate: start failed %08lx", (unsigned long)rc);
+}
+#endif
+
 static void game_thread(void* arg) {
     (void)arg;
     pm_boot_mark(PMB_THREAD, 0);
@@ -930,6 +966,9 @@ static void game_thread(void* arg) {
     pm_log_start();
     pm_boot_mark(PMB_LOG, 0);
     pm_log_live_status();
+#ifdef PM_DEVKIT
+    dev_start();
+#endif
     pm_log_bench();
     pm_wd_start();
     pm_fpscr_setup("game");
@@ -972,6 +1011,9 @@ static void pm_shutdown(void) {
     if (done) return;
     done = 1;
     pm_rom_stream_stop(); /* BOOT: the loader ends before the services it reads through go away */
+#ifdef PM_DEVKIT
+    if (dev_up) { dev_up = 0; devupdate_stop(); } /* CTRDK: the server thread and its sockets end before the log's socket and the heap */
+#endif
     if (pm_crash_exit) pm_flash_crash_flush(); else pm_flash_flush("exit");
     pm_audio_join_at(0);
     pm_cpu_limit_exit(); /* CPULIM-UI: core 1 limit back to 30 */
@@ -991,6 +1033,12 @@ int main(int argc, char** argv) {
         strncat(args, argv[i], sizeof(args) - strlen(args) - 2);
         strncat(args, " ", sizeof(args) - strlen(args) - 1);
     }
+#ifdef PM_DEVKIT
+    { /* CTRDK: the switches of a devupdate relaunch (restart/push --switches) come as APT deliver arguments */
+        const char* da = devupdate_launch_args();
+        if (da[0]) { strncat(args, da, sizeof(args) - strlen(args) - 2); strncat(args, " ", sizeof(args) - strlen(args) - 1); }
+    }
+#endif
     mkdir("sdmc:/3ds", 0777);
     mkdir("sdmc:/3ds/PaperMario", 0777);
     chdir("sdmc:/3ds/PaperMario");

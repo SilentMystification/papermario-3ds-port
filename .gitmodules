@@ -8,3 +8,6 @@
 [submodule "reference/soh-3ds"]
 	path = reference/soh-3ds
 	url = https://github.com/999sian/soh-3ds.git
+[submodule "libs/ctr-devkit"]
+	path = libs/ctr-devkit
+	url = https://github.com/SilentMystification/ctr-devkit

@@ -521,3 +521,51 @@ ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh"
     AUTHOR "Dadrewster569"
     ICON "${DECOMP}/LaunchIcon.png"
 )
+
+# CTRDK: ctr-devkit (git submodule libs/ctr-devkit, MIT). devupdate is the network CIA updater for development builds:
+# pm_main.c starts it only when the launch has the switch word `devupdate` (see docs/CTR_DEVKIT.md). PM_DEVKIT=0
+# (build.sh: PM_DEVKIT=0 sh 3ds/build.sh) builds without any kit code. The kit's crash module is not linked: pm_main.c keeps its
+# own crash handler (see the doc). The libraries are built here from the kit's sources, not through the kit's top level
+# CMakeLists, so the build needs only libs/ctr-devkit/{include,devupdate,cmake}.
+if(NOT DEFINED PM_DEVKIT)
+    set(PM_DEVKIT 1)
+endif()
+set(PM_CTRDK "${DECOMP}/libs/ctr-devkit")
+if(PM_DEVKIT AND NOT EXISTS "${PM_CTRDK}/devupdate/devupdate.c")
+    message(STATUS "ctr-devkit: libs/ctr-devkit is empty (git submodule update --init), building without devupdate")
+    set(PM_DEVKIT 0)
+endif()
+if(PM_DEVKIT)
+    add_library(ctrdk_devupdate STATIC
+        "${PM_CTRDK}/devupdate/devupdate.c" "${PM_CTRDK}/devupdate/exitprims.c" "${PM_CTRDK}/devupdate/files.c"
+        "${PM_CTRDK}/devupdate/proto.c" "${PM_CTRDK}/devupdate/queue.c" "${PM_CTRDK}/devupdate/view.c")
+    # the kit's own include path only: the directory-wide decomp include folders and defines do not apply to it
+    set_target_properties(ctrdk_devupdate PROPERTIES INCLUDE_DIRECTORIES "${PM_CTRDK}/include" COMPILE_DEFINITIONS "")
+    target_compile_options(ctrdk_devupdate PRIVATE -O2 -g1 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections)
+    target_link_libraries(ctrdk_devupdate PUBLIC ctru m)
+    target_include_directories(pm_3ds PRIVATE "${PM_CTRDK}/include")
+    target_link_libraries(pm_3ds ctrdk_devupdate)
+    target_compile_definitions(pm_3ds PRIVATE PM_DEVKIT=1)
+
+    # The CIA (makerom + bannertool, in the build image): the same ELF and romfs as the 3dsx. Unique ID 0xFD960 (title
+    # 000400000FD96000) is owner-chosen homebrew range; the kit examples use 0xFD888/0xFD889/0xFD88C, TTYD 0xFD886/0xFD887.
+    find_program(PM_MAKEROM makerom)
+    find_program(PM_BANNERTOOL bannertool)
+    if(PM_MAKEROM AND PM_BANNERTOOL)
+        set(PM_ART "${PM_CTRDK}/cmake/art")
+        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+            COMMAND "${PM_BANNERTOOL}" makebanner -i "${PM_ART}/banner.png" -a "${PM_ART}/banner.wav" -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+            DEPENDS "${PM_ART}/banner.png" "${PM_ART}/banner.wav" VERBATIM)
+        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia"
+            COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia" -target t -exefslogo
+                -elf "$<TARGET_FILE:pm_3ds>" -rsf "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf"
+                -icon "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" -banner "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+                "-DAPP_TITLE=Paper Mario 64 3DS Port" "-DAPP_PRODUCT_CODE=CTR-P-PM64" "-DAPP_UNIQUE_ID=0xFD960"
+                "-DAPP_ROMFS_ROOT=/work/romfs"
+            DEPENDS pm_3ds "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+            VERBATIM COMMENT "Building pm_3ds.cia")
+        add_custom_target(pm_3ds_cia ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia")
+    else()
+        message(STATUS "ctr-devkit: makerom or bannertool not found, no CIA")
+    endif()
+endif()
