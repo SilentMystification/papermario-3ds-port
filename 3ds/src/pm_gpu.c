@@ -1,6 +1,7 @@
 #include <3ds.h>
 #include "pm_linear.h"
 #include "pm_membytes.h"
+#include "pm_qtm.h"
 void pm_gx_room(void); /* HANG1a */
 #include <3ds/gpu/gpu.h>
 #include <3ds/gpu/registers.h>
@@ -290,6 +291,13 @@ static int grab_bind, grab_dy0, grab_dy1, grab_n, grab_split;
 static void ndunit_scan(void); /* switch ndunit */
 static void sh_clear(void);
 static int want_clear; /* see below */
+/* QTM first (New 3DS with the mapping), else the linear heap. Only for buffers the CPU writes and the PICA reads, that are never freed. */
+static __attribute__((cold, noinline)) void* qtm_or_linear(const char* what, unsigned bytes) {
+    void* q = pm_qtm_alloc(bytes, 128);
+    void* p = q ? q : pm_linear_alloc(bytes);
+    pm_log_w("qtm: %s %u KB in %s", what, bytes >> 10, q ? "QTM" : p ? "linear" : "nothing (alloc failed)");
+    return p;
+}
 /* GV0 and KICK1: the GPU reads the vertex pool, the raw Vtx ring and the index ring when it runs the command list. Everything written since the last
  * flush goes out of the data cache before every C3D_FrameSplit and at the end of the frame (GSPGPU_FlushDataCache is one call to the GSP, so each
  * range is flushed once). gring_fl and gidx_fl mark what is flushed. They restart at pm_gpu_begin. */
@@ -711,7 +719,8 @@ static __attribute__((cold, noinline)) void drec_end(void) { /* end of a frame, 
       pm_log_evt("%s", eb); }
     drec_f = NULL; drec_vb = NULL; drec_regs = NULL; drec_idx = NULL; drec_idx_cap = 0; drec_on = 0; drec_win = -1; /* one window per run */
 }
-static const uint8_t* drec_p2v(uint32_t phys, uint32_t dl) { /* the inverse of osConvertVirtToPhys for the two regions a draw reads: VRAM (the texture cache) and the linear heap (dl = phys - virt of a linear pointer) */
+static const uint8_t* drec_p2v(uint32_t phys, uint32_t dl) { /* the inverse of osConvertVirtToPhys for the regions a draw reads: VRAM (the texture cache), QTM (the raw Vtx and index areas) and the linear heap (dl = phys - virt of a linear pointer) */
+    if (phys - PM_QTM_PADDR < PM_QTM_BYTES) return (const uint8_t*)(uintptr_t)(phys - PM_QTM_PADDR + PM_QTM_VADDR);
     if (phys >= 0x18000000u && phys < 0x18600000u) return (const uint8_t*)(uintptr_t)(phys + 0x07000000u);
     return (const uint8_t*)(uintptr_t)(phys - dl);
 }
@@ -753,7 +762,7 @@ static __attribute__((cold, noinline)) void drec_draw(const NdDraw* d, int stat)
     NdDrec rec; memset(&rec, 0, sizeof rec);
     rec.seq = drec_seq++; rec.kind = 1; rec.n = d->nidx; rec.regs = r; rec.nregs = n; rec.vx = (uint8_t)drec_vx; /* CRK2 */
     const uint8_t* vb = (const uint8_t*)(stat ? (const void*)nb.rchunk[0].vtx : (const void*)nb.gring);
-    const uint32_t dl = (uint32_t)osConvertVirtToPhys(vb) - (uint32_t)(uintptr_t)vb;
+    const uint32_t dl = (uint32_t)osConvertVirtToPhys(kc_base) - (uint32_t)(uintptr_t)kc_base; /* a linear heap pointer: vb may be in QTM */
     for (unsigned u = 0; u < 3; u++) if (d->u[u].dim) {
         static const uint8_t bits[14] = { 32, 24, 16, 16, 16, 16, 16, 8, 8, 8, 4, 4, 4, 8 };
         const unsigned ty = d->u[u].type & 0xFu, w = d->u[u].dim >> 16 & 0x7FFu, h = d->u[u].dim & 0x7FFu;
@@ -2019,8 +2028,8 @@ static void pm_gpu_init_w(void) {
     AttrInfo_AddLoader(ai, 1, GPU_FLOAT, 2);
     AttrInfo_AddLoader(ai, 2, GPU_FLOAT, 4);
     { /* GV1: the raw Vtx path: a ring of the Vtx records of the frame and a u16 index ring */
-        nb.gring = (unsigned char*)pm_linear_alloc((GRING_VTX + GSTAT_VTX) * 16);
-        nb.gidx = (unsigned short*)pm_linear_alloc(GRING_IDX * 2);
+        nb.gring = (unsigned char*)qtm_or_linear("vertex ring and static vertices", (GRING_VTX + GSTAT_VTX) * 16);
+        nb.gidx = (unsigned short*)qtm_or_linear("ring indices", GRING_IDX * 2);
         nb.rchunk[0].vtx = nb.gring; nb.rchunk[0].idx = nb.gidx; nb.rchunk[0].used = 1;
         gs.gpu_vtx_on = nb.gring && nb.gidx;
         if (gs.gpu_vtx_on) { /* GV1c: the palette program */
@@ -3342,6 +3351,7 @@ extern u32 __ctru_linear_heap, __ctru_linear_heap_size; /* FRAMEHASH3: the linea
 static const void* fh_map(uint32_t pa, uint32_t n, void* ctx) {
     const u32 dl = *(const u32*)ctx;
     if (pa >= 0x18000000u && n <= 0x600000u && pa - 0x18000000u <= 0x600000u - n) return drec_p2v(pa, 0);
+    if (pa - PM_QTM_PADDR < PM_QTM_BYTES && n <= PM_QTM_BYTES - (pa - PM_QTM_PADDR)) return drec_p2v(pa, 0);
     const u32 v = pa - dl;
     const u32 heap = __ctru_linear_heap, size = __ctru_linear_heap_size;
     if (n <= size && v >= heap && v - heap <= size - n) return (const void*)(uintptr_t)v;
@@ -3771,6 +3781,8 @@ void pm_gpu_gstat_commit(unsigned first, unsigned n) { MB_ADD(MB_W_STATV, n * 16
 unsigned pm_fl_gsp_n;
 void pm_fl_dc(const void* p, unsigned n) {
     PH_ADD(C_FLB, n); /* DPCEN1: data-cache flush bytes */
+    /* QTM: a store (write-back). The GSP call below is for the linear heap, so a QTM range never depends on it. */
+    if ((uintptr_t)p - PM_QTM_VADDR < PM_QTM_BYTES && R_SUCCEEDED(svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n))) return;
     if (R_FAILED(svcFlushProcessDataCache(CUR_PROCESS_HANDLE, (Handle)(uintptr_t)p, n))) { pm_fl_gsp_n++; GSPGPU_FlushDataCache(p, n); }
 }
 /* S3-1: the static index area. A compiled object (nd_dlc) keeps its triangle indices here for the whole map: the native draws read them in place. Reset with the vertex area. */
@@ -3778,7 +3790,7 @@ enum { GSTAT_IDX = 131072 };
 static unsigned short* gidxs; static unsigned gidxs_n;
 unsigned short* pm_gpu_gidxs_alloc(unsigned n) {
     if (!gs.gpu_vtx_on || !gs.gpu_ok) return NULL;
-    if (!gidxs) gidxs = (unsigned short*)pm_linear_alloc(GSTAT_IDX * 2);
+    if (!gidxs) gidxs = (unsigned short*)qtm_or_linear("static indices", GSTAT_IDX * 2);
     if (!gidxs || gidxs_n + n > GSTAT_IDX) return NULL;
     unsigned short* p = gidxs + gidxs_n;
     gidxs_n += n;
