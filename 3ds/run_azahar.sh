@@ -40,6 +40,8 @@ restore_cfg   # a killed earlier run left a backup: put the user file back first
 mkdir -p /tmp/claude-1000
 cp -f "$QC" /tmp/claude-1000/qt-config.user
 sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-1}/" -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' "$QC"
+# Async shader compile skips a draw until its shader is ready, so a run with a cold shader cache gives other shots. Off for each run.
+sed -i -e 's/^async_shader_compilation=.*/async_shader_compilation=false/' -e 's/^async_shader_compilation\\default=.*/async_shader_compilation\\default=false/' "$QC"
 [ -n "${PM_N3DS:-}" ] && sed -i -e "s/^is_new_3ds=.*/is_new_3ds=$PM_N3DS/" -e 's/^is_new_3ds\\default=.*/is_new_3ds\\default=false/' "$QC"
 echo "config: $(grep -E '^(graphics_api|is_new_3ds)=' "$QC" | tr '\n' ' ')"
 if [ "$FAST" -eq 1 ]; then
