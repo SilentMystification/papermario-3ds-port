@@ -13,6 +13,9 @@ void* __real_linearRealloc(void* p, size_t size);
 
 /* QTM: citro3d allocates its command buffer itself. pm_gpu_init sets pm_linear_qtm_want to that size around C3D_Init. */
 unsigned pm_linear_qtm_want;
+/* qtmfb: libctru allocates the two bottom buffers in gfxInitDefault (320x240 BGR8, 230400 bytes each). pm_gpu_init sets the size and 2 around that call only. */
+unsigned pm_linear_qtm_fb_bytes;
+int pm_linear_qtm_fb_n;
 
 static LightLock lin_lock; /* zero is unlocked: _LOCK_T is int32_t and LightLock_Init sets 0 */
 
@@ -44,6 +47,11 @@ void* pm_linear_realloc(void* p, size_t size) {
 void* __wrap_linearAlloc(size_t size) {
     if (size && size == pm_linear_qtm_want) {
         pm_linear_qtm_want = 0;
+        void* q = pm_qtm_alloc(size, 128);
+        if (q) return q;
+    }
+    if (size && size == pm_linear_qtm_fb_bytes && pm_linear_qtm_fb_n > 0) {
+        pm_linear_qtm_fb_n--;
         void* q = pm_qtm_alloc(size, 128);
         if (q) return q;
     }
