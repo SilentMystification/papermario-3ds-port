@@ -293,6 +293,17 @@ static void sh_clear(void);
 static int want_clear; /* see below */
 /* QTM first (New 3DS with the mapping), else the linear heap. Only for buffers the CPU writes and the PICA reads, that are never freed. */
 enum { PM_CMDBUF_BYTES = 0x180000 };
+/* HUD: the QTM bytes in real use. qtm_fill_snap runs before the main frame's C3D_FrameEnd, when the ring still holds this frame. */
+static unsigned qtm_cmd_on; /* the command list is in QTM (set after C3D_Init) */
+static unsigned qtm_fill_last, qtm_fill_peak; /* bytes at the last frame end, and the peak since boot */
+static void qtm_fill_snap(void) {
+    unsigned f = 0;
+    if (qtm_cmd_on) f += (unsigned)(C3D_GetCmdBufUsage() * (float)PM_CMDBUF_BYTES);
+    if (nb.gring && (uintptr_t)nb.gring - PM_QTM_VADDR < PM_QTM_BYTES) f += (nb.gring_n + gstat_n) * 16u;
+    qtm_fill_last = f;
+    if (f > qtm_fill_peak) qtm_fill_peak = f;
+}
+void pm_gpu_qtm_fill_get(unsigned* last, unsigned* peak) { *last = qtm_fill_last; *peak = qtm_fill_peak; }
 static __attribute__((cold, noinline)) void* qtm_or_linear(const char* what, unsigned bytes) {
     void* q = pm_qtm_alloc(bytes, 128);
     void* p = q ? q : pm_linear_alloc(bytes);
@@ -1993,6 +2004,7 @@ static void pm_gpu_init_w(void) {
         return;
     }
     pm_log_w("qtm: command buffer %u KB in %s", PM_CMDBUF_BYTES >> 10, pm_qtm_used() ? "QTM" : "linear");
+    qtm_cmd_on = pm_qtm_used() != 0; /* the first QTM block is the command list (pm_linear.c) */
     { gxCmdQueue_s* q_ = (gxCmdQueue_s*)&__C3D_Context; pres_prev = q_->callback; q_->callback = pres_cb; } /* PRES0 */
     /* Width 240, height 400: that is the top screen's rotated framebuffer.
      * A 320-tall target copied into it skews every scanline. */
@@ -3457,7 +3469,7 @@ static void pm_gpu_end_w(void) {
     if (__builtin_expect(PMDL("icmp"), 0)) icmp_frame((gxCmdQueue_s*)&__C3D_Context); /* INTERP2M: after the frame-end take, before the queue is cleared */
     pres_arm_set(pm_icmp_kind == 1 ? 1u : pm_icmp_kind == 2 ? 2u : 0u); /* PRES0 */
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
-    ndunit_scan(); rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
+    ndunit_scan(); qtm_fill_snap(); rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
     if (__builtin_expect(pm_ff_on(), 0)) pm_ff_end(pm_frame_count(), pm_ticks(), off_used, off_sused, grab_split + kick_done, OFF_N); /* FLIPLOG: the counts of this frame */
     if (pm_ph_on) { gb_sub = pm_ticks(); gb_on = 1; } /* S0-6: submit tick of a sampled frame */
     PH_POP();

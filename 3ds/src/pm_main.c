@@ -932,6 +932,24 @@ static void dev_on_relaunch(void* user) {
     (void)user;
     pm_exit_request = 1; /* the main loop ends; the chainloader is already set (devupdate_prepare_relaunch) */
 }
+/* ctr-devkit log names: latest.log is log.txt and previous.log is log.old (pm_log_init rotates them at boot). */
+static size_t dev_virtual_read(const char* rel, uint64_t off, void* out, size_t cap, uint64_t* total, void* user) {
+    (void)user;
+    const char* name;
+    if (strcmp(rel, "latest.log") == 0) name = "log.txt";
+    else if (strcmp(rel, "previous.log") == 0) name = "log.old";
+    else return (size_t)-1;
+    FILE* f = fopen(name, "rb");
+    if (!f) { *total = 0; return 0; }
+    long sz = 0;
+    if (fseek(f, 0, SEEK_END) == 0) sz = ftell(f);
+    if (sz < 0) sz = 0;
+    *total = (uint64_t)sz;
+    size_t n = 0;
+    if ((uint64_t)off < (uint64_t)sz && fseek(f, (long)off, SEEK_SET) == 0) n = fread(out, 1, cap, f);
+    fclose(f);
+    return n;
+}
 static void dev_start(void) {
     if (!pm_debug_has("devupdate") && !devupdate_launched()) return;
     static DevUpdateConfig dc; /* the library copies it, static keeps the stack small */
@@ -940,6 +958,8 @@ static void dev_start(void) {
     dc.log_path = "sdmc:/3ds/PaperMario/log.txt";
     dc.report_path = "sdmc:/3ds/PaperMario/crash.txt";
     dc.files_dir = "queue"; /* sdmc:/3ds/PaperMario/queue: the only folder the PC can write (files, queue commands) */
+    dc.files_ro_dir = "sdmc:/3ds/PaperMario"; /* files get @/latest.log and @/previous.log, served by dev_virtual_read */
+    dc.virtual_read = dev_virtual_read;
     unsigned soc_bytes = 0;
     void* soc = pm_soc_buffer(&soc_bytes); /* libctru socInit needs a normal-heap block (pm_mem.c HW1); the malloc heap here is linear */
     if (soc != NULL && soc_bytes >= 0x20000) {

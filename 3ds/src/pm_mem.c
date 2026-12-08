@@ -242,10 +242,10 @@ void pm_mem_hud(char out[4][40]) {
     snprintf(out[0], 40, "MEM  used %4u.%u/%4u.%u MB free %4u.%u",
              tenth_mb(used_b) / 10, tenth_mb(used_b) % 10, tenth_mb(total) / 10, tenth_mb(total) % 10,
              tenth_mb(free_b) / 10, tenth_mb(free_b) % 10);
-    { /* QTM row: New 3DS only, the bytes pm_qtm_alloc gave out of the 2 MiB. */
+    { /* QTM row: New 3DS only. used = bytes in real use at the last frame end, peak = the most since boot. */
         extern int pm_qtm_available(void);
-        extern unsigned pm_qtm_used(void);
-        if (pm_qtm_available()) snprintf(out[1], 40, "QTM  used %4u/2048K", pm_qtm_used() >> 10);
+        extern void pm_gpu_qtm_fill_get(unsigned* last, unsigned* peak);
+        if (pm_qtm_available()) { unsigned fl_, fp_; pm_gpu_qtm_fill_get(&fl_, &fp_); snprintf(out[1], 40, "QTM  used %4u/2048K peak %4u", fl_ >> 10, fp_ >> 10); }
         else out[1][0] = 0;
     }
     { /* VRAM row: all VRAM used (6144 KB total less vramSpaceFree) and the texture cache used / budget, KB. */
