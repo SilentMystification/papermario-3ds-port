@@ -132,8 +132,15 @@ void nd_texw1(const NdTst* t, const NdTexM* m, const void* timg, int uls, int ul
         w = 1 << t->tile_wrap[1][2]; h = 1 << t->tile_wrap[1][3];
         src += (size_t)(l1y * l1stride + l1x); stride = l1stride * 2;
     }
+    else if (src && l1v && t->tile_wrap[1][0] & 2 && t->tile_wrap[1][1] & 2 && ((uls >> 2) + w > m->ld_w * 2 || (ult >> 2) + h > m->ld_h)) {
+        /* CARDPORT: tile 1 clamped on both axes, the window leaves the loaded 4 bit image (Star Spirit card portrait: a 48 x 48 CI4 load,
+         * window (8,8)-(55,55) through gDPSetTileSize). A clamped read never wraps, so the window origin only moves the coordinates. As COINSTAR:
+         * the source is the LoadTile origin, x0 keeps uls >> 2. Moving the source by the window origin read past the raster. */
+        src += (size_t)(l1y * l1stride + l1x);
+        stride = l1stride * 2;
+    }
     else if (src && l1v) {
-        /* V21: SetTileSize uls and ult are the window origin in the image (fire_breath scrolls tile 1 by imgFrame*32+32).
+        /* V21:SetTileSize uls and ult are the window origin in the image (fire_breath scrolls tile 1 by imgFrame*32+32).
          * This branch is 4 bit only (bpp 0). uls >> 2 counts texels, two per byte, so the byte offset is half of it.
          * A byte pointer cannot start on an odd texel: the loaded origin is the even texel at or before the window
          * origin. td[1].x0 uses the same origin, so the UV map and the loaded data agree. */
