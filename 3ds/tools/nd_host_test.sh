@@ -41,7 +41,7 @@ IMG_ID=$(docker image inspect -f '{{.Id}}' pm3ds-host:1 2>/dev/null || echo none
 SELF=$(sha1sum 3ds/tools/nd_host_test.sh | cut -d' ' -f1)
 # VOLHOST: HOST_IN is every file a host test reads (gtin.sh reads 3ds/build.sh, captool.sh 3ds/push_3ds.sh, maplag.sh
 # 3ds/CMakeLists.txt). It is the key list and the tar list. The asset files are AHASH (asset_manifest).
-HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/build.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt include src docker/Dockerfile.build docker/Dockerfile.host"
+HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt include src docker/Dockerfile.build docker/Dockerfile.host"
 HOST_AV='mkdir -p /work/ver/us; tar -xf - -C /work; (cd /a/c && sha1sum -c --status out.sha1) || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }; ln -s /a/c/assets /work/assets; ln -s /a/c/ver/us/build /work/ver/us/build'
 OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT
 ASSET_BASE=$AR; ASSET_DIRS="assets/us ver/us/build"; IMG=pm3ds-host:1
