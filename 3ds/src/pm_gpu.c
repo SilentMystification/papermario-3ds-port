@@ -2,6 +2,7 @@
 #include "pm_linear.h"
 #include "pm_membytes.h"
 #include "pm_qtm.h"
+#include "nd_srmap.h"
 void pm_gx_room(void); /* HANG1a */
 #include <3ds/gpu/gpu.h>
 #include <3ds/gpu/registers.h>
@@ -2688,6 +2689,7 @@ static void bind_main(void) {
     u32* ra; u32 rn;
     C3D_FrameDrawOn(targetR); C3Di_UpdateContext(); eye_put(-eye_e);
     GPUCMD_Split(&ra, &rn); /* finalised, queued only by the replay */
+    pm_fl_dc(ra, rn * 4u); /* SRFL: the replay reads the list from memory; the GPU must see it flushed */
     C3D_FrameDrawOn(target); C3Di_UpdateContext(); eye_put(eye_e);
     pm_gx_room();
     rd_sync(); C3D_FrameSplit(GX_CMDLIST_FLUSH); sc_spl++;
@@ -2698,17 +2700,23 @@ static void bind_main(void) {
     }
     sh_clear();
 }
-/* a target address of a recorded fill or copy as the same place in targetR (virtual or physical form); other addresses stay */
-static u32 sr_map(u32 a) {
-    const u32 n = 240u * 400u * 4u;
+/* the target bases of the replay (nd_srmap.h): colour, depth, and their physical forms, each with its targetR twin */
+enum { SR_TGT_BYTES = 240 * 400 * 4 };
+static void sr_bases(uint32_t from[4], uint32_t to[4]) {
     const u32 cv = (u32)target->frameBuf.colorBuf, dv = (u32)target->frameBuf.depthBuf;
     const u32 rcv = (u32)targetR->frameBuf.colorBuf, rdv = (u32)targetR->frameBuf.depthBuf;
-    const u32 cp = osConvertVirtToPhys((void*)cv), dp = osConvertVirtToPhys((void*)dv);
-    if (a - cv <= n) return rcv + (a - cv);
-    if (a - dv <= n) return rdv + (a - dv);
-    if (a - cp <= n) return osConvertVirtToPhys((void*)rcv) + (a - cp);
-    if (a - dp <= n) return osConvertVirtToPhys((void*)rdv) + (a - dp);
-    return a;
+    from[0] = cv; from[1] = dv; from[2] = osConvertVirtToPhys((void*)cv); from[3] = osConvertVirtToPhys((void*)dv);
+    to[0] = rcv; to[1] = rdv; to[2] = osConvertVirtToPhys((void*)rcv); to[3] = osConvertVirtToPhys((void*)rdv);
+}
+/* a target address of a recorded copy as the same place in targetR (virtual or physical form); other addresses stay */
+static u32 sr_map(u32 a) {
+    uint32_t from[4], to[4];
+    sr_bases(from, to);
+    return sr_map_addr(a, SR_TGT_BYTES, from, to);
+}
+static __attribute__((cold, noinline)) void sr_span_skip(void) { /* a recorded fill whose mapped end is below its start: the entry is not replayed */
+    static unsigned n;
+    if (n++ == 0) pm_log_w("stereo: a recorded fill ends below its start, skipped (f%u)", pm_frame_count());
 }
 static int sr_vram(u32 a) { return (a - 0x1F000000u < 0x600000u) || (a - 0x18000000u < 0x600000u); }
 static __attribute__((cold, noinline)) void sr_fallback(void) { /* the record overflowed or lost entries: the right eye is the left picture for this frame */
@@ -2734,7 +2742,9 @@ static void sr_replay(void) {
             for (unsigned k = 0; k < sr_fbn; k++)
                 if (e.data[1] == sr_fb[k].l) { e.data[1] = sr_fb[k].ra; e.data[2] = sr_fb[k].rn * 4u; e.data[7] = 1u; break; }
         } else if (id == 0x02u) { /* a fill: the target buffers become the targetR buffers (start and end of both) */
-            e.data[1] = sr_map(e.data[1]); e.data[3] = sr_map(e.data[3]); e.data[4] = sr_map(e.data[4]); e.data[6] = sr_map(e.data[6]);
+            uint32_t from[4], to[4];
+            sr_bases(from, to);
+            if (!sr_map_span(&e.data[1], &e.data[3], SR_TGT_BYTES, from, to) || !sr_map_span(&e.data[4], &e.data[6], SR_TGT_BYTES, from, to)) { sr_span_skip(); continue; }
         } else if (id == 0x04u) { /* a copy: a texture upload (source in FCRAM) is done already; a copy of rendered pixels reads targetR */
             if (!sr_vram(e.data[1]) && !sr_vram(e.data[2])) continue;
             e.data[1] = sr_map(e.data[1]);
