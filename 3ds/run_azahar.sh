@@ -41,7 +41,9 @@ if [ "$FAST" -eq 1 ]; then
            -e 's/^use_vsync=.*/use_vsync=false/' -e 's/^use_vsync\\default=.*/use_vsync\\default=false/' "$QC"
     echo "fast: $(grep -E '^(frame_limit|use_vsync|is_new_3ds)=' "$QC" | tr '\n' ' ')"
 fi
-flatpak run $APP "$SD/pm_3ds.3dsx" >/tmp/claude-1000/azahar_stdout.txt 2>&1 &
+# Hidden: Azahar draws on a private Xvfb display with no sound, so no window opens on the desktop.
+xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
+    $APP "$SD/pm_3ds.3dsx" >/tmp/claude-1000/azahar_stdout.txt 2>&1 &
 start=$(date +%s); t0=$(date +%s%N); tl=0; reason="timeout ($T s)"; last=-1; lastgrow=$start
 while [ $(( $(date +%s) - start )) -lt "$T" ]; do
     sleep 0.2
