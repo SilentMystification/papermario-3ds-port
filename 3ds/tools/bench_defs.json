@@ -829,6 +829,36 @@
       "gates": []
     },
     {
+      "name": "attract_isk04_shade",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "ATTRACT census: shaded attract demo (attract_isk04_shade). Records only.",
+      "scenario": "attract_isk04_shade",
+      "cap": 45,
+      "until": "seamfix map tik_03_shape",
+      "tags": [
+        "azahar",
+        "attract"
+      ],
+      "gates": []
+    },
+    {
+      "name": "attract_kkj11_shade",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "ATTRACT census: shaded attract demo (attract_kkj11_shade). Records only.",
+      "scenario": "attract_kkj11_shade",
+      "cap": 45,
+      "until": "seamfix map arn_08_shape",
+      "tags": [
+        "azahar",
+        "attract"
+      ],
+      "gates": []
+    },
+    {
       "name": "btrans_stand_noint",
       "kind": "azahar_stream",
       "speed": "normal",
