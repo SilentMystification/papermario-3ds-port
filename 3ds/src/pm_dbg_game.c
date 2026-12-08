@@ -295,7 +295,9 @@ void pm_cheat_persist_set(unsigned bits) { /* no log: the load line of pm_cheats
 unsigned pm_cheat_boot_bits(void) { cheat_init(); return boot_bits | (pm_debug_has("moonjump") ? 1u << 6 : 0u); }
 int pm_cheat_get(int k) { cheat_init(); return (cheat_bits & cheat_bit[k]) != 0; }
 /* Perfect action commands (CH9): read by action_command_init_status and check_block_input (src/battle/action_cmd.c) under TARGET_3DS */
-int pm_cheat_action_on(void) { return pm_cheat_get(PM_CHEAT_ACTION); }
+/* MOVETEST: no cheat acts in the demo loop. The cheat bits stay in RAM after a return to the title, and the demo plays recorded inputs. */
+static int demo_on(void) { return gGameStatusPtr->demoState != DEMO_STATE_NONE; }
+int pm_cheat_action_on(void) { return !demo_on() && pm_cheat_get(PM_CHEAT_ACTION); }
 void pm_cheat_set(int k, int on) {
     cheat_init();
     if (on) cheat_bits |= cheat_bit[k]; else cheat_bits &= ~cheat_bit[k];
@@ -307,12 +309,14 @@ void pm_cheat_tick(void) {
     PlayerStatus* ps = &gPlayerStatus;
     PlayerData* p = &gPlayerData;
     cheat_init();
+    static PmSpd spd;
+    if (demo_on()) { spd.on = 0; return; } /* MOVETEST: the demo scene made its own player status, so no speed is restored into it */
     if (rec_pending && get_game_mode() == GAME_MODE_WORLD) { rec_pending = 0; pm_cheatrec_apply(); }
     if (cheat_bits & CHB_HP && p->curHP != p->curMaxHP) { pm_log("cheat: infinite HP refill %d -> %d", (int)p->curHP, (int)p->curMaxHP); p->curHP = p->curMaxHP; }
     if (cheat_bits & CHB_FP && p->curFP != p->curMaxFP) { pm_log("cheat: infinite FP refill %d -> %d", (int)p->curFP, (int)p->curMaxFP); p->curFP = p->curMaxFP; }
     if (cheat_bits & CHB_SP) p->starPower = (s16)(p->maxStarPower * 256);
     if (cheat_bits & CHB_NOBATTLE) gCurrentEncounter.battleTriggerCooldown = 2;
-    { static PmSpd spd; pm_speedx2(&spd, (cheat_bits & CHB_SPEED) != 0, &ps->walkSpeed, &ps->runSpeed); } /* SPEEDX2: base x2, no compound */
+    { pm_speedx2(&spd, (cheat_bits & CHB_SPEED) != 0, &ps->walkSpeed, &ps->runSpeed); } /* SPEEDX2: base x2, no compound */
     if ((cheat_bits & ~cheat_seen) != 0) {
         int k;
         for (k = 0; k < 6; k++) if ((cheat_bits & ~cheat_seen) & cheat_bit[k]) pm_log("cheat: %s active, star power %d, walk %.2f", cheat_name[k], (int)p->starPower, ps->walkSpeed);

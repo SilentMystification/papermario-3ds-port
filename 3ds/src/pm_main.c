@@ -549,6 +549,7 @@ static void kc_census(void) {
     if (n >= 300u) return;
     if (++n == 300u) pm_log_prof_line("kcen f%u steps 300 kcopy %u kwalk %u why %u %u %u %u %u", pm_frame_count(), pm_kc_n[0], pm_kc_n[1], pm_kc_why[0], pm_kc_why[1], pm_kc_why[2], pm_kc_why[3], pm_kc_why[4]);
 }
+int pm_demo_state(void); /* MOVETEST: src/state_demo.c */
 /* CORE2C-3: the serial mode: the timers and census that read one stack or table from both sides, and det. */
 static int lp_serial(void) { return pm_det_on() || pm_ph_on || pm_ph_cen || pm_fs_on || pm_dcs_on; }
 void pm_frame_loop(void) {
@@ -706,7 +707,7 @@ void pm_frame_loop(void) {
          * PM_VBLANKS_PER_STEP vblanks and this step starts when that many vblanks have already passed since the last drawn one (on time it starts after 1). At most FS1_MAX_RUN skips in a row.
          * The game logic runs as always (gfxTaskNum 3 in gfxRetrace_Callback), FrameBegin and FrameEnd are not called, the picture on screen stays. */
         int fs_skip = 0, fs_force_skip = 0;
-        if (lp_ever && step_vb_ok && !fs1_off && !PMDL("fast") && !pm_det_on()) { /* PT87: also with fps60: a late step skips its draws (the key frame too), the game logic keeps 30 steps a second. Not with fast (uncapped debug runs). */
+        if (lp_ever && step_vb_ok && !fs1_off && !PMDL("fast") && !pm_det_on() && pm_fs1_allowed(pm_demo_state())) { /* MOVETEST: no skip in the demo loop */ /* PT87: also with fps60: a late step skips its draws (the key frame too), the game logic keeps 30 steps a second. Not with fast (uncapped debug runs). */
             fs1_steps++;
             /* FS1b: skip the draw whenever a whole step of the schedule has passed since the last drawn or skipped step (the step is at least one vblank late).
              * A skip pays two vblanks (step_vb += 2), so the draws stay on the schedule and the game logic runs at the full rate. */

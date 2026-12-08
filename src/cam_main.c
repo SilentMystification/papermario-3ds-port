@@ -16,8 +16,17 @@ s32 pm_wide_cam(Camera* c) {
 s32 pm_wout_cam(Camera* c) { /* FSUI2: the 3D draw is at 1.25 x and a 2D draw at 40 + x: the wide full view, or the main and battle views in Fullscreen */
     return pm_wide_cam(c) || (pm_stretch && (c == &gCameras[CAM_DEFAULT] || c == &gCameras[CAM_BATTLE]));
 }
-f32 pm_wide_lead_ratio(Camera* c) { /* the camera lead keeps the ratio of the original 296 x 200 view */
-    return pm_wide_cam(c) ? 296.0f / 200.0f : (f32)c->viewportW / (f32)c->viewportH;
+/* MOVETEST: game logic reads screen coordinates of the original N64 view in every display mode (pm_get_logic_screen_coords).
+ * pm_logic_on[id]: pm_logic_mtx[id] holds the projection of the original view (update_cameras). */
+static u8 pm_logic_on[CAM_BATTLE + 1];
+static Matrix4f pm_logic_mtx[CAM_BATTLE + 1];
+/* The view of this camera is the whole picture. No game code sets 0 0 320 240: set_cam_viewport made it from 12 20 296 200 (PT53). */
+static s32 pm_vp_grown(Camera* c) {
+    return c->viewportStartX == 0 && c->viewportStartY == 0 && c->viewportW == 320 && c->viewportH == 240;
+}
+
+f32 pm_wide_lead_ratio(Camera* c) { /* the camera lead keeps the ratio of the original view */
+    return (c == &gCameras[CAM_DEFAULT] || c == &gCameras[CAM_BATTLE]) && pm_vp_grown(c) ? 296.0f / 200.0f : (f32)c->viewportW / (f32)c->viewportH;
 }
 extern void pm_interp_open(unsigned a, unsigned b); /* F06-2 */
 extern void pm_interp_close(void);
@@ -97,14 +106,34 @@ void update_cameras(void) {
             }
 
             guMtxCatF(cam->mtxViewPlayer, cam->mtxPerspective, cam->mtxPerspective);
+
+            if (i <= CAM_BATTLE) { /* MOVETEST: the same projection with the aspect of the original view */
+                pm_logic_on[i] = pm_wide || pm_vp_grown(cam);
+                if (pm_logic_on[i]) {
+                    u16 persp;
+
+                    guPerspectiveF(pm_logic_mtx[i], &persp, cam->vfov, pm_vp_grown(cam) ? 296.0f / 200.0f : (f32) cam->viewportW / (f32) cam->viewportH, (f32) cam->nearClip, (f32) cam->farClip, 1.0f);
+                    if (cam->flags & CAMERA_FLAG_SHAKING) {
+                        guMtxCatF(cam->mtxViewShaking, pm_logic_mtx[i], pm_logic_mtx[i]);
+                    }
+                    if (cam->flags & CAMERA_FLAG_LEAD_PLAYER) {
+                        guMtxCatF(cam->mtxViewLeading, pm_logic_mtx[i], pm_logic_mtx[i]);
+                    }
+                    guMtxCatF(cam->mtxViewPlayer, pm_logic_mtx[i], pm_logic_mtx[i]);
+                }
+            }
         } else {
+            if (i <= CAM_BATTLE) {
+                pm_logic_on[i] = false;
+            }
             f32 w = cam->viewportW;
             f32 h = cam->viewportH;
 
             guOrthoF(cam->mtxPerspective, -w * 0.5, w * 0.5, -h * 0.5, h * 0.5, -1000.0f, 1000.0f, 1.0f);
         }
 
-        get_screen_coords(CAM_DEFAULT, cam->targetPos.x, cam->targetPos.y, cam->targetPos.z, &sx, &sy, &sz);
+        /* MOVETEST: update_player_input and calculate_camera_yinterp_rate (7B440.c) read targetScreenCoords: original view */
+        pm_get_logic_screen_coords(CAM_DEFAULT, cam->targetPos.x, cam->targetPos.y, cam->targetPos.z, &sx, &sy, &sz);
         cam->targetScreenCoords.x = sx;
         cam->targetScreenCoords.y = sy;
         cam->targetScreenCoords.z = sz;
@@ -522,14 +551,13 @@ s32 pm_wide_x3d(s32 x, s32 up) {
     return ((x + 40) * 4 + (up ? 4 : 0)) / 5;
 }
 
-void get_screen_coords(s32 camID, f32 x, f32 y, f32 z, s32* screenX, s32* screenY, s32* screenZ) {
-    Camera* camera = &gCameras[camID];
+static s32 pm_project(Matrix4f mtx, s32 vpX, s32 vpY, s32 vpW, s32 vpH, f32 x, f32 y, f32 z, s32* screenX, s32* screenY, s32* screenZ) {
     f32 tW;
     f32 tZ;
     f32 tY;
     f32 tX;
 
-    transform_point(camera->mtxPerspective, x, y, z, 1.0f, &tX, &tY, &tZ, &tW);
+    transform_point(mtx, x, y, z, 1.0f, &tX, &tY, &tZ, &tW);
 
     *screenZ = tZ + 5000.0f;
     if (*screenZ < 0) {
@@ -542,11 +570,36 @@ void get_screen_coords(s32 camID, f32 x, f32 y, f32 z, s32* screenX, s32* screen
         *screenX = 0;
         *screenY = 0;
         *screenZ = 0;
+        return false;
     } else {
         tW = 1.0f / tW;
-        *screenX = (s32) ((camera->viewportW / 2) + (tX * tW * camera->viewportW * 0.5f)) + camera->viewportStartX;
+        *screenX = (s32) ((vpW / 2) + (tX * tW * vpW * 0.5f)) + vpX;
+        *screenY = (s32) ((vpH / 2) - (tY * tW * vpH * 0.5f)) + vpY;
+    }
+    return true;
+}
+
+/* The screen position of a world point on the picture the user sees. For 2D draws only. */
+void get_screen_coords(s32 camID, f32 x, f32 y, f32 z, s32* screenX, s32* screenY, s32* screenZ) {
+    Camera* camera = &gCameras[camID];
+
+    if (pm_project(camera->mtxPerspective, camera->viewportStartX, camera->viewportStartY, camera->viewportW, camera->viewportH, x, y, z, screenX, screenY, screenZ)) {
         *screenX = pm_wide_draw_x(camera, *screenX);
-        *screenY = (s32) ((camera->viewportH / 2) - (tY * tW * camera->viewportH * 0.5f)) + camera->viewportStartY;
+    }
+}
+
+/* MOVETEST: the N64 screen position in every display mode. Game logic that tests a screen position uses this one. */
+void pm_get_logic_screen_coords(s32 camID, f32 x, f32 y, f32 z, s32* screenX, s32* screenY, s32* screenZ) {
+    Camera* camera = &gCameras[camID];
+
+    if (camID <= CAM_BATTLE && pm_logic_on[camID]) {
+        if (pm_vp_grown(camera)) {
+            pm_project(pm_logic_mtx[camID], 12, 20, 296, 200, x, y, z, screenX, screenY, screenZ);
+        } else {
+            pm_project(pm_logic_mtx[camID], camera->viewportStartX, camera->viewportStartY, camera->viewportW, camera->viewportH, x, y, z, screenX, screenY, screenZ);
+        }
+    } else {
+        pm_project(camera->mtxPerspective, camera->viewportStartX, camera->viewportStartY, camera->viewportW, camera->viewportH, x, y, z, screenX, screenY, screenZ);
     }
 }
 

@@ -165,7 +165,7 @@ API_CALLABLE(N(ShellShotActionCommand)) {
                 z = state->curPos.z;
                 clampedAngleDiff = state->dist;
                 add_vec2D_polar(&x, &y, clampedAngleDiff, aimAngle);
-                get_screen_coords(gCurrentCameraID, x, y, z, &screenX, &screenY, &screenZ);
+                pm_get_logic_screen_coords(gCurrentCameraID, x, y, z, &screenX, &screenY, &screenZ);
                 if (screenY > 180) {
                     break;
                 }
@@ -180,7 +180,7 @@ API_CALLABLE(N(ShellShotActionCommand)) {
                 y = state->curPos.y;
                 z = state->curPos.z;
                 add_vec2D_polar(&x, &y, state->dist, aimAngle);
-                get_screen_coords(gCurrentCameraID, x, y, z, &screenX, &screenY, &screenZ);
+                pm_get_logic_screen_coords(gCurrentCameraID, x, y, z, &screenX, &screenY, &screenZ);
                 if (screenY < 30) {
                     break;
                 }
