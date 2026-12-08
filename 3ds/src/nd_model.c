@@ -260,6 +260,9 @@ void nd_model_log(unsigned f) {
  * mac_00 water list (gfx_build_water) draws the prim depth blocker, then mdl_draw_hidden_panel_surface appends the record of a copy of the model
  * with no geometry. That record sets the whole draw state again (bind, combine, render mode list), so the draw takes it as its record (nr) and only
  * the state ops after it (cw, mo). The record words are skipped (14 words, then its R13 count of words). */
+/* RUINS2: an op that changes the state is marked in the stream (nd_epm_run, or bit 31 of an nd_omh_run record). The mark is no op: the value
+ * is in the OMH record or in the nd_cgv_run record in front of the mark. Model records have no other draw path, so a list refused for its mark
+ * was a model that is never drawn (the isk_01 light haze). */
 /* D10a: the list is a custom gfx range of the frame stream (nd_rec.c): native record runs (the ops above; the syncs were dropped at record),
  * NDC_MODEL (the nested record, its payload), NDC_JUMP (effect data or the next chunk) and NDC_END (the end of the list, as G_ENDDL). */
 static int nd_r11_op(uint32_t w0, uint32_t w1, int pre, int* pend, int* has_cb, uint32_t* cw, uint32_t* mo, unsigned* nmo) {
@@ -274,6 +277,7 @@ static int nd_r11_op(uint32_t w0, uint32_t w1, int pre, int* pend, int* has_cb, 
     }
 }
 void nd_omh_run(const uint32_t* r); /* NAT4J: nd_set.c */
+void nd_epm_run(const uint32_t* r); void nd_cgv_run(const uint32_t* r); /* RUINS2: nd_walk.c, nd_rec.c */
 static int nd_r11_walk(uint32_t addr, int pre, const uint32_t** nr, uint32_t* cw, int* has_cb, uint32_t* mo, unsigned* nmo) {
     *nr = NULL; *has_cb = 0; *nmo = 0;
     if (!addr) return 1;
@@ -287,7 +291,9 @@ static int nd_r11_walk(uint32_t addr, int pre, const uint32_t** nr, uint32_t* cw
         case NDC_JUMP: p = (const uint32_t*)(uintptr_t)p[1]; continue;
         case NDC_NAPI:
             if (p[1] == (uint32_t)(uintptr_t)nd_ew_run) break; /* NC0B: the entry record of a static call is no unit */
-            if (p[1] == (uint32_t)(uintptr_t)nd_omh_run) { if ((p[2] >> 31) || i >= 16u || !nd_r11_op(ND_FS_W0(ND_FS_OMH, p[2] & 0xffffu), p[3], pre, &pend, has_cb, cw, mo, nmo)) return 0; i++; break; } /* NAT4J: an unmarked OMH record is the OMH unit; a marked one is refused as its mark was */
+            if (p[1] == (uint32_t)(uintptr_t)nd_epm_run) break; /* RUINS2 */
+            if (p[1] == (uint32_t)(uintptr_t)nd_cgv_run) { if (i >= 16u || !nd_r11_op(p[2], p[3], pre, &pend, has_cb, cw, mo, nmo)) return 0; i++; break; } /* RUINS2 */
+            if (p[1] == (uint32_t)(uintptr_t)nd_omh_run) { if (i >= 16u || !nd_r11_op(ND_FS_W0(ND_FS_OMH, p[2] & 0xffffu), p[3], pre, &pend, has_cb, cw, mo, nmo)) return 0; i++; break; } /* NAT4J: an OMH record is the OMH unit */
             if (p[1] == (uint32_t)(uintptr_t)nd_oml_run || p[1] == (uint32_t)(uintptr_t)nd_prim_run || p[1] == (uint32_t)(uintptr_t)nd_cbd_run) { /* NAT6C: a unit record of a custom gfx range */
                 const uint32_t w0 = p[1] == (uint32_t)(uintptr_t)nd_oml_run ? ND_FS_W0(ND_FS_OML, p[2]) : p[1] == (uint32_t)(uintptr_t)nd_prim_run ? ND_FS_W0(ND_FS_PRIM, p[2]) : p[2];
                 if (i >= 16u || !nd_r11_op(w0, p[3], pre, &pend, has_cb, cw, mo, nmo)) { return 0; } i++; break; }

@@ -143,6 +143,12 @@ static const Shape shapes[] = {
     { "tex", m_tex, n_tex }, { "scis", m_scis, n_scis }, { "unit", m_unit, n_unit }, { "unop", m_unop, n_unop },
 };
 
+/* RUINS2: custom gfx ranges (nd_rec_cgfx, model.c nd_cgfx_one) whose ops change the state, so each one is marked. The model draw must
+ * still follow the list: a refusal (why 3) means the model is not drawn at all (the isk_01 light haze, HazePreGfx). */
+static void c_haze(void) { nd_rec_cgfx(1); gDPSetAlphaDither(gMainGfxPos++, G_AD_NOISE); nd_rec_cgfx(0); }
+static void c_tint(void) { nd_rec_cgfx(1); gDPSetRenderMode(gMainGfxPos++, G_RM_TEX_EDGE, G_RM_TEX_EDGE2); gDPSetEnvColor(gMainGfxPos++, 1, 2, 3, 4);
+    gDPSetPrimColor(gMainGfxPos++, 0, 0, 5, 6, 7, 8); gDPSetCombineMode(gMainGfxPos++, G_CC_DECALRGBA, G_CC_DECALRGBA); nd_rec_cgfx(0); }
+static void c_tex(void) { nd_rec_cgfx(1); gSPTexture(gMainGfxPos++, 0x8000, 0x8000, 0, G_TX_RENDERTILE, G_ON); nd_rec_cgfx(0); }
 void nd_sci_run(const uint32_t* r);
 void nd_omh_run(const uint32_t* r); /* NAT4J */
 void nd_epm_run(const uint32_t* r); /* NAT6C */
@@ -163,6 +169,12 @@ int main(void) {
     { unsigned pr = 0, bad = 0; for (unsigned i = 0; i + 1 < b.nw; i++) if (b.w[i] == NDC_HDR(NDC_NAPI, 1, 1) && b.w[i + 1] == (uint32_t)(uintptr_t)nd_prim_run) pr++;
       for (unsigned j = 0; j < b.nu; j++) if (b.u[j] >> 24 == ND_FS_ENV || b.u[j] >> 24 == ND_FS_PRIM) bad++;
       if (pr != 1u || bad != 0) { printf("stunit FAIL nat6a\n"); return 1; } } /* NAT6A */
+    run_one(c_haze, &b);
+    if (b.r != 1 || b.nmo != 1u || b.mo[0] != ND_FS_W0(ND_FS_OMH, G_MDSFT_ALPHADITHER | 2u << 8) || b.mo[1] != G_AD_NOISE) { printf("stunit FAIL cgfx haze r %d nmo %u\n", b.r, b.nmo); return 1; }
+    run_one(c_tint, &b);
+    if (b.r != 1 || b.nmo != 1u || b.mo[0] >> 24 != ND_FS_OML || !b.hcb) { printf("stunit FAIL cgfx tint r %d nmo %u hcb %d\n", b.r, b.nmo, b.hcb); return 1; }
+    run_one(c_tex, &b);
+    if (b.r != 0) { printf("stunit FAIL cgfx tex\n"); return 1; } /* an op the model draw cannot follow stays refused */
     printf("stunit ok %u/%u\n", ok, n);
     return 0;
 }

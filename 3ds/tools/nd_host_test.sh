@@ -195,6 +195,7 @@ __attribute__((weak)) void nd_omh_run(const uint32_t* q) { (void)q; } /* NAT4J: 
 __attribute__((weak)) void nd_ew_run(const uint32_t* q) { (void)q; } /* NC0B: nd_r11_walk names the entry record runner */
 __attribute__((weak)) void nd_nr_run(const uint32_t* q) { (void)q; } /* NSTREAM2: nd_r11_walk (nd_model.c) names the native record runner; weak: nd_geo_test.c and the other unit doubles define their own */
 __attribute__((weak)) void nd_call_run(const uint32_t* q) { (void)q; } /* NAT6G1: nd_r11_walk (nd_model.c) names the call runner */
+__attribute__((weak)) void nd_epm_run(const uint32_t* q) { (void)q; } __attribute__((weak)) void nd_cgv_run(const uint32_t* q) { (void)q; } /* RUINS2: nd_r11_walk names them */
 __attribute__((weak)) void nd_oml_run(const uint32_t* q) { (void)q; } __attribute__((weak)) void nd_prim_run(const uint32_t* q) { (void)q; } __attribute__((weak)) void nd_cbd_run(const uint32_t* q) { (void)q; } /* NAT6C: nd_r11_walk names them */
 " > /tmp/ndcombs.c
   t0=$(date +%s); stage() { now=$(date +%s); echo "STAGE $1 $((now - t0)) s" >&2; t0=$now; }

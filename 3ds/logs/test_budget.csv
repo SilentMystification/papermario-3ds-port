@@ -340,3 +340,13 @@
 2026-12-09T00:21:51,QTMBUF,ead3b3a2f440364a4e9e9149bd9ea0e2b8f3bde69250c28391d6bcd866c334a3,x=build3ds/lane-QTMBUF/pm_3ds.3dsx d=warp=mac_00:4 story=ch0_toad_town tour=mac_00:4,mac_01:0@0:60:200,dgb_01:1,kmr_10:0,trd_01:0 tourtime=1 tourshot=50 shots shotwin=99999:1 prof=4 det membytes,end,0,matched shot 5 frame
 2026-12-09T05:46:01,BOOTQTM,2726d131dd71599a8c54fd0fd9341a2cbc08c361f3b3c313b7c926c4681acbf2,x=build3ds/lane-QTMBUF/pm_3ds.3dsx d=qtmfb,start,,
 2026-12-09T05:46:39,BOOTQTM,2726d131dd71599a8c54fd0fd9341a2cbc08c361f3b3c313b7c926c4681acbf2,x=build3ds/lane-QTMBUF/pm_3ds.3dsx d=qtmfb,end,0,matched glyph f900
+2026-12-09T06:00:14,RUINS2,db6cb5c4d00b28136f1b2a6fe85b6d35ff8e7605f1d02c21370fac539f1178c6,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det,start,,
+2026-12-09T06:01:00,RUINS2,db6cb5c4d00b28136f1b2a6fe85b6d35ff8e7605f1d02c21370fac539f1178c6,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det,end,0,timeout (45 s)
+2026-12-09T06:01:19,RUINS2,db6cb5c4d00b28136f1b2a6fe85b6d35ff8e7605f1d02c21370fac539f1178c6,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det cheats=nobattle,start,,
+2026-12-09T06:01:51,RUINS2,db6cb5c4d00b28136f1b2a6fe85b6d35ff8e7605f1d02c21370fac539f1178c6,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det cheats=nobattle,end,0,matched rpend
+2026-12-09T06:03:47,RUINS2,da753487c291c37733534c16adbdbefd048cfcfec8d74b2197eedf834c0d75fe,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_01:0 story=ch0_toad_town det cheats=nobattle,start,,
+2026-12-09T06:04:19,RUINS2,da753487c291c37733534c16adbdbefd048cfcfec8d74b2197eedf834c0d75fe,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_01:0 story=ch0_toad_town det cheats=nobattle,end,0,matched rpend
+2026-12-09T06:08:38,RUINS2,c99f5af1d8021c25ee804093a13936e293c45137ad3c51f0b892e1bcc5b2cdbb,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_01:0 story=ch0_toad_town det cheats=nobattle,start,,
+2026-12-09T06:09:10,RUINS2,c99f5af1d8021c25ee804093a13936e293c45137ad3c51f0b892e1bcc5b2cdbb,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_01:0 story=ch0_toad_town det cheats=nobattle,end,0,matched rpend
+2026-12-09T06:09:10,RUINS2,c99f5af1d8021c25ee804093a13936e293c45137ad3c51f0b892e1bcc5b2cdbb,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det cheats=nobattle,start,,
+2026-12-09T06:09:42,RUINS2,c99f5af1d8021c25ee804093a13936e293c45137ad3c51f0b892e1bcc5b2cdbb,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det cheats=nobattle,end,0,matched rpend
