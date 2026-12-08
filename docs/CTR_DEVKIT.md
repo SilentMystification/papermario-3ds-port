@@ -21,3 +21,12 @@ The netloader path (`3ds/push_3ds.sh`, 3dslink) is unchanged and does not need t
 
 ## Not verified
 Console: the CIA boot (memory mode, core 2, romfs), AM install over the running title, the relaunch. Azahar cannot do the APT relaunch (kit README).
+
+## Hardware findings 2026-12-08 (first console run)
+
+- `devupdate start failed`: libctru `socInit` needs the socket buffer in the normal heap area. This port keeps its malloc heap in linear memory, so the kit's own `memalign` buffer failed (`pm_mem.c` HW1). Fix: `DevUpdateConfig.soc_buffer` (kit commit 4a004ad) and `dev_start` passes `pm_soc_buffer()`. Proven on the console with only the word `devupdate` (no `livelog`): the server answers `ping` and stays up.
+- A 3dsx run (netloader) refuses CIA installs (`error 10`). A netloaded 3dsx "relaunch" returns to the Homebrew Launcher, not to the CIA.
+- First CIA install: the bootstrap (`devupdate.py bootstrap --boot <devupdate-boot.3dsx> --cia ...`) and `push --stage` both failed with `error 17 write failed at 8119: e0e083f2`. The install worked through another title's dev server (`push --force-install --no-relaunch`). Cause of `e0e083f2` is not proven.
+- A push of the same build only relaunches ("already installed"); use `--force-install` to install.
+- Do not probe netloader port 17491 with a plain TCP connect before `3dslink`: the probe can use the single connection. Send directly.
+- Closing the game with HOME ends in the HOME Menu (clean).
