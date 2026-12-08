@@ -4,7 +4,7 @@ Next session: read this page, then CLAUDE.md. Agent shape the user set: at most 
 work, Opus planner). For a reported fault, read the code first.
 
 ## Trees
-- Console build: `../papermario-3ds-port-ctrdk` (branch ctrdevkit). All fixes below are in its WIP commit, together
+- Console build: `../papermario-3ds-port-ctrdk` (branch ctrdevkit). All fixes below are in its WIP commits (last: 7825825dd9, installed on the console), together
   with the QTM work of docs/handoff/2026-12-08_pm64_n3ds_ram_qtm_cores.md (in that tree). Not pushed to a git remote.
 - Push (New 3DS at 192.168.8.221, game open):
   `python3 libs/ctr-devkit/devupdate/devupdate.py --ip 192.168.8.221 --transport dev push build3ds/pm_3ds.cia --force-install --switches "devupdate livelog audiostat" --version-text "<new text>" --wait 60`
@@ -16,17 +16,15 @@ work, Opus planner). For a reported fault, read the code first.
 |---|---|---|
 | SHADE | 962039aad1 4a32696e0c 7cf9650f6a 33cc8b0ae2 | shaded sprites, battle star wipe, sky tint on the GPU, audio ticks during loads |
 | CARD | 3e7691edc6 bfc53c22fd | Star Spirit card portraits |
-| SCREEN | 08d9eb73c1 7d546332df 36011af981 e9cb190317 | intro Fullscreen, demo loop 4:3, Dry Dry Ruins zoom 0.888, early intro load, pause dim |
-| SFXLOSS | see item 1 | sound effect loss, not finished |
+| SCREEN | 08d9eb73c1 7d546332df 36011af981 e9cb190317 b1ee12fd6f | intro Fullscreen, demo loop 4:3, early intro load, pause dim, black ruins background (reverts the zoom) |
+| SFXLOSS | 04462e2b62 | sound effect envelope data and SEF command 17 byte order |
 | ATTRACT | 997757b47f 63eea60788 | capture scenarios only |
 
 Merge with `sh 3ds/tools/merge_row.sh <row>`. Then delete docs/handoff/ws_SHADE.md and capture_ATTRACT.md.
 
 ## Remaining work
-1. Sound effects missing in several places (user: a general fault, find it by code analysis). Example: no hit sound at a first strike
-   (src/encounter.c:779/865/913, SOUND_HIT_PLAYER_NORMAL). Not the cause by reading: the au2 command ring (it blocks), the order of
-   stop records, voice steal and restart, the DSP restart on a new voice generation. Branch SFXLOSS holds the partial work.
-   The ctrdk tree has a log probe "sfx e1:" in src/audio/sfx_control.c and sfx_player.c: remove it when the cause is fixed.
+1. Sound effects (SFXLOSS): on the console, not yet confirmed. If a sound is still missing, read the code from the request to the
+   voice. That the first strike sound uses the repaired envelopes is not verified.
 2. Demo loop: Mario's path differs from the N64 and he enters battles at the wrong time.
    - Cause: 3ds/src/pm_os.c:54 salts osGetCount each boot (pm_options.c:17 fixedseed 0), so gRandSeed and enemy movement differ. Fix:
      set gRandSeed in src/state_demo.c:145-148 to the N64 value at state_init_demo (value OPEN: read it in an N64 emulator).
@@ -39,13 +37,13 @@ Merge with `sh 3ds/tools/merge_row.sh <row>`. Then delete docs/handoff/ws_SHADE.
 4. The push does not show the ctr-devkit updater screen on the bottom screen (user). The user expects it during a push. Fix after the
    pushes.
 5. HOME menu: the user saw a slow resume on the old build. Not checked on a build with the HOMECPU change.
-6. Open from the 2026-12-08 QTM handoff: CIA name, O3DS start with the QTM mapping, texture cache and the extra RAM. memcheck reports
+6. QTM RAM is mapped and has no user: nothing calls pm_qtm_alloc (3ds/src/pm_qtm.c). First candidate: the vertex ring nb.gring;
+   profile first. The title is now "Paper Mario 64 3D"; if HOME still shows a build number, check the HOME Menu cache.
+   Open from the 2026-12-08 QTM handoff: O3DS start with the QTM mapping, texture cache and the extra RAM. memcheck reports
    OVER on o3ds_xl (margin 234 KB, limit 256 KB).
-7. Camera zoom, user rule: zoom only in Dry Dry Ruins and in other places the user marks, never in the whole game. Code now (SCREEN
-   7d546332df): pm_isk_map (3ds/src/pm_map.c, area == AREA_ISK at the map load) gates pm_cam_isk_zoom (src/cam_main.c, 0.888, CAM_DEFAULT,
-   not in demo or battle). When the user marks a new place, replace the area test with one list of areas or maps. Add nothing the user
-   did not mark. Not yet checked on the console.
+7. No camera zoom (user). Dry Dry Ruins draws a black background (area test at the 3 world set_background calls). The entrance
+   room isk_01 is black too; not confirmed by the user.
 
 ## To verify on the console (user)
 Sprites in the attract loop (Dry Dry Ruins, Peach's Castle), battle star wipe, QTM row between MEM and VRAM, spirit cards, ruins rise
-sky fade, music at scene changes, intro width, demo loop to title, ruins camera (zoom may need a larger value), pause dim, HOME.
+sky fade, music at scene changes, intro width, demo loop to title, ruins black background, sound effects, title name, pause dim, HOME.
