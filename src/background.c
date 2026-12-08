@@ -87,6 +87,9 @@ static s32 bg_zoom;
 /* DOORSKY: set while a fully shrouded sky (fogA 255: every palette entry is black) is drawn. Each sky rectangle becomes a
  * fill of the same pixels: the 296 x 200 CI8 sky with an all-black palette was a new full-size sky texture on the first map entry (xfer2 tex 313 -> 57 KB). */
 static s32 bg_fill;
+/* SKYTINT: set while a remap tinted sky is drawn in the 1-cycle mode (the GPU applies the tint). The rectangles are made for the
+ * COPY cycle, so bg_emit changes each one into a 1-cycle rectangle over the same pixels. */
+static s32 bg_tint;
 /* BG1/BG2 oracle plan 2, fix 2: floor division by 5 (C division rounds toward zero, which moved the negative zoomed edges). */
 static s32 fdiv5(s32 v) { return v >= 0 ? v / 5 : -((-v + 4) / 5); }
 static void bg_emit(s32 xl, s32 yl, s32 xh, s32 yh, s32 tile, s32 s, s32 t, s32 dsdx, s32 dtdy) {
@@ -113,6 +116,15 @@ static void bg_emit(s32 xl, s32 yl, s32 xh, s32 yh, s32 tile, s32 s, s32 t, s32 
         static int bgl = -1;
         if (bgl < 0) bgl = pm_debug_has("bgrect");
         if (bgl) pm_log_d("bgrect f%u xl %d yl %d xh %d yh %d s %d t %d dsdx %d dtdy %d zoom %d", pm_frame_count(), xl, yl, xh, yh, s, t, dsdx, dtdy, bg_zoom);
+    }
+    if (bg_tint) { /* SKYTINT: the COPY pixel span (as bg_fill), exclusive lower right, 1 texel per pixel is 1024, not 4096 */
+        s32 fx0 = (xl + 3) >> 2, fy0 = (yl + 3) >> 2, fx1 = xh >> 2, fy1 = yh >> 2;
+        if (fx1 >= fx0 && fy1 >= fy0) {
+            s += dsdx * (fx0 * 4 - xl) / 512;
+            t += dtdy * (fy0 * 4 - yl) / 128;
+            nd_rect_tex(fx0 * 4, fy0 * 4, (fx1 + 1) * 4, (fy1 + 1) * 4, tile, s, t, dsdx / 4, dtdy);
+        }
+        return;
     }
     nd_rect_tex(xl, yl, xh, yh, tile, s, t, dsdx, dtdy);
 }
@@ -151,6 +163,7 @@ void appendGfx_background_texture(void) {
     u16 blendedR, blendedG, blendedB;
     s32 i;
     s32 bgMix = 0; /* BTLDIM: the shroud fade is mixed by the GPU (PM_RM_SHROUD) instead of a palette lerp */
+    s32 bgRemap = 0; /* SKYTINT: the remap tint is applied by the GPU (PM_CC_BG_REMAP) */
 
     f32 theta, sinTheta, cosTheta, scrollValue, f5, waveOffset;
 
@@ -259,25 +272,9 @@ void appendGfx_background_texture(void) {
             case ENV_TINT_DEPTH:
             case ENV_TINT_REMAP:
             default:
-                // the background color channels are remapped from [0,255] -> [min,max]
-                for (i = 0; i < ARRAY_COUNT(gBackgroundPalette); i++) {
-                    // NOTE: values after UNPACK range from [0,31], so we need to shift other colors into that range
-                    u16 palColor = BG_PAL(gGameStatusPtr->backgroundPalette[i]);
-                    blendedB = (b2 >> 3) + ((UNPACK_PAL_B(palColor) * b1 >> 3) >> 5);
-                    blendedG = (g2 >> 3) + ((UNPACK_PAL_G(palColor) * g1 >> 3) >> 5);
-                    blendedR = (r2 >> 3) + ((UNPACK_PAL_R(palColor) * r1 >> 3) >> 5);
-
-                    if (blendedB > 0x1F) {
-                        blendedB = 0x1F;
-                    }
-                    if (blendedG > 0x1F) {
-                        blendedG = 0x1F;
-                    }
-                    if (blendedR > 0x1F) {
-                        blendedR = 0x1F;
-                    }
-                    gBackgroundPalette[i] = BG_PAL(blendedB << 1 | blendedG << 6 | blendedR << 11 | 1);
-                }
+                /* SKYTINT: the channels are remapped from [0,255] to [c2, c2 + c1] by the GPU over the source palette. The palette
+                 * rewrite made a new sky texture at each fade step, as in the BTLDIM case above. */
+                bgRemap = 1;
                 break;
         }
     }
@@ -316,12 +313,20 @@ void appendGfx_background_texture(void) {
         nd_val_blend(fogR, fogG, fogB, 255);
         nd_pso_rm(PM_RM_SHROUD, G_RM_NOOP2);
     }
+    if (bgRemap) { /* SKYTINT: out = texel * c1 + c2 */
+        nd_pso_cyc(G_CYC_1CYCLE);
+        nd_pso_cc(PM_CC_BG_REMAP, PM_CC_BG_REMAP);
+        nd_pso_rm(G_RM_OPA_SURF, G_RM_OPA_SURF2);
+        nd_val_prim(0, 0, r1, g1, b1, 255);
+        nd_val_env(r2, g2, b2, 255);
+        bg_tint = 1;
+    }
     nd_pso_filt(G_TF_POINT);
 
     if (bg_fill) {
         nd_pso_cyc(G_CYC_FILL);
         nd_val_fill(PACK_FILL_COLOR(0, 0, 0, 1)); /* BG_PAL(1): the colour of every entry of the full black palette */
-    } else if (!(gGameStatusPtr->backgroundFlags & BACKGROUND_FLAG_FOG) || bgMix) {
+    } else if (!(gGameStatusPtr->backgroundFlags & BACKGROUND_FLAG_FOG) || bgMix || bgRemap) {
         nd_tex_load_tlut256(gGameStatusPtr->backgroundPalette);
     } else {
         nd_tex_load_tlut256(gBackgroundPalette);
@@ -391,6 +396,12 @@ void appendGfx_background_texture(void) {
         }
     }
     if (bgMix) nd_pso_rm(G_RM_NOOP, G_RM_NOOP2); /* BTLDIM: back to the plain mode for the rest of the frame */
+    if (bgRemap) { /* SKYTINT: back to the modes of the plain sky */
+        bg_tint = 0;
+        nd_pso_cyc(G_CYC_COPY);
+        nd_pso_cc(G_CC_DECALRGB, G_CC_DECALRGB);
+        nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
+    }
 }
 
 void enable_background_wave(void) {

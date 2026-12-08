@@ -363,6 +363,13 @@ typedef s32 Difficulty2D[AC_DIFFICULTY_LEN][2];
     COMBINED, 0, SHADE, PRIMITIVE, \
     0, 0, 0, COMBINED
 
+// SKYTINT: ENV_TINT_REMAP for the background texture
+// color = TEXEL0 * PRIM + ENV
+// alpha = 1
+#define PM_CC_BG_REMAP \
+    TEXEL0, 0, PRIMITIVE, ENVIRONMENT, \
+    0, 0, 0, 1
+
 // implements ENV_TINT_REMAP for untextured models
 // color = SHADE * PRIM + ENV
 // alpha = SHADE
