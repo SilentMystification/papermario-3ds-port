@@ -18,6 +18,12 @@
 void pm_dev_poll(void); /* DEVSTATE: the ctrdev state note, defined below (game thread) */
 #ifdef PM_DEVKIT
 #include "ctrdk/devupdate.h"
+/* UPDSCREEN: the ctr-devkit updater screen holds the game: the server thread sets pm_upd_hold, the game loop freezes as for the Select menu (no
+ * step, no draw, grey top, audio muted) and sets pm_upd_parked on its second frozen pass. The loop never waits for the server thread. */
+static volatile int pm_upd_hold, pm_upd_parked;
+#define PM_UPD_HOLD (pm_upd_hold)
+#else
+#define PM_UPD_HOLD 0
 #endif
 unsigned pm_log_late_con(void); /* pm_log.c: B1 check */
 unsigned pm_log_con_copies(void), pm_log_con_nomenu(void), pm_log_late_drop(void);
@@ -614,9 +620,9 @@ void pm_frame_loop(void) {
         pm_log_poll();
         pm_dev_poll(); /* DEVSTATE */
         pm_esc_take(); /* ESCAPE2: the START+SELECT request of the watchdog */
-        if (pm_menu_open) pm_lg_quiesce(); /* CORE2C-3: the menu reads and writes game state in the pad scan: the logic is idle */
+        if (pm_menu_open || PM_UPD_HOLD) pm_lg_quiesce(); /* CORE2C-3: the menu reads and writes game state in the pad scan: the logic is idle */
         pm_pad_scan();
-        if (pm_menu_open) { /* MN1: the Select menu pauses the game: no step, no draw, no audio tick. The menu text is presented here. */
+        if (pm_menu_open || PM_UPD_HOLD) { /* UPDSCREEN: the updater holds the game the same way. MN1: the Select menu pauses the game: no step, no draw, no audio tick. The menu text is presented here. */
             pm_lg_quiesce(); /* CORE2C-3: the open press came in this scan */
             if (!menu_frozen) { /* MN2, PAUSE AUDIO */
                 extern unsigned pm_gx_qpend(void); extern void pm_gpu_menu_dirty_set(void);
@@ -626,6 +632,9 @@ void pm_frame_loop(void) {
                 top_after_due = 1;
             }
             gspWaitForVBlank();
+#ifdef PM_DEVKIT
+            pm_upd_parked = pm_upd_hold; /* UPDSCREEN: a whole frozen pass is done: the freeze present is posted and the vblank passed */
+#endif
             if (top_after_due) { /* GREY: the displayed top buffer one vblank after the pause */
                 extern void pm_gpu_shot_top_displayed(const char* name);
                 char tn[24];
@@ -653,6 +662,9 @@ void pm_frame_loop(void) {
         }
         if (menu_frozen) { /* MN1: resume: the schedule starts again, no catch-up steps */
             menu_frozen = 0;
+#ifdef PM_DEVKIT
+            pm_upd_parked = 0;
+#endif
             sched_next = 0;
             step_vb_ok = 0;
             fa_state = pm_fa_get() ? 1 : 0; /* FADV: the row decides at the close */
@@ -968,6 +980,24 @@ static void dev_on_relaunch(void* user) {
     (void)user;
     pm_exit_request = 1; /* the main loop ends; the chainloader is already set (devupdate_prepare_relaunch) */
 }
+/* UPDSCREEN: the shared updater screen (libs/ctr-devkit devupdate/screen.c draws the progress on the bottom screen with the CPU). The kit calls
+ * these on its server thread: claim (the sink, HUD and menu stop writing the bottom screen), pause (hold the game loop, bounded wait), resume
+ * (release the loop; the next frame replaces the grey top), claim off (repaint). A relaunch is no resume: dev_on_relaunch sets pm_exit_request and
+ * the frozen loop ends on it (its while condition), so nothing parks forever. */
+void pm_gpu_upd_claim(int on); /* pm_gpu_ui.c */
+static void upd_claim(bool on, void* user) { (void)user; pm_gpu_upd_claim(on ? 1 : 0); }
+static bool upd_pause(void* user) {
+    (void)user;
+    pm_upd_hold = 1;
+    for (int i = 0; i < 200 && !pm_upd_parked && !pm_exit_request && !devupdate_relaunch_requested(); i++) svcSleepThread(10000000ll); /* 2 s at most */
+    pm_log("devupdate: game %s", pm_upd_parked ? "paused" : "not paused (still running)");
+    return pm_upd_parked != 0;
+}
+static void upd_resume(void* user) { (void)user; pm_upd_hold = 0; }
+extern volatile int pm_upd_claim; /* pm_gpu_ui.c */
+static bool upd_visible(void* user) { (void)user; return pm_upd_claim != 0; } /* the updater draws only while it owns the bottom screen */
+static void upd_footer(char* out, size_t n, void* user) { (void)user; pm_dev_line(out, n); }
+static const DevUpdateScreen dev_screen = { upd_pause, upd_resume, upd_claim, upd_footer, "Paper Mario updater", "build #" PM_BUILD_STR, upd_visible };
 /* ESCRESTART: START+SELECT mode 3 (pm_wdog.c pm_esc_take, game thread). The next launch is this title with the devupdate switch
  * word (an empty switch text after the "ctrdk:" prefix), so the new process starts the server (dev_start: devupdate_launched). The
  * library's prepare step writes the args file (card I/O, raw FS) and sets the chainloader to this title (memory). No server is needed:
@@ -1016,6 +1046,7 @@ static void dev_start(void) {
     }
     dc.on_relaunch = dev_on_relaunch;
     dc.log = dev_log;
+    dc.screen = &dev_screen; /* UPDSCREEN */
     int32_t rc = devupdate_start(&dc);
     dev_up = rc == 0;
     dev_base = rc == 0 ? PM_DEV_LISTENING : PM_DEV_START_FAIL; /* DEVSTATE */

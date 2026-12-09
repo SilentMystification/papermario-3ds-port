@@ -20,6 +20,7 @@ PrintConsole bottom_con;
 #define MENU_LN 192 /* MN0: a line with ANSI colour codes is longer than its 38 columns */
 static char menu_prev[MENU_ROWS][MENU_LN];
 int menu_on;
+volatile int pm_upd_claim; /* UPDSCREEN: the ctr-devkit updater screen owns the bottom screen (set and cleared under con_lock): the log sink, the HUD and the menu do not write it */
 int menu_dirty; /* MN1: a menu draw since the last present (pm_gpu_menu_present) */
 static char menu_l0[MENU_LN];
 /* MN0: pad or cut a line to 38 visible columns. An ESC [ ... letter sequence takes no column, so a coloured line keeps its text. */
@@ -50,6 +51,32 @@ static void menu_put_line(PrintConsole* c, int i, const char* s) {
     consoleSetWindow(c, 0, 0, 40, 30); /* PT79: the whole screen as the window and an absolute cursor move: a 1 row window on row 29 scrolled the text up by a row */
     printf("\x1b[%d;1H\x1b[0m", i + 1); /* MAPHUD: the reset ends a red value (pm_options_ui.c) of an earlier line; it is not counted in the 38 columns */
     fputs(b, stdout);
+}
+/* UPDSCREEN: the updater screen takes (on) or gives back (!on) the bottom screen. Server thread. Both under con_lock, so the sink thread is not
+ * inside a write: after the claim it writes nothing (hud_flush and con_flush test pm_upd_claim under the lock). The release clears the whole
+ * console and sets the log window as the menu close does, then asks for the HUD, footer, frame and ctrdev rows again. The menu cannot open or close
+ * while claimed (pm_menu_set), so a menu that was open before stays open: its cache is dropped and pm_menu_redraw draws it again. */
+void pm_menu_redraw(void); /* pm_options_ui.c */
+void pm_gpu_upd_claim(int on) {
+    PrintConsole* c = &bottom_con;
+    if (!c->consoleInitialised) { pm_upd_claim = on; return; }
+    pm_con_lock();
+    pm_upd_claim = on;
+    if (!on) {
+        int was_menu = menu_on;
+        consoleSelect(c);
+        consoleSetWindow(c, 0, 0, 40, 30); consoleClear();
+        for (int k = 0; k < MENU_ROWS; k++) menu_prev[k][0] = 1;
+        consoleSetWindow(c, 1, LOG_TOP, 40, LOG_ROWS);
+        c->cursorX = 1; c->cursorY = 1;
+        hud_new = 1; foot_new = 1; frame_key = -1;
+        fflush(stdout);
+        pm_con_unlock();
+        pm_log_sink_kick();
+        if (was_menu) pm_menu_redraw();
+        return;
+    }
+    pm_con_unlock();
 }
 void pm_gpu_menu_draw(const char* text) {
     PrintConsole* c = &bottom_con;
@@ -171,7 +198,7 @@ void pm_gpu_hud_flush(void) {
     int lay = frame_lay != LAY_KEY; /* the layout changed (poshud or stats row), the log window and cursor restart at its top */
     if (!(hud || foot || frame) || !c->consoleInitialised) return;
     pm_con_lock();
-    if (menu_on) { /* B1: the menu test is under con_lock (pm_gpu_menu_draw draws under this lock): the flags stay set for the close */
+    if (menu_on || pm_upd_claim) { /* UPDSCREEN: the updater owns the screen too (the flags stay set for the release). B1: the menu test is under con_lock (pm_gpu_menu_draw draws under this lock): the flags stay set for the close */
         pm_con_unlock();
         return;
     }

@@ -87,8 +87,10 @@ void pm_menu_msg(const char* fmt, ...) {
 
 unsigned pm_log_late_con(void); /* pm_log.c: B1 check */
 int pm_log_sinkslow(void); /* pm_log.c: B1 repro switch */
+void pm_menu_redraw(void) { if (pm_menu_open) draw(); } /* UPDSCREEN: the bottom screen was taken and given back */
+extern volatile int pm_upd_claim; /* pm_gpu_ui.c */
 void pm_menu_set(int on) {
-    if (on == pm_menu_open) return;
+    if (on == pm_menu_open || pm_upd_claim) return; /* UPDSCREEN: the updater screen owns the bottom screen */
     if (on && pm_log_sinkslow()) { /* B1 repro: a line queued 150 ms before the flag, so a console batch is copied just before the open */
         pm_log_w("menu: open pending (sinkslow)");
         svcSleepThread(300000000ll); /* the writer drains on its 250 ms timer, so the line reaches cb before the flag and the sink copies it at the next 100 ms tick */
