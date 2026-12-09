@@ -62,6 +62,22 @@ if [ "${PM_DISC_ART:-1}" != 0 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/a
 fi
 $PYX 3ds/tools/make_banner.py --logo "$BANNER_LOGO" --fallback libs/ctr-devkit/cmake/art/banner.png --out $OUT/disc_art/banner.new.png >&2
 if cmp -s $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; then rm -f $OUT/disc_art/banner.new.png; else mv -f $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; fi
+# ICON: LOCAL ONLY, default OFF (PM_DISC_ICON=1). The HOME icon is the chapter card medallion (chapter 1 emblem,
+# assets/us/effects/gfx/world/ch1.png, ROM-derived, git-ignored) on light blue, made by 3ds/tools/make_icon.py. With the switch off,
+# or the emblem missing, no icon.png stays in disc_art and CMake uses LaunchIcon.png. Nothing made here is committed or shipped.
+ICON_ON=0
+if [ "${PM_DISC_ICON:-0}" = 1 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/assets/us/effects/gfx/world/ch1.png" ]; then
+    ICON_ON=1
+fi
+rm -f $OUT/disc_art/icon.new.png
+if [ "$ICON_ON" = 1 ]; then
+    $PYX 3ds/tools/make_icon.py --emblem "$ASSET_BASE/assets/us/effects/gfx/world/ch1.png" --out $OUT/disc_art/icon.new.png >&2
+fi
+if [ -f $OUT/disc_art/icon.new.png ]; then
+    if cmp -s $OUT/disc_art/icon.new.png $OUT/disc_art/icon.png; then rm -f $OUT/disc_art/icon.new.png; else mv -f $OUT/disc_art/icon.new.png $OUT/disc_art/icon.png; fi
+else
+    rm -f $OUT/disc_art/icon.png
+fi
 # BN1: build number V0 + (commit count - C0) (3ds/build_base.txt); suffix -<lane> or -laneB. PM_BUILD_REV: the commit to build.
 read V0 C0 <<EOF2
 $(tr -d '\015' < 3ds/build_base.txt)

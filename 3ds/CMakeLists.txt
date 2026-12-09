@@ -526,18 +526,23 @@ ctr_create_3dsx(pm_3ds SMDH "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" ROMFS /wor
 if(NOT PM_BUILD_NUM)
     set(PM_BUILD_NUM "dev")
 endif()
+# ICON: LOCAL ONLY. build.sh writes /out/disc_art/icon.png (chapter 1 medallion) only with PM_DISC_ICON=1; else LaunchIcon.png.
+set(PM_ICON_PNG "${DECOMP}/LaunchIcon.png")
+if(EXISTS "/out/disc_art/icon.png")
+    set(PM_ICON_PNG "/out/disc_art/icon.png")
+endif()
 ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh"
     NAME "Paper Mario 64 3D"
     DESCRIPTION "Paper Mario 64 3D"
     AUTHOR "Dadrewster569"
-    ICON "${DECOMP}/LaunchIcon.png"
+    ICON "${PM_ICON_PNG}"
 )
 # The installed title (CIA): HOME Menu and FBI show the name and the description.
 ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh"
     NAME "Paper Mario 64 3D"
     DESCRIPTION "Paper Mario 64 3D"
     AUTHOR "Dadrewster569"
-    ICON "${DECOMP}/LaunchIcon.png"
+    ICON "${PM_ICON_PNG}"
 )
 
 # CTRDK: ctr-devkit (git submodule libs/ctr-devkit, MIT). devupdate is the network CIA updater for development builds:
