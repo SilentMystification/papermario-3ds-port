@@ -21,6 +21,7 @@ extern unsigned char D_09000000_353BB0[], D_09000400_353FB0[]; /* each 32 x 64 I
 
 enum { U_NOISE = 0, U_SEL = NDFL_H, U_PW = U_SEL + 4, U_PHASE = U_PW + 4, U_N = U_PHASE + 1 };
 enum { OFFT_FLAME = 9 }; /* the entry of the off-screen image list of pm_tex.c that no slot of pm_gpu.c uses */
+enum { PAD_BYTES = 256 }; /* KPAB: pad after each attribute 0 buffer */
 
 static C3D_Tex mask_tex[2];
 static C3D_RenderTarget* mask_rt[2];
@@ -50,15 +51,17 @@ void pm_flame_gpu_init(void) {
     const int s = shaderInstanceGetUniformLocation(prog.vertexShader, "sel");
     const int p = shaderInstanceGetUniformLocation(prog.vertexShader, "pw");
     const int h = shaderInstanceGetUniformLocation(prog.vertexShader, "phase");
-    if (n >= 2 && s == n + U_SEL && p == n + U_PW && h == n + U_PHASE) u_base = n;
-    else pm_log_e("flame: uniform layout %d %d %d %d", n, s, p, h);
+    /* KPAB: the uniform block must end inside the 96 vertex float registers (the upload writes U_N vec4 from u_base) */
+    if (n >= 2 && s == n + U_SEL && p == n + U_PW && h == n + U_PHASE && n + U_N <= 96) u_base = n;
+    else pm_log_e("flame: uniform layout %d %d %d %d, %d registers, limit 96", n, s, p, h, U_N);
 }
 
 static int build(void) {
     if (u_base < 0) return 0;
-    vmain = pm_linear_alloc((NDFL_VMAIN + NDFL_VROW0) * sizeof *vmain);
-    idx = pm_linear_alloc((NDFL_IMAIN + NDFL_IROW0) * sizeof *idx);
-    mask_lin = pm_linear_memalign(NDFL_PIX * 4, 16);
+    /* KPAB: 16-byte aligned (the GPU reads these addresses); the attribute buffers get 256 bytes of pad (the vertex loader may read a burst past the last byte) */
+    vmain = pm_linear_memalign((NDFL_VMAIN + NDFL_VROW0) * sizeof *vmain, 16);
+    idx = pm_linear_memalign((NDFL_IMAIN + NDFL_IROW0) * sizeof *idx, 16);
+    mask_lin = pm_linear_memalign(NDFL_PIX * 4 + PAD_BYTES, 16);
     if (!vmain || !idx || !mask_lin) { pm_log_e("flame: no linear memory for the mesh"); pm_linear_free(vmain); pm_linear_free(idx); pm_linear_free(mask_lin); vmain = NULL; idx = NULL; mask_lin = NULL; return 0; }
     vrow0 = vmain + NDFL_VMAIN;
     nd_flame_mesh(D_09000400_353FB0, vmain, vrow0, idx);
@@ -78,7 +81,10 @@ static int build(void) {
 /* KPAB debug words. flame4: attribute 0 is a stride-4 copy of the mask (entry n = mask byte n, the other bytes 0), written by the CPU after
  * a GX copy wait; the shader and the values are unchanged. flamelin: the pass list goes to a linear FCRAM buffer, not the frame list.
  * With neither word the pass is as before (stride 1 copy in mask_lin, frame list). */
-enum { LIN_BYTES = 0x4000 };
+/* LIN_BYTES: one flame pass list. The measured lists were 0xf90 and 0x17a0 bytes (10032 in all). libctru GPUCMD_Add calls svcBreak
+ * when a list passes its buffer end (a process abort, not a silent overwrite). 0x10000 is 6.5 times the measured size. A worst-case
+ * count of the pass is OPEN. */
+enum { LIN_BYTES = 0x10000 };
 static uint8_t* mask_x4;
 static uint8_t* lin_slot[4];
 static unsigned lin_n;
@@ -152,15 +158,15 @@ void pm_flame_gpu_frame(void) {
 static int flame_pass(void) {
     if (PMDL("flame4")) {
         if (!mask_x4) {
-            mask_x4 = pm_linear_memalign(NDFL_PIX * 16, 16);
+            mask_x4 = pm_linear_memalign(NDFL_PIX * 16 + PAD_BYTES, 16);
             if (!mask_x4) { pm_log_e("flame4: no linear memory"); return 0; }
-            memset(mask_x4, 0, NDFL_PIX * 16); /* only the entries 4n are written below: the others stay 0 */
+            memset(mask_x4, 0, NDFL_PIX * 16 + PAD_BYTES); /* only the entries 4n are written below: the others stay 0 */
         }
         pm_gpu_begin_wait();
         GX_TextureCopy(mask_tex[cur].data, 0, (u32*)mask_lin, 0, NDFL_PIX * 4, 8);
         pm_gx_drain(); /* the copy is in the GPU queue: the CPU reads it after the GPU has run it */
         for (unsigned n = 0; n < NDFL_PIX * 4; n++) mask_x4[4 * n] = fresh ? 0 : mask_lin[n]; /* fresh: the pass clears the target first */
-        GSPGPU_FlushDataCache(mask_x4, NDFL_PIX * 16);
+        GSPGPU_FlushDataCache(mask_x4, NDFL_PIX * 16 + PAD_BYTES);
         a0_ptr = mask_x4;
         a0_stride = 4;
     } else {
@@ -175,6 +181,8 @@ static int flame_pass(void) {
             pm_gpu_side_cmd_words = LIN_BYTES / 4;
         }
     }
+    static int logged; /* KPAB: one line for the console log: which attribute stride and which list the first pass uses */
+    if (!logged++) pm_log("flame: first pass, attr0 stride %u, list %s", a0_stride, pm_gpu_side_cmd ? "linear" : "frame");
     const int ok = pm_gpu_side_pass(step_draw);
     pm_gpu_side_cmd = NULL;
     return ok;
@@ -242,7 +250,7 @@ void pm_flame_gpu_step(unsigned phase) {
     if (!built && !build()) return;
     static int tested;
     if (PMDL("flamevec") && !tested++) vec_test();
-    step_phase = phase;
+    step_phase = phase & 127u; /* KPAB: the shader takes (y - phase) mod 128 in floats; the reduced phase gives the same rows and keeps the float exact */
     if (!flame_pass()) return;
     live = 1;
     pm_flame_gpu_frame();
