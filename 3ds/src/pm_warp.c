@@ -1504,6 +1504,7 @@ static void tour_step(void) {
 static void tour_tick(unsigned frame) {
     extern void pm_ph_window_open(const char* label);
     extern void pm_ph_window_close(void);
+    if (tour_st != 0) gGameStatusPtr->debugEnemyContact = DEBUG_CONTACT_CANT_TOUCH; /* TOUR: an enemy must not start a battle, the tour cannot leave it */
     if (tour_st == TS_WAIT) {
         if (frame - tour_ts > 300) { /* the change was refused or never came */
             pm_log_w("tour: no map change within 300 frames, next item");
