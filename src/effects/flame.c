@@ -7,6 +7,7 @@ ND_PSO_DESC(pe_flame_211, 0xfc137fe0, 0x63fef378, 0x1e182c00, 0x0c184b50, 0x0000
 #include "nd_xf.h"
 #include "nd_geo.h"
 #include "nd_tx.h"
+#include "nd_flame.h"
 
 typedef struct FlamePreset {
     /* 0x00 */ Color_RGB8 colorScale;
@@ -19,8 +20,6 @@ typedef struct FlamePreset {
 
 NDN_DECL(D_09000800_3543B0);
 NDN_DECL(D_090008F8_3544A8);
-NDN_DECL(D_09000918_3544C8);
-NDN_DECL(D_090009E0_354590);
 
 FlamePreset FlamePresets[] = {
     [FX_FLAME_BLUE] {
@@ -173,7 +172,6 @@ void flame_render(EffectInstance* effect) {
 
 void flame_appendGfx(void* effect) {
     FlameFXData* data = ((EffectInstance*)effect)->data.flame;
-    Camera* camera = &gCameras[gCurrentCameraID];
     s32 type = data->type;
     s32 uls = data->unk_1C * 4.0f;
     s32 ult = data->unk_24 * 4.0f;
@@ -186,11 +184,7 @@ void flame_appendGfx(void* effect) {
 
     if (LastFlameRenderFrame != gGameStatusPtr->frameCounter) {
         LastFlameRenderFrame = gGameStatusPtr->frameCounter;
-        nd_draw_list(NDN(D_09000918_3544C8), ND_SELF);
-        nd_val_tile_size(1, uls, ult, uls + 128, ult + 256);
-        nd_draw_list(NDN(D_090009E0_354590), ND_SELF);
-        nd_target_end();
-        nd_pso_scisf(G_SC_NON_INTERLACE, camera->viewportStartX * 4.0f, camera->viewportStartY * 4.0f, (camera->viewportStartX + camera->viewportW) * 4.0f, (camera->viewportStartY + camera->viewportH) * 4.0f);
+        nd_flame_rec(uls, ult);
     }
 
     preset = &FlamePresets[type];

@@ -8,12 +8,14 @@
 #include "pm_port.h"
 #include "pm_thread.h"
 #include "pm_build.h"
+#include "pm_escmode.h"
 
 extern volatile int pm_io_quiet; /* pm_log.c: set while the app is suspended or asleep */
 extern volatile unsigned pm_wd_quiet;
 extern volatile int pm_crash_exit; /* pm_main.c CRASHEXIT */
 
 volatile unsigned pm_wd_prog;  /* the game loop adds 1 per iteration and per drawn step */
+const char* volatile pm_wd_exit_stage; /* EXITFIX: the exit step, set by pm_shutdown (pm_main.c) */
 volatile unsigned pm_wd_evt[4]; /* the last script step: Evt, first line, next line, opcode */
 volatile unsigned pm_wd_sub; /* the last numbered call of step_game_loop (src/main_loop.c PM_WDSUB) */
 volatile unsigned pm_wd_phase; /* the last stage the game loop entered, see names below */
@@ -103,13 +105,20 @@ int pm_debug_value(const char* key, char* out, unsigned n);
 unsigned pm_frame_count(void); /* pm_main.c */
 /* ESCAPE2: game thread, once per loop pass. Runs the START+SELECT action the watchdog asked for: 1 Homebrew Menu (the loop ends, main returns
  * through pm_shutdown), 2 Quit (aptClearChainloader first: the close goes to the HOME Menu), 3 HOME Menu (aptJumpToHomeMenu, the game goes on). */
+#ifdef PM_DEVKIT
+void pm_restart_self(void); /* pm_main.c: the next launch is this title with the devupdate switch word */
+#endif
 void pm_esc_take(void) {
     int r = pm_esc_req;
     if (!r) return;
     pm_esc_req = 0;
     pm_log_evt("escape: taken, mode %s", pm_esc_name(r - 1));
-    if (r == 3) { aptJumpToHomeMenu(); return; }
-    if (r == 2) aptClearChainloader();
+    int a = pm_esc_action(r - 1);
+    if (a == PM_ESCA_HOME) { aptJumpToHomeMenu(); return; }
+    if (a == PM_ESCA_QUIT) aptClearChainloader();
+#ifdef PM_DEVKIT
+    if (a == PM_ESCA_RESTART) pm_restart_self(); /* ESCRESTART: sets the chainloader to this title; the exit below is the clean one */
+#endif
     pm_exit_request = 1;
 }
 static unsigned esc_n;
@@ -174,6 +183,20 @@ static void wd_main(void* arg) {
                 pm_exit_process();
             }
             continue;
+        }
+        { /* EXITFIX: a shutdown stage that stays the same for 3 s is noted once. After the core 1 limit drop (pm_wd_quiet) nothing is written. */
+            static const char* seen_stage;
+            static unsigned same_s;
+            static int stage_noted;
+            const char* st = pm_wd_exit_stage;
+            if (st && st == seen_stage) {
+                if (!stage_noted && !pm_wd_quiet && ++same_s >= 3) {
+                    char eb[120];
+                    int en = snprintf(eb, sizeof eb, "watchdog: exit stalled in %s %u s\n", st, same_s);
+                    wd_note(eb, en);
+                    stage_noted = 1;
+                }
+            } else { seen_stage = st; same_s = 0; stage_noted = 0; }
         }
         unsigned p = pm_wd_prog;
         if (pm_wd_asleep) { /* SLP2: a long sleep is not a hang. Note it every 10 s, never end the process: the wake may come later. */

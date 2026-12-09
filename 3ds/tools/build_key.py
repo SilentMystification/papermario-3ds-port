@@ -63,36 +63,68 @@ def under(p, paths):
 
 
 # ---- in_manifest (src_sync.sh), same lines -------------------------------------------------------------------------------
+def git_in(root, *a, inp=None):
+    """git in the folder root (a submodule); root '' is the superproject."""
+    return git("-C", root, *a, inp=inp) if root else git(*a, inp=inp)
+
+
+def submodule_roots():
+    """CTRDK: paths of the git submodules (.gitmodules). The superproject's git cannot list files inside one."""
+    r = subprocess.run(["git", "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$"], capture_output=True)
+    return [ln.split(None, 1)[1].strip() for ln in r.stdout.decode().splitlines() if ln.strip()]
+
+
 def in_manifest(paths):
+    """A path inside a submodule (libs/ctr-devkit) is listed with the submodule's own git, under its prefix."""
+    subs = [s for s in submodule_roots() if any(a == s or a.startswith(s + "/") for a in paths)]
+    if not subs:
+        return in_manifest_in("", paths)
+    rest = [a for a in paths if not any(a == s or a.startswith(s + "/") for s in subs)]
+    lines = in_manifest_in("", rest) if rest else []
+    for s in subs:
+        rel = [("." if a == s else a[len(s) + 1:]) for a in paths if a == s or a.startswith(s + "/")]
+        lines += [s + "/" + ln for ln in in_manifest_in(s, rel)]
+    return csort(lines)
+
+
+def in_manifest_in(root, paths):
     ids, dels = {}, set()
     hl = []
+    pre = root + "/" if root else ""
     if REV:
         allf = []
         for a in paths:
-            if os.path.isfile(a) and not os.path.islink(a):
+            wa = pre + a if a != "." else root
+            if os.path.isfile(wa) and not os.path.islink(wa):
                 allf.append(a)
-            for root, dirs, files in os.walk(a):
+            for r, dirs, files in os.walk(wa):
                 for n in files:
-                    p = (root + "/" + n).replace("\\", "/")
-                    if not os.path.islink(p):
+                    p = os.path.relpath(r + "/" + n, root or ".").replace("\\", "/") if root else (r + "/" + n).replace("\\", "/")
+                    if not os.path.islink((pre + p) if root else p):
                         allf.append(p)
         allf = [p for p in allf if not SKIP_RE.search(p)]
         have = set(allf)
-        for ln in git("ls-tree", "-r", REV, "--", *paths).splitlines():
+        if root:
+            gl = git("ls-tree", REV, "--", root).split()
+            tree = gl[2] if len(gl) > 2 and gl[1] == "commit" else "HEAD"
+            lst = git_in(root, "ls-tree", "-r", tree, "--", *paths)
+        else:
+            lst = git("ls-tree", "-r", REV, "--", *paths)
+        for ln in lst.splitlines():
             meta, p = ln.split("\t", 1)
             m = meta.split()
             if m[1] == "blob" and p in have:
                 ids[p] = "b:" + m[2]
         hl = csort(p for p in allf if p not in ids)
     else:
-        for ln in git("ls-files", "-s", "--", *paths).splitlines():
+        for ln in git_in(root, "ls-files", "-s", "--", *paths).splitlines():
             meta, p = ln.split("\t", 1)
             ids[p] = "b:" + meta.split()[1]
-        mo = csort(p for p in git("ls-files", "-m", "-o", "--", *paths).splitlines() if p and not SKIP_RE.search(p))
+        mo = csort(p for p in git_in(root, "ls-files", "-m", "-o", "--", *paths).splitlines() if p and not SKIP_RE.search(p))
         for p in mo:
-            (hl.append(p) if os.path.isfile(p) else dels.add(p))
+            (hl.append(p) if os.path.isfile(pre + p) else dels.add(p))
     if hl:
-        out = git("hash-object", "--no-filters", "--stdin-paths", inp=("\n".join(hl) + "\n").encode("utf-8", "surrogateescape")).split()
+        out = git_in(root, "hash-object", "--no-filters", "--stdin-paths", inp=("\n".join(hl) + "\n").encode("utf-8", "surrogateescape")).split()
         if len(out) != len(hl):
             raise SystemExit("build_key: hash-object gave %d ids for %d files" % (len(out), len(hl)))
         for p, i in zip(hl, out):

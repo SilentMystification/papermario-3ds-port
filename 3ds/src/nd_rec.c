@@ -172,6 +172,14 @@ __attribute__((cold, noinline)) void nd_rm_build(unsigned i) {
 void nd_snap_ctx(void); /* PERF1 */
 static uint32_t ew_sv[16]; static const uint32_t* ew_sb; /* NC0F: the segment block memo, as ew_lb */
 static NdSnapBind ew_lv[2]; static const NdSnapBind* ew_lb; /* NC0C: the last entry block (core 1 memo), reset with the context */
+/* DRAWFIX: a local vertex copy that a custom gfx pre builder draws. The draw takes the state of the model that runs the range (texture,
+ * combine, render mode, geometry mode), and core 1 knows that state only at the model record. The builder keeps the entry here, keyed by
+ * its range. nd_cg_draws records one draw range per model record, and the record names it (R13 w1). */
+#define CGD_N 32u
+static struct { const uint32_t* rng; NdNDev d; } cgd[CGD_N];
+static unsigned cgd_n;
+static uint32_t cg_draw; /* the draw range of the model record that is built now, 0: none */
+static const uint32_t* cg_pre; /* the start of the open pre range, NULL: none */
 static void rec_ctx_check(void) {
     int x = (int)(gCurrentDisplayContextIndex & 1);
     if (x == rec_ctx) return;
@@ -181,6 +189,7 @@ static void rec_ctx_check(void) {
     st_hdr = NULL;
     sh_all();
     nd_ds_lg_reset(); nd_snap_ctx(); ew_lb = NULL; ew_sb = NULL; /* PERF1; NC0C; NC0F */
+    cgd_n = 0; /* DRAWFIX: the pre ranges of this frame are new */
 }
 /* Room for n words (header and payload): else the chunk ends with NDC_JUMP to the next one. */
 static int st_take; /* HC4b: rec_take of a state op (the shadow stays) */
@@ -355,6 +364,33 @@ static void mm_done(MmEnt* e, const uint32_t* r, unsigned keep, uint32_t* p, uns
     if (hit) { mm_hits++; mm_census(e, r, keep, p); e->blk = p; e->ctx = (uint8_t)rec_ctx; e->cg = mm_cg[rec_ctx]; }
     else mm_store(e, r, keep, p);
 }
+void nd_rec_ndev(const NdNDev* e) { /* NTABFIND: a copy (nd_gtab.h); NAT5T: its units as a raw alt range at rec[10], rec[11] */
+    uint32_t rec[2u * ND_NDEV_REC_UNITS]; nd_ndev_pack(rec, e, (uint32_t)(uintptr_t)__builtin_return_address(0)); nd_rec_ew(&nd_ds); /* NC0B */ nd_rec_napi(nd_ndev_rec, rec, ND_NDEV_REC_UNITS);
+    uint32_t* const pay = nd_rec_last_pay(); uint32_t* const br = nd_alt_open(); nd_alt_raw_on = 1;
+    nd_ds_units(nd_alt_scr_on(), e, e->u, e->nu);
+    nd_alt_raw_on = 0; nd_alt_scr_off(); nd_alt_close(br, pay + 10); pay[9] = (uint32_t)(uintptr_t)nd_alt_et_end(pay[11]); /* NAT5T: the entity copy, as nd_rec_ntab pay[5] */ }
+void nd_rec_vcopy(const NdNDev* e) { /* DRAWFIX, mdl_draw_vertex_copy */
+    if (!cg_pre) { nd_rec_ndev(e); return; }
+    if (cgd_n >= CGD_N) { static unsigned n; if (n++ < 4u) pm_log_e("ndc: more than %u vertex copy draws in one frame", CGD_N); return; }
+    cgd[cgd_n].rng = cg_pre; cgd[cgd_n].d = *e; cgd_n++;
+}
+/* DRAWFIX: nd_ds_model calls this with nd_ds at the point of the pre range. The snap in front gives core 0 the model state at the vertex
+ * loads. ntri 0 keeps the draw off the entity path: its pool segments take no snap, and the copy has new vertices in every frame. */
+void nd_cg_draws(const uint32_t* rng) {
+    unsigned i = 0;
+    while (i < cgd_n && cgd[i].rng != rng) i++;
+    if (i == cgd_n) return;
+    rec_open(); uint32_t* const br = rec_take(2); br[0] = NDC_HDR(NDC_JUMP, 0, 0); br[1] = 0u;
+    cg_draw = (uint32_t)(uintptr_t)nd_rec_mark();
+    for (; i < cgd_n; i++) {
+        if (cgd[i].rng != rng) continue;
+        NdNDev d = cgd[i].d; d.ntri = 0;
+        nd_snap_alt(&nd_ds, 0);
+        nd_rec_ndev(&d);
+    }
+    nd_rec_end();
+    br[1] = (uint32_t)(uintptr_t)nd_rec_mark();
+}
 void nd_rec_model(const void* rec, unsigned words) {
     NDT_B(tq); /* PROF2: core 1 model record class */
     if (words > G_PM_REC_WORDS + ND_REC_AUX_MAX) model_bad(words);
@@ -374,9 +410,10 @@ void nd_rec_model(const void* rec, unsigned words) {
     memcpy(p + 2, rec, G_PM_REC_WORDS * 8u); uint32_t* q = p + 2; uint32_t* o = q + 2 * G_PM_REC_WORDS;
     for (unsigned k = G_PM_REC_WORDS; k < words; k++) if (!IS_NOP(r[2 * k])) { o[0] = r[2 * k]; o[1] = r[2 * k + 1]; o += 2; }
     q[26] = keep; p[0] = NDC_HDR(NDC_MODEL, G_PM_REC_WORDS + keep, 0);
+    cg_draw = 0u; /* DRAWFIX */
     { uint32_t* j = p + 2u + 2u * (G_PM_REC_WORDS + keep); j[0] = NDC_HDR(NDC_JUMP, 0, 0); j[1] = (uint32_t)(uintptr_t)(j + 2u + 2u * ND_MSNAP_U); } /* NREC1B */
     nd_msnap_pre(&nd_ds); /* NAT2C: the state before the record */
-    { const unsigned i = (q[0] >> 16) & 0xffu; nd_ds_model(&nd_ds, q, i < ND_RM_N ? nd_rm_tab[i] : NULL, i < ND_RM_N ? nd_rm_n[i] : 0u, nd_ds_unit); } /* NST2b: the model record feeds the core 1 state */ nd_msnap_rec(p, G_PM_REC_WORDS + keep); /* NREC1A: the model snap before the post range */ if (q[23]) nd_ds_range(&nd_ds, (const uint32_t*)(uintptr_t)q[23], NULL); /* NREC1A: custom gfx post, moved from nd_ds_model */
+    { const unsigned i = (q[0] >> 16) & 0xffu; nd_ds_model(&nd_ds, q, i < ND_RM_N ? nd_rm_tab[i] : NULL, i < ND_RM_N ? nd_rm_n[i] : 0u, nd_ds_unit); } /* NST2b: the model record feeds the core 1 state */ q[27] = cg_draw; /* DRAWFIX: R13 w1 */ nd_msnap_rec(p, G_PM_REC_WORDS + keep); /* NREC1A: the model snap before the post range */ if (q[23]) nd_ds_range(&nd_ds, (const uint32_t*)(uintptr_t)q[23], NULL); /* NREC1A: custom gfx post, moved from nd_ds_model */
     p[1] = nd_mkey_a(q); /* HC6 step 2: key A of the model cache (the record part), hashed here on core 1 */
     if (me) mm_done(me, r, keep, p, mh); /* DO1 */
     NDT_E(tq, NDT_RMDL);
@@ -593,9 +630,11 @@ static void rec_nat(NdNapiRun run, uint32_t a, uint32_t b) { /* NAT4I: a native 
     st_take = 1; uint32_t* p = rec_take(4); st_take = 0; ndc_n[NDC_NRUN]++;
     p[0] = NDC_HDR(NDC_NAPI, 1, 1); p[1] = (uint32_t)(uintptr_t)run; p[2] = a; p[3] = b; }
 void nd_rec_nat(NdNapiRun run, uint32_t a, uint32_t b) { rec_open(); rec_nat(run, a, b); } /* NAT5E */
-static unsigned char cg_keep; void nd_rec_cgfx(int on) { nd_uq_sync(); /* L1Q1 */ cg_keep =(unsigned char)(on != 0); } /* NAT6A: a custom gfx range keeps its combine class units (nd_r11_walk) */
+static unsigned char cg_keep;
+void nd_rec_cgfx(int on) { nd_uq_sync(); /* L1Q1 */ cg_keep = (unsigned char)(on != 0); cg_pre = on == 1 ? wp : NULL; } /* NAT6A: a custom gfx range keeps its combine class units (nd_r11_walk). 1: pre range, 2: post range */
 __attribute__((weak)) void nd_txs_run(const uint32_t* r) { (void)r; } __attribute__((weak)) void nd_oml_run(const uint32_t* r) { (void)r; } __attribute__((weak)) void nd_prim_run(const uint32_t* r) { (void)r; } /* NAT6A: strong in nd_walk.c */
 __attribute__((weak)) void nd_epm_run(const uint32_t* r) { (void)r; } __attribute__((weak)) void nd_cbd_run(const uint32_t* r) { (void)r; } /* NAT6C: strong in nd_walk.c */
+void nd_cgv_run(const uint32_t* r) { (void)r; } /* RUINS2: the value of a marked unit of a custom gfx range, data for nd_r11_walk only */
 static const NdDs* alt_s = &nd_ds; /* NAT5T: the state that the txr puts read (a scratch copy on the static paths) */
 static uint32_t txr_take(uint32_t a, uint32_t b) { /* NAT5T, core 1: the window of a TILESIZE of tile 0 or 1, as nd_tsz_set and tex_tile1 compute it */
     const NdDs* s = alt_s; const NdTst* t = &s->w.tst1; const unsigned tile = (b >> 24) & 7u; NdWin wn;
@@ -605,6 +644,7 @@ static uint32_t txr_take(uint32_t a, uint32_t b) { /* NAT5T, core 1: the window 
     if (tile == 0u) nd_texw0(t, &s->tm, s->w.timg, uls, ult, lrs, lrt, &wn); else nd_texw1(t, &s->tm, s->w.timg, uls, ult, lrs, lrt, &wn);
     r->tile = tile; r->uls = uls; r->ult = ult; r->lrs = lrs; r->lrt = lrt; r->src = wn.src; r->w = wn.w; r->h = wn.h; r->stride = wn.stride; r->x0 = wn.x0;
     r->pal = s->tm.tlut_pal[t->tile_pal[tile] & 15] ? s->tm.tlut_pal[t->tile_pal[tile] & 15] : s->w.tlut; r->pal_n = s->w.tlut_n; r->timg = s->w.timg;
+    r->cw0 = s->w.comb_w0; r->cw1 = s->w.comb_w1; r->prim = s->w.prim; r->env = s->w.envc; /* SHADE: core 0 applies its snap at a draw, so tex_shaded0 cannot read them there */
     if (tile == 1u && t->tile_fmt[1] == 2 && t->tile_siz[1] == 0 && s->tm.ld_valid && s->w.timg) { r->m1v = 1; r->m1src = (const uint8_t*)s->w.timg + (size_t)s->tm.ld_y * (size_t)t->timg_stride + (size_t)s->tm.ld_x;
         r->m1stride = t->timg_stride * 2; r->m1w = ((lrs - uls) >> 2) + 1; r->m1h = ((lrt - ult) >> 2) + 1; r->m1x0 = uls >> 2; r->m1y0 = ult >> 2; } /* tex_tile1 :457-466 */
     return (uint32_t)(uintptr_t)r; }
@@ -635,6 +675,7 @@ static void rec_nr0(uint32_t w0, uint32_t w1) { if (__builtin_expect(nd_ub_on, 0
     if ((id >= ND_FS_OMH && id <= ND_FS_COMB) || (id >= ND_FS_TIMG && id <= ND_FS_LOADTLUT)) { /* NAT4G */ const unsigned rc = nd_ds_ep_rule(w0, ch, lost, dirty);
         if (id >= ND_FS_TIMG && !(id == ND_FS_TILESIZE && ((w1 >> 24) & 7u) < 2u)) { uint32_t v[2]; const NdNapiRun f = nd_sv_enc(&nd_ds, w0, w1, v); rec_nat2(nd_txs_run, w0, (uint32_t)(uintptr_t)f, v[0], v[1]); { rnr_d--; if (__builtin_expect(tq, 0)) pm_gpu_ndt_pop(NDT_RNR); return; } } /* NSET1 */ /* NAT6A: a texture unit and its mark (rc is never 0 here) */
         if (!rc && (id == ND_FS_OML || (id >= ND_FS_PRIM && id <= ND_FS_PRIMZ) || id == ND_FS_RARE || id == ND_FS_COMB)) { if (id == ND_FS_OML) rec_nat(nd_oml_run, w0 & 0xffffffu, w1); else if (id == ND_FS_PRIM) rec_nat(nd_prim_run, w0 & 0xffffffu, w1); else if (cg_keep) rec_nat(nd_cbd_run, w0, w1); { rnr_d--; if (__builtin_expect(tq, 0)) pm_gpu_ndt_pop(NDT_RNR); return; } } /* NAT6A; NAT6C: a custom gfx range keeps the others as data records */
+        if (rc && cg_keep && (id == ND_FS_OML || (id >= ND_FS_PRIM && id <= ND_FS_PRIMZ) || id == ND_FS_RARE || id == ND_FS_COMB)) rec_nat(nd_cgv_run, w0, w1); /* RUINS2 */
         if (rc) { rec_nat(nd_epm_run, 0u, rc | (lost ? 0x100u : 0u) | (dirty ? 0x200u : 0u) | (ch & 1u) << 10); /* NAT4B: the cut and its reason; NAT6C: a native record */
             if (id == ND_FS_OML || (id >= ND_FS_PRIM && id <= ND_FS_PRIMZ) || id == ND_FS_RARE || id == ND_FS_COMB) { rnr_d--; if (__builtin_expect(tq, 0)) pm_gpu_ndt_pop(NDT_RNR); return; } } } /* NAT4K: a marked combine class unit is not recorded */
     if (id == ND_FS_CALL) { /* NAT5T: the called static list as a raw alt range, its tile sizes carry the core 1 window; core 1 state keeps no nested state */
@@ -687,7 +728,7 @@ void nd_alt_put(uint32_t w0, uint32_t w1) { nd_altu_n++; NDT_B(nt8); /* NAT8A */
     const unsigned id = w0 >> 24; c6_slot = NULL; /* NAT6B */ const int dr = id == ND_FS_TRI1 || id == ND_FS_TRI2 || id == ND_FS_RECT; if (!dr && id != ND_FS_VTX && id != ND_FS_MTX && id != ND_FS_POPMTX && w0 != ND_NOP_A) alt_sd = 1; /* NWS4A */
     if ((w0 >> 24) == ND_FS_TILESIZE && ((w1 >> 24) & 7u) < 2u) { w1 = txr_take(w0, w1); w0 = ND_FS_W0(ND_FS_TXR, 0); } /* NAT5T */
     else if ((id >= ND_FS_OMH && id <= ND_FS_COMB) || (id >= ND_FS_TIMG && id <= ND_FS_LOADTLUT)) { uint32_t* const h0 = st_hdr; xr_put(nd_cpy_run, ND_NOP_A | id, (uint32_t)(uintptr_t)nd_sv_nop, 2u); c6_slot = wp - 2; c6_w0 = w0; c6_w1 = w1; /* NSET2 */ xr_put(nd_cpy_run, w0, w1, 1u); c6_app = h0 != NULL && st_hdr == h0; /* ALTU: both units went into an open record */ NDT_E(nt8, NDT_ALT); return; } /* NAT6B: slot and unit in one record */
-    if (dr && alt_sd && nd_alt_raw_on != 2u && !nd_lsc_on) { alt_sd = 0; nd_snap_alt(alt_s, id == ND_FS_RECT); } /* NWS4A */
+    if (dr && nd_alt_raw_on != 2u && (nd_lsc_on ? id == ND_FS_RECT : alt_sd)) { alt_sd = 0; nd_snap_alt(alt_s, id == ND_FS_RECT); } /* NWS4A; WIPE: the list snap table holds triangles only, so each rectangle of a drawing list takes its own snap */
     cp_put(alt_s, w0, w1); NDT_E(nt8, NDT_ALT); /* NAT8A */ } /* NAT5G: xr_put need 3 holds the NAT5F rectangle rule */
 void nd_rec_shreset(void) { rec_open(); st_hdr = NULL; sh_all(); } /* MCOPY2: the stream shadow restarts at a model range unit */
 uint32_t* nd_alt_open(void) { rec_open(); alt_sd = 1; /* NWS4A */ uint32_t* const br = rec_take(2); br[0] = NDC_HDR(NDC_JUMP, 0, 0); br[1] = 0u; st_hdr = NULL; sh_all(); return br; }
@@ -868,6 +909,7 @@ __attribute__((weak)) void nd_snap_task(void) {} /* NAT2J: host units link nd_re
 __attribute__((weak)) void nd_snap_ctx(void) {} /* PERF1 */
 __attribute__((weak)) void nd_snap_rect(void) {} /* NDR1C */
 __attribute__((weak)) void nd_snap_alt(const NdDs* s, int rect) { (void)s; (void)rect; } /* NWS4A: strong in nd_snap.c; the host units record no snap */
+__attribute__((weak)) void nd_ndev_rec(const uint32_t* r) { (void)r; } /* DRAWFIX: strong in nd_walk.c */
 __attribute__((weak)) void nd_msnap_rec(uint32_t* p, unsigned units) { (void)p; (void)units; } /* NREC1A */
 __attribute__((weak)) void nd_msnap_pre(const NdDs* s) { (void)s; } /* NAT2C */
 __attribute__((weak)) void nd_msnap_take(const NdDs* s, NdMSnap* m) { (void)s; memset(m, 0, sizeof *m); } __attribute__((weak)) void nd_snap_dec_only(void) {} __attribute__((weak)) int pm_drec_now(void) { return 0; } __attribute__((weak)) void nd_snap_sv(uint32_t o[4]) { memset(o, 0, 16u); } __attribute__((weak)) unsigned nd_tex_gen(void) { return 0u; } /* DO1: the host units link nd_rec.c without nd_snap.c and nd_tex.c */

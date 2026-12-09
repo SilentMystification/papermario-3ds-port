@@ -37,7 +37,11 @@ fi
 mkdir -p $OUT
 CACHE=${PM_CACHE:-on}
 ASSET_DIRS="assets/us ver/us/build"
-CODE_DIRS="3ds/CMakeLists.txt 3ds/effects.cmake 3ds/battle.cmake 3ds/maps.cmake 3ds/map_syms.lds LaunchIcon.png 3ds/ld 3ds/shaders 3ds/stub_include 3ds/include 3ds/src 3ds/tools/cov.d 3ds/tools/fprof_exclude.txt src include"
+CODE_DIRS="3ds/CMakeLists.txt 3ds/effects.cmake 3ds/battle.cmake 3ds/maps.cmake 3ds/map_syms.lds LaunchIcon.png 3ds/ld 3ds/shaders 3ds/rsf 3ds/stub_include 3ds/include 3ds/src 3ds/tools/cov.d 3ds/tools/fprof_exclude.txt src include"
+# CTRDK: the kit sources the build reads (git submodule libs/ctr-devkit); absent (a scratch tree without the submodule) they stay out.
+[ -f libs/ctr-devkit/devupdate/devupdate.c ] && CODE_DIRS="$CODE_DIRS libs/ctr-devkit/include libs/ctr-devkit/devupdate libs/ctr-devkit/cmake"
+# PM_DEVKIT=0: a build without the ctr-devkit devupdate code and without the CIA.
+PM_DEVKIT_V=${PM_DEVKIT:-1}
 # The build key covers the code dirs, the build recipe and this script.
 KEY_IN="$CODE_DIRS docker/Dockerfile.build 3ds/build.sh"
 # Generator outputs and the build header inside CODE_DIRS: their ids are taken after the generators (gen_ids).
@@ -48,6 +52,40 @@ GEN_FILES="3ds/src/nd_gfx_tab.c 3ds/src/nd_ntab_descs.c 3ds/src/nd_pso_tab.c 3ds
 . 3ds/tools/build_slot.sh
 stage() { now=$(date +%s); echo "STAGE $1 $((now - TB)) s" >&2; TB=$now; }
 if command -v py >/dev/null 2>&1; then PYX="py -3"; else PYX=python3; fi
+# BANNER: the CIA banner is the game's title screen logo (assets/us/mapfs/title/logotype.png, ROM-derived and git-ignored) for a
+# dev build (PM_DEVKIT=1). PM_DISC_ART=0 or a missing logo gives the kit placeholder. The file stays in build3ds/disc_art (local only,
+# never committed or shipped) and is only rewritten when the picture changes, so ninja rebuilds the banner only then.
+mkdir -p $OUT/disc_art
+BANNER_LOGO=none
+if [ "${PM_DISC_ART:-1}" != 0 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/assets/us/mapfs/title/logotype.png" ]; then
+    BANNER_LOGO="$ASSET_BASE/assets/us/mapfs/title/logotype.png"
+fi
+$PYX 3ds/tools/make_banner.py --logo "$BANNER_LOGO" --fallback libs/ctr-devkit/cmake/art/banner.png --out $OUT/disc_art/banner.new.png >&2
+if cmp -s $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; then rm -f $OUT/disc_art/banner.new.png; else mv -f $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; fi
+# ICON: LOCAL ONLY, default OFF (PM_DISC_ICON=1). The HOME icon is the chapter card medallion (chapter 1 emblem,
+# assets/us/effects/gfx/world/ch1.png, ROM-derived, git-ignored) on light blue, made by 3ds/tools/make_icon.py. With the switch off,
+# or the emblem missing, no icon.png stays in disc_art and CMake uses LaunchIcon.png. Nothing made here is committed or shipped.
+ICON_ON=0
+if [ "${PM_DISC_ICON:-0}" = 1 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/assets/us/effects/gfx/world/ch1.png" ]; then
+    ICON_ON=1
+fi
+rm -f $OUT/disc_art/icon.new.png
+if [ "$ICON_ON" = 1 ]; then
+    $PYX 3ds/tools/make_icon.py --emblem "$ASSET_BASE/assets/us/effects/gfx/world/ch1.png" --out $OUT/disc_art/icon.new.png >&2
+fi
+if [ -f $OUT/disc_art/icon.new.png ]; then
+    if cmp -s $OUT/disc_art/icon.new.png $OUT/disc_art/icon.png; then rm -f $OUT/disc_art/icon.new.png; else mv -f $OUT/disc_art/icon.new.png $OUT/disc_art/icon.png; fi
+else
+    rm -f $OUT/disc_art/icon.png
+fi
+# JINGLE: the HOME banner tune is the chapter song (SONG_CHAPTER_START 0x41, 76_310.bgm), recorded from Azahar's sound output
+# (3ds/run_azahar.sh -A) to build3ds/out/jingle_raw.raw. No recording: no banner.wav, the kit chime stays (CMakeLists PM_BANNER_WAV).
+if [ -f build3ds/out/jingle_raw.raw ]; then
+    $PYX 3ds/tools/make_jingle.py --raw build3ds/out/jingle_raw.raw --out $OUT/disc_art/banner.new.wav >&2
+    if cmp -s $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; then rm -f $OUT/disc_art/banner.new.wav; else mv -f $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; fi
+else
+    rm -f $OUT/disc_art/banner.wav
+fi
 # BN1: build number V0 + (commit count - C0) (3ds/build_base.txt); suffix -<lane> or -laneB. PM_BUILD_REV: the commit to build.
 read V0 C0 <<EOF2
 $(tr -d '\015' < 3ds/build_base.txt)
@@ -340,7 +378,7 @@ ws_run() {
     tar -cf - -T $OUT/src_changed.txt | MSYS_NO_PATHCONV=1 docker run --rm -i --memory "$MEM" --name "$NAME" -v $SRCVOL:/src -v $AVOL:/a:ro -v $SHVOL:/sh:ro \
         -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE="${PM_CCACHE_MAX:-4G}" -e PM_BUILD_NUM="$BN" -e PM_FNCOV_V="$FNV" -e PM_FPROF_V="$FPV" -e AHASH="$AHASH" \
         -e IMGID="$IMGID" -e PM_CACHE_V="$CACHE" -e SHAPE_E="$SHAPE_E" -e OLDID="$OLDID" -e NEWID="$NEWID" -e RECONF="$RECONF" -e JOBS="$JOBS" \
-        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" \
+        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" \
         -v "$(pwd)/$OUT:/out" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
         $IMG sh -c '
     set -e -f
@@ -377,10 +415,10 @@ ws_run() {
     stage sync
     # Configure when the build dir is missing, has other flags, another build number (the smdh text) or a path was added or removed.
     if [ "$RECONF" = 1 ] || ! grep -q "^CMAKE_C_COMPILER_LAUNCHER:STRING=ccache$" /work/build/CMakeCache.txt 2>/dev/null \
-        || ! grep -q "^PM_FNCOV:BOOL=$PM_FNCOV_V\$" /work/build/CMakeCache.txt 2>/dev/null         || ! grep -q "^PM_FPROF:BOOL=$PM_FPROF_V\$" /work/build/CMakeCache.txt 2>/dev/null \
+        || ! grep -q "^PM_FNCOV:BOOL=$PM_FNCOV_V\$" /work/build/CMakeCache.txt 2>/dev/null         || ! grep -q "^PM_FPROF:BOOL=$PM_FPROF_V\$" /work/build/CMakeCache.txt 2>/dev/null || ! grep -q "^PM_DEVKIT:UNINITIALIZED=$PM_DEVKIT_V\$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^CMAKE_HOME_DIRECTORY:INTERNAL=/src/3ds$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^PM_BUILD_NUM:STRING=$PM_BUILD_NUM\$" /work/build/CMakeCache.txt 2>/dev/null; then
-        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V
+        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V -DPM_DEVKIT=$PM_DEVKIT_V
     fi
     stage configure
     if [ "$COLDOV" = 1 ]; then
@@ -398,6 +436,7 @@ ws_run() {
     cmake --build /work/build --parallel "$JOBS" -- -k 0 '"$*"' || status=$?
     stage compile-link
     cp -f /work/build/pm_3ds.3dsx /work/build/pm_3ds.smdh /work/build/pm_3ds.map /work/build/pm_3ds.elf /out/ 2>/dev/null || true
+    [ "$PM_DEVKIT_V" = 1 ] || rm -f /work/build/pm_3ds.cia; rm -f /out/pm_3ds.cia; cp -f /work/build/pm_3ds.cia /out/ 2>/dev/null || true
     stage copy-out
     exit $status
 ' || return $?

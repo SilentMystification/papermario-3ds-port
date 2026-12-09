@@ -6,6 +6,7 @@
 
 #include "pm_port.h"
 #include "pm_fpsmode.h"
+#include "pm_escmode.h"
 #include "pm_build.h"
 
 int pm_debug_value(const char* key, char* out, unsigned n);
@@ -15,7 +16,7 @@ int pm_debug_mode(const char* key); /* CFG-1, pm_log.c: -1 absent, 0 off, 1 on *
 PmOpt pm_opt = {
     .fps60 = 0, .wide = 0, .dbg_hud = 1, .dbg_stats = 0, .dbg_nofog = 0, .dbg_nolight = 0, .o3ds_z = 0,
     .log = 1, .livelevel = 1, .disklevel = 1, .conlevel = 1, .prof_disk = 0, .fixedseed = 0, .dpad_mode = 0,
-    .dz_pad = 15, .dz_cs = 0, .rep_delay = 500, .rep_rate = 200, .fskip = 1, .hud_ms = 1000, .pos_hud = 0, .poslog = 0, .esc_mode = 0,
+    .dz_pad = 15, .dz_cs = 0, .rep_delay = 500, .rep_rate = 200, .fskip = 1, .hud_ms = 1000, .pos_hud = 0, .poslog = 0, .esc_mode = PM_ESC_DEFAULT,
 };
 /* Fails the build when PmOpt gains or loses a field without this initializer being updated. */
 _Static_assert(sizeof(PmOpt) == 23 * sizeof(int), "PmOpt field count changed: update pm_opt above");
@@ -75,10 +76,10 @@ static const char* const dpad_name[3] = { "multi", "cstick", "analog" };
 static const char* const dpad_label[3] = { "Multifunction", "To C-Stick", "To Analog" };
 static int dpad_eff(void) { return pm_opt.dpad_mode == 2 && !pm_new3ds ? 0 : pm_opt.dpad_mode; }
 const char* pm_dpad_mode_name(void) { return dpad_label[dpad_eff()]; }
-/* ESCAPE2: START+SELECT mode. 0 Homebrew Menu (the default), 1 Quit (close the game to the HOME Menu), 2 HOME Menu (suspend). */
-static const char* const esc_name[3] = { "hbmenu", "quit", "home" };
-static const char* const esc_label[3] = { "Homebrew Menu", "Quit", "HOME Menu" };
-const char* pm_esc_name(int m) { return esc_name[m < 0 || m > 2 ? 0 : m]; }
+/* ESCAPE2: START+SELECT mode. 0 Homebrew Menu, 1 Quit (close the game to the HOME Menu), 2 HOME Menu (suspend), 3 Restart game (dev builds: pm_escmode.h). */
+static const char* const esc_name[4] = { "hbmenu", "quit", "home", "restart" };
+static const char* const esc_label[4] = { "Homebrew Menu", "Quit", "HOME Menu", "Restart game" };
+const char* pm_esc_name(int m) { return esc_name[m < 0 || m >= PM_ESC_COUNT ? 0 : m]; }
 void pm_dpad_mode_next(void) {
     pm_opt.dpad_mode = (dpad_eff() + 1) % (pm_new3ds ? 3 : 2);
     pm_options_touch();
@@ -177,8 +178,8 @@ void pm_options_init(void) {
             }
             if (!strcmp(line, "escmode")) { /* ESCAPE2 */
                 int m;
-                for (m = 0; m < 3 && strcmp(eq + 1, esc_name[m]); m++) {}
-                if (m == 3) pm_log_w("options: skip key '%s' value '%s'", line, eq + 1); else pm_opt.esc_mode = m;
+                for (m = 0; m < PM_ESC_COUNT && strcmp(eq + 1, esc_name[m]); m++) {}
+                if (m == PM_ESC_COUNT) pm_log_w("options: skip key '%s' value '%s'", line, eq + 1); else pm_opt.esc_mode = m;
                 continue;
             }
             if (!strcmp(line, "dz_pad") || !strcmp(line, "dz_cs") || !strcmp(line, "rep_delay") || !strcmp(line, "rep_rate")) { /* PT61, PT60 */
@@ -786,7 +787,7 @@ int pm_optui_step(int tab, int row, int dir, int mode) {
     if (id == RW_INV + 1 || id == RW_BTL + 5 || id == RW_POS + 1 || id == RW_POS + 2) return 0; /* act only */
     if (id > RW_PART && id <= RW_PART + 11) return pm_dbgg_partner_level(id - RW_PART, dir); /* CH4: left and right change the level of an enabled partner */
     if (id == RW_CSTATS || id == RW_CBADGES || id == RW_CKEYS || fold_index(id) >= 0 || folder_row(id, &g) >= 0) return 0;
-    if (id == RW_ESC) { pm_opt.esc_mode = (pm_opt.esc_mode + (dir > 0 ? 1 : 2)) % 3; pm_options_touch(); pm_log("options: escmode %s", esc_name[pm_opt.esc_mode]); return 1; } /* ESCAPE2 */
+    if (id == RW_ESC) { pm_opt.esc_mode = pm_esc_next(pm_opt.esc_mode, dir); pm_options_touch(); pm_log("options: escmode %s", esc_name[pm_opt.esc_mode]); return 1; } /* ESCAPE2 */
     if (id == RW_FPS || id == RW_WIDE || id == RW_DPAD || (id >= RW_MAP && id < RW_MAP + PM_NIN) || (id >= RW_DBG && id < RW_DBG + 11)) { /* LAYOUT: left or right flips or cycles a value row like A */
         pm_optui_act(tab, row, mode);
         return 1;

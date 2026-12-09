@@ -27,7 +27,7 @@ extern u32 __ctru_linear_heap, __ctru_linear_heap_size;
 
 static u8* soc_buf;
 static s64 commit_max, commit_cur; /* M02 measurement: what the OS offered before the 64MB cap */
-static u32 boot_avail; /* MEM-B v3: avail in __system_allocateHeaps (commit minus image, capped at PM_FCRAM), KB in the boot memory line */
+static u32 boot_avail; /* MEM-B v3: avail in __system_allocateHeaps (commit minus image, no cap above 64 MB), KB in the boot memory line */
 static u32 soc_size;
 static Result soc_rc_alloc = -1;
 unsigned pm_soc_alloc_rc(void) { return (unsigned)soc_rc_alloc; }
@@ -83,7 +83,9 @@ void __system_allocateHeaps(void) {
     commit_cur = cur_commit;
 
     u32 avail = (u32)(max_commit - cur_commit) & ~0xFFFu;
-    if (avail > PM_FCRAM) avail = PM_FCRAM;
+    /* N3DS: the exheader asks for the 124 MB mode (rsf SystemModeExt), so the commit limit is above 64 MB there and the whole commit
+     * goes to the heap (the linear pool PM_OURS stays as it is: the extra memory is malloc heap). On O3DS the commit limit is at most
+     * 64 MB (legacy mode ignores the extended mode), so nothing changes there: PM_FCRAM stays the cap for any smaller-mode run. */
     boot_avail = avail;
 
     /* HW1: socInit needs a memory block in the normal heap area (0x08000000 and up). The linear block is at 0x14000000 and
@@ -225,8 +227,8 @@ unsigned pm_vram_bank_free_kb(int b) { return bank_free_kb(b); } /* VRAM2: the t
 void nd_tex_reset(void); /* MDL-5e: nd_tex.c, the descriptor table of the native textures */
 void pm_mem_scene_reset(void) { scene_min_kb = 2u * VRAM_BANK_KB - vram_used_kb(); scene_peak_kb = vram_used_kb(); }
 
-/* Row 0 is the pool, row 1 is VRAM, row 2 the scene texture load (ROOMTEX). The first number of each row starts at column 10. */
-void pm_mem_hud(char out[3][40]) {
+/* Row 0 is the pool, row 1 is QTM RAM (empty on the O3DS), row 2 is VRAM, row 3 the scene texture load (ROOMTEX). The first number of each row starts at column 10. */
+void pm_mem_hud(char out[4][40]) {
     u32 lin_total = pm_linear_bytes(), heap_total = pm_heap_bytes();
     unsigned spk0 = pm_fs_on ? pm_ticks() : 0u; /* SPK1: cost of the two calls, fsplit only */
     u32 lin_free = (u32)linearSpaceFree();
@@ -240,17 +242,24 @@ void pm_mem_hud(char out[3][40]) {
     snprintf(out[0], 40, "MEM  used %4u.%u/%4u.%u MB free %4u.%u",
              tenth_mb(used_b) / 10, tenth_mb(used_b) % 10, tenth_mb(total) / 10, tenth_mb(total) % 10,
              tenth_mb(free_b) / 10, tenth_mb(free_b) % 10);
+    { /* QTM row: New 3DS only. used = bytes in real use at the last frame end, peak = the most since boot. */
+        extern int pm_qtm_available(void);
+        extern void pm_gpu_qtm_fill_get(unsigned* last, unsigned* peak);
+        extern unsigned pm_gpu_qtm_fb_bytes(void); /* the framebuffers in QTM (top and bottom blocks), in real use all the time */
+        if (pm_qtm_available()) { unsigned fl_, fp_; pm_gpu_qtm_fill_get(&fl_, &fp_); fl_ += pm_gpu_qtm_fb_bytes(); fp_ += pm_gpu_qtm_fb_bytes(); snprintf(out[1], 40, "QTM  used %4u/2048K peak %4u", fl_ >> 10, fp_ >> 10); }
+        else out[1][0] = 0;
+    }
     { /* VRAM row: all VRAM used (6144 KB total less vramSpaceFree) and the texture cache used / budget, KB. */
         unsigned vf = (unsigned)(vramSpaceFree() >> 10), vused = 6144u > vf ? 6144u - vf : 0u;
-        snprintf(out[1], 40, "VRAM used %4u/6144K tex %4u/%4uK", vused, pm_tex_used() >> 10, pm_tex_budget() >> 10);
+        snprintf(out[2], 40, "VRAM used %4u/6144K tex %4u/%4uK", vused, pm_tex_used() >> 10, pm_tex_budget() >> 10);
     }
     { /* ROOM row: the scene texture load since the scene start. new = KB uploaded on a miss, kept = KB of first hits in VRAM; shares by bytes. */
         unsigned rn, rk, rp;
         pm_tex_scene_now(&rn, &rk, &rp);
-        snprintf(out[2], 40, "ROOM new  %4uK %3u%% kept %4uK %3u%%", rn, rp, rk, rn + rk ? 100u - rp : 0u);
+        snprintf(out[3], 40, "ROOM new  %4uK %3u%% kept %4uK %3u%%", rn, rp, rk, rn + rk ? 100u - rp : 0u);
     }
     static int hud_logged; /* one line per run: proves the refresh ran */
-    if (!hud_logged++) pm_log_d("hud mem rows ready: %s | %s | %s", out[0], out[1], out[2]);
+    if (!hud_logged++) pm_log_d("hud mem rows ready: %s | %s | %s | %s", out[0], out[1], out[2], out[3]);
 }
 
 void pm_mem_log(const char* tag) {
@@ -273,6 +282,7 @@ void pm_mem_log(const char* tag) {
     if (!strcmp(tag, "boot")) /* BS1: status line, shown at every log level */
         pm_log_w("memory: linear %uKB, heap %uKB, texture budget %uKB, FCRAM cap %uKB, commit max %uKB cur %uKB avail %uKB", pm_linear_bytes() >> 10, pm_heap_bytes() >> 10, pm_tex_budget() >> 10, PM_FCRAM >> 10,
                (unsigned)(commit_max >> 10), (unsigned)(commit_cur >> 10), boot_avail >> 10);
+    if (!strcmp(tag, "boot")) { extern int pm_qtm_available(void); pm_log_w("memory: QTM %s", pm_qtm_available() ? "mapped (2 MiB)" : "absent"); }
     if (!strcmp(tag, "boot"))
         pm_log_d("mem commit limit %uKB used-by-image %uKB offered %uKB cap %uKB", (unsigned)(commit_max >> 10), (unsigned)(commit_cur >> 10),
                (unsigned)((commit_max - commit_cur) >> 10), PM_FCRAM >> 10);

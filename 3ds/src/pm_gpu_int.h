@@ -4,14 +4,16 @@
 /* Bottom screen rows, 1-based as the cursor and ANSI count them (row 1 is the top). The HUD (pm_gpu_hud_flush) has fixed rows:
  * 1 fps, 2 memory, 3 VRAM, 4 ROOM (the scene texture load), 5 to 7 the map block (the old and new map during the 2 s change, else the current map).
  * Then, when on: the Mario row (poshud), the stats row (stats). Then the separator, the log header (console and SD level),
- * the log window (LOG_TOP to 26, it scrolls only here), separator 27, footer 28 to 30 (map, system).
- * hud_x = the rows added by poshud and stats: the separator is row 8+hud_x, the header 9+hud_x, the log window 10+hud_x to 26. */
-#define HUD_X (pos_on + stats_on)
-#define LOG_TOP (10 + HUD_X)
-#define LOG_ROWS (17 - HUD_X)
-#define LAY_KEY (2 * pos_on + stats_on)
+ * the log window (LOG_TOP to 25, it scrolls only here), separator 26, footer 27 (map) and 28 (system), ctrdev line 29, row 30 blank
+ * (DEVSTATE: pm_devtext.h has the rows).
+ * hud_x = the rows added by poshud and stats: the separator is row 8+hud_x, the header 9+hud_x, the log window 10+hud_x to 25. */
+#include "pm_devtext.h"
+#define HUD_X (pos_on + stats_on + qtm_on)
+#define LOG_TOP (PM_BOT_LOG_TOP_BASE + HUD_X)
+#define LOG_ROWS (PM_BOT_SEP_ROW - LOG_TOP)
+#define LAY_KEY (4 * qtm_on + 2 * pos_on + stats_on)
 extern const char* const pm_lvl_name[5]; /* pm_options.c: Error, Warn, Info, Debug, Off */
-extern volatile int pos_on, stats_on;
+extern volatile int pos_on, stats_on, qtm_on;
 extern int frame_key, frame_lay;
 extern volatile int hud_new, foot_new;
 extern char foot_row[2][40];
@@ -47,9 +49,9 @@ typedef struct __attribute__((aligned(32))) NdBatch { /* PERF2 step 3: 32-aligne
     unsigned ring_fr, ring_done; /* frame stamp of the ring; the last frame the GPU finished (W4) */
 } NdBatch;
 extern NdBatch nb;
-enum { OFF_N = 3, OFF_S = 4, OFF_P = OFF_N + OFF_S, OFF_ALL = OFF_P + 2 }; /* FX2a: slots OFF_P and OFF_P + 1 are the 8 bit images (flame), they keep their pixels from frame to frame like the N64 memory */ /* V05b: slots 0..OFF_N-1 are full size, the next OFF_S are 64 x 64. A slot keeps its size for good: a render target is never deleted in a frame. */ /* R5: OFF_N 4 to 3 (one full image, 512 KiB, back to the texture cache). OFF_S stays 4. */
+enum { OFF_N = 3, OFF_S = 4, OFF_P = OFF_N + OFF_S, OFF_ALL = OFF_P + 2 }; /* FX2a: slots OFF_P and OFF_P + 1 are the 8 bit images. No slot keeps its pixels from frame to frame (pm_gpu.c, replay rule). */ /* V05b: slots 0..OFF_N-1 are full size, the next OFF_S are 64 x 64. A slot keeps its size for good: a render target is never deleted in a frame. */ /* R5: OFF_N 4 to 3 (one full image, 512 KiB, back to the texture cache). OFF_S stays 4. */
 /* V05: one off-screen colour image (a render target that a later draw samples) */
-typedef struct { C3D_Tex tex; C3D_RenderTarget* rt; const void* base; int w, h, siz; unsigned stride; unsigned last; C3D_Tex snap; int snap_ready; int hdr, snap_hdr; } PmOffImg;
+typedef struct { C3D_Tex tex; C3D_RenderTarget* rt; const void* base; int w, h, siz; unsigned stride; C3D_Tex snap; int snap_ready; int hdr, snap_hdr; } PmOffImg;
 /* The render state of pm_gpu.c that the batch close, the setters, the rectangle queue and the ring share: one struct, so a draw reads it from one base address. */
 typedef struct __attribute__((aligned(32))) PmGpuSt { /* PERF2 step 3: 32-aligned; the per-draw render fields come first */
     int gpu_ok, gpu_vtx_on, gv4_on; /* citro3d is up; the raw Vtx ring exists; the pm4 palette program is usable */

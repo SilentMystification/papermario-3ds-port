@@ -94,28 +94,28 @@ float cc_rgb_in(unsigned sel, int ch, const float* t0, const float* t1, const fl
 }
 
 /* (A - B) * C + D, cycle 1 only. COMBINED reads as 0 there. */
-void cc_cycle1(const float* t0, const float* t1, float out[4]) { /* NWS4B */
+void cc_cycle1_in(const uint32_t tst[16], uint32_t prim, uint32_t env, const float* t0, const float* t1, float out[4]) {
     float pr[4], en[4];
-    unpack8(nd_ap->in.prim, pr); /* NWS4B */
-    unpack8(nd_ap->in.env, en); /* NWS4B */
+    unpack8(prim, pr);
+    unpack8(env, en);
     for (int ch = 0; ch < 3; ch++) {
-        float a = cc_rgb_in(nd_ap->in.tst[0], ch, t0, t1, pr, en, 1); /* NWS4B */
-        float b = cc_rgb_in(nd_ap->in.tst[1], ch, t0, t1, pr, en, 0); /* NWS4B */
+        float a = cc_rgb_in(tst[0], ch, t0, t1, pr, en, 1);
+        float b = cc_rgb_in(tst[1], ch, t0, t1, pr, en, 0);
         float c;
-        switch (nd_ap->in.tst[2]) { /* NWS4B */
+        switch (tst[2]) {
         case 8: c = t0[3]; break;
         case 9: c = t1[3]; break;
         case 10: c = pr[3]; break;
         case 11: c = 1.f; break;
         case 12: c = en[3]; break;
-        default: c = cc_rgb_in(nd_ap->in.tst[2], ch, t0, t1, pr, en, 0); break; /* NWS4B */
+        default: c = cc_rgb_in(tst[2], ch, t0, t1, pr, en, 0); break;
         }
-        float d = cc_rgb_in(nd_ap->in.tst[3], ch, t0, t1, pr, en, 1); /* NWS4B */
+        float d = cc_rgb_in(tst[3], ch, t0, t1, pr, en, 1);
         float v = (a - b) * c + d;
         out[ch] = v < 0.f ? 0.f : v > 1.f ? 1.f : v;
     }
     {
-        unsigned sel[4] = { nd_ap->in.tst[4], nd_ap->in.tst[5], nd_ap->in.tst[6], nd_ap->in.tst[7] }; /* NWS4B */
+        unsigned sel[4] = { tst[4], tst[5], tst[6], tst[7] };
         float v[4];
         for (int i = 0; i < 4; i++) {
             switch (sel[i]) {
@@ -132,6 +132,7 @@ void cc_cycle1(const float* t0, const float* t1, float out[4]) { /* NWS4B */
         out[3] = r < 0.f ? 0.f : r > 1.f ? 1.f : r;
     }
 }
+void cc_cycle1(const float* t0, const float* t1, float out[4]) { cc_cycle1_in(nd_ap->in.tst, nd_ap->in.prim, nd_ap->in.env, t0, t1, out); } /* NWS4B */
 
 /* NPSO4: the walker's description of the draw, the NdPsoDesc fields of the last applied snap (NCS1) (the psochk compare, nd_psochk.c). */
 void nd_walker_desc(NdPsoDesc* d) { /* NCS1: the fields of the last applied snap */

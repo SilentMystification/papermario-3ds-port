@@ -167,7 +167,7 @@ void gp_note(int k, int same);
 void gp3_t0_set(void);
 void tlut_v20(unsigned slot);
 struct NdTxR; void tex_tile1(unsigned tile, int uls, int ult, int lrs, int lrt, const struct NdTxR* r); void nd_tx_tszr(const struct NdTxR* r); /* NAT5T */
-int tex_shaded0(int uls, int ult);
+int tex_shaded0(const struct NdTxR* r);
 void tex_win_s25(int* p_uls, int* p_ult, int* p_lrs, int* p_lrt, unsigned fs, unsigned ms, unsigned ft, unsigned mt);
 
 /* ---- M: the matrix group (nd_mtx.c, GM-1). Globals defined in nd_mtx.c; the former pm_gbi.c and the walker read them. ---- */
@@ -205,7 +205,7 @@ void ens_clear(void);
 extern unsigned short** nuGfxCfb; extern unsigned nuGfxCfbNum;
 void grab_cur(const void* src, int w, int h);       /* the former pm_gbi.c, target group */
 void nd_native_rec(unsigned kind, unsigned on);      /* nd_target.c, LS-4: G_PM_ND records (HC4d2: ND_FS_MISC_ND fields) */
-int load_shaded_sprite(void);           /* the former pm_gbi.c, TX-3 */
+int load_shaded_sprite(const struct NdTxR* r);           /* the former pm_gbi.c, TX-3 */
 int glyph_atlas_bound(void);                        /* the former pm_gbi.c, TX-3 */
 unsigned long long pm_gpu_fl_acc(void);             /* pm_gpu.c */
 /* TX-3 externs. owner: the former pm_gbi.c (combine and state groups, read by the snapshot in nd_tex.c until those groups move) */
@@ -215,6 +215,7 @@ extern PmPlan cur_plan; extern float dual_f[4];
 typedef struct NdBo { int x0, y0; float fx, fy; int cur; } NdBo; /* NC0T1: the bind outputs: uv origin and fraction of the bound tile, the bound tile (bind cache) */
 extern NdBo nd_bo;
 void cc_cycle1(const float* t0, const float* t1, float out[4]);
+void cc_cycle1_in(const uint32_t tst[16], uint32_t prim, uint32_t env, const float* t0, const float* t1, float out[4]); /* SHADE */
 /* ---- C (ST-2): the combine group in nd_comb.c ---- */
 int const_rgb_tex_alpha(unsigned* out);
 float cc_clamp(float v);

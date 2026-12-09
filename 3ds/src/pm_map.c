@@ -1,6 +1,8 @@
 #include <string.h>
 #include <stdio.h>
 #include "common.h"
+#include "pm_ovl.h"
+#include "nu/nusys.h"
 #include "model.h"
 #include "sprite.h"
 #include "camera.h"
@@ -73,7 +75,12 @@ static int shape_load_romfs(u8* buf, u32 size, const char* name, u32 base) {
     n_reloc = (u32)hdr[12] | ((u32)hdr[13] << 8) | ((u32)hdr[14] << 16) | ((u32)hdr[15] << 24);
     if (dsize != size) goto bad;
     if (fseek(f, (long)(16 + n_reloc * 4), SEEK_SET) != 0) goto bad;
-    if (fread(buf, 1, size, f) != size) goto bad;
+    for (k = 0; k < size; ) { /* AUHITCH: in parts, with the audio ticks between them */
+        const u32 c = size - k < 0x10000u ? size - k : 0x10000u;
+        if (fread(buf + k, 1, c, f) != c) goto bad;
+        k += c;
+        pm_audio_pump();
+    }
     if (fseek(f, 16, SEEK_SET) != 0) goto bad;
     for (k = 0; k < n_reloc; ) { /* the reloc list in chunks of 64 words: no heap, no full copy */
         u32 rb[64];
@@ -107,7 +114,9 @@ int pm_yay0_raw(const unsigned char* src, unsigned src_len, unsigned char* dst, 
 static int yay0_decode(const u8* src, u32 src_len, u8* dst, u32 dst_len) {
     int r;
     PH_PUSH(PH_YAY0);
+    pm_audio_pump(); /* AUHITCH */
     r = yay0_decode_raw(src, src_len, dst, dst_len);
+    pm_audio_pump();
     PH_ADD(C_YAYN, 1);
     PH_ADD(C_YAYB, dst_len >> 10);
     PH_POP();
@@ -363,15 +372,18 @@ void pm_btl_prefetch(s32 battleID, s32 stageID) {
 extern void __real_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType);
 extern void __real_set_game_mode(s16 mode);
 
+/* SCREEN e: the intro target's decode (state_intro.c, after its areaID and mapID are set): the same prefetch as a map change */
+void pm_intro_prefetch(void) { map_prefetch(); }
+
 s16 pm_warp_hook(s16 mode);
+void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch); /* SCREEN: game_modes.c */
 void pm_walk_drain(const char* why); /* nd_walk.c, CORE2-3b */
 void pm_tex_scene_begin(const char* name); /* ROOMTEX: pm_tex.c */
 void __wrap_set_game_mode(s16 mode) {
     { /* MTX8: CHANGE_MAP and WORLD free no scene data (state_init_change_map, state_init_world, set_game_mode_slot); the wait stays when the aspect
-       * flags that the walker reads (pm_wide, pm_stretch) change: for these two modes they follow the chapter map only (game_modes.c set_game_mode) */
-        extern int pm_wide, pm_wide_cfg, pm_stretch, pm_stretch_cfg; const s32 a_ = gGameStatusPtr->areaID, m_ = gGameStatusPtr->mapID;
-        const int ch_ = a_ >= 0 && a_ < (s32)ARRAY_COUNT(gAreas) && m_ >= 0 && m_ < gAreas[a_].mapCount && strcmp(gAreas[a_].maps[m_].id, "kmr_22") == 0;
-        const int w_ = pm_wide_cfg && !ch_, s_ = pm_stretch_cfg && !w_ && !ch_;
+       * flags that the walker reads (pm_wide, pm_stretch) change: the flags come from pm_aspect_for_mode (game_modes.c), the same call set_game_mode makes */
+        extern int pm_wide, pm_stretch; s32 w_, s_;
+        pm_aspect_for_mode(mode, &w_, &s_);
         if (!((mode == GAME_MODE_CHANGE_MAP || mode == GAME_MODE_WORLD) && w_ == pm_wide && s_ == pm_stretch)) pm_walk_read("mode", pm_walk_stamp()); } /* MTX1 */ /* a mode change loads and frees scene data */
     mode = pm_warp_hook(mode); /* slice W01 debug switches warp, story, preset */
     if (mode == GAME_MODE_ENTER_WORLD) pm_cheat_enter_world(); /* CHEATSAVE: the slot's cheat file (pm_cheatsave.c) */
@@ -448,10 +460,19 @@ s16 __wrap_update_enter_map_screen_overlay(s16* progress) {
 extern MapConfig* gMapConfig;
 extern u32 __real_dma_copy(u8* romStart, u8* romEnd, void* vramDest);
 u32 __wrap_dma_copy(u8* romStart, u8* romEnd, void* vramDest) {
+    pm_ovl_load(romStart, romEnd); /* BEHAVFIX: the statics of a linked code overlay, where the N64 copied it */
     if (romStart == (u8*)0x70000001 && romEnd == romStart) {
         extern void pm_mapdata_enter(const char* id);
         pm_mapdata_enter(gMapConfig->id);
         return 0;
     }
+    pm_audio_pump(); /* AUHITCH: asset, texture and sprite reads of a load */
     return __real_dma_copy(romStart, romEnd, vramDest);
+}
+
+/* BEHAVFIX: the pause and file menu overlays load through nuPiReadRomOverlay (it also cleared .bss on the N64). */
+extern void __real_nuPiReadRomOverlay(NUPiOverlaySegment* segment);
+void __wrap_nuPiReadRomOverlay(NUPiOverlaySegment* segment) {
+    pm_ovl_load(segment->romStart, segment->romEnd);
+    __real_nuPiReadRomOverlay(segment);
 }

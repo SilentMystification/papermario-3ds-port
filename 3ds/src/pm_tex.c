@@ -1,5 +1,6 @@
 #include <3ds.h>
 #include "pm_linear.h"
+#include "pm_membytes.h"
 #include <citro3d.h>
 #include <string.h>
 #include <stdio.h>
@@ -1649,6 +1650,7 @@ static __attribute__((noinline)) int load_miss(const void* img, unsigned fmt, un
         return 0;
     }
     memcpy(s->vram_stage, staged, gpu_size);
+    MB_ADD(MB_W_TEXUP, gpu_size);
     s->stage_n = gpu_size;
     pend_add(s->vram_stage, gpu_size);
     s->bytes = reserve;

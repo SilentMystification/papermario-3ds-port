@@ -17,6 +17,7 @@
 #include "nd_gbi.h"
 #include "nd_ds.h" /* NAT4A: the test state of run_one */
 #include "nd_tx.h"
+#include "nd_dual.h"
 
 /* the redirect target of the macro form: gMainGfxPos is the top-level packet pointer (nd_gbi.h D9) */
 Gfx* gMainGfxPos;
@@ -168,6 +169,58 @@ static int same(const Res* a, const Res* b) {
         && a->nmo == b->nmo && memcmp(a->mo, b->mo, sizeof a->mo) == 0 && memcmp(&a->ds, &b->ds, sizeof a->ds) == 0; /* NAT4K */
 }
 
+/* SHADE: the tile size record of tile 0 carries the combine words and the colours that are current at that tile size (tex_shaded0). */
+static void m_shade(void) {
+    gDPSetCombineLERP(gMainGfxPos++, TEXEL0, 0, TEXEL1, 0, 0, 0, 0, TEXEL0, TEXEL0, 0, TEXEL1, 0, 0, 0, 0, TEXEL0);
+    gDPSetPrimColor(gMainGfxPos++, 0, 0, 1, 2, 3, 4);
+    gDPSetEnvColor(gMainGfxPos++, 5, 6, 7, 8);
+    m_tsz();
+}
+static void m_plain(void) {
+    gDPSetCombineMode(gMainGfxPos++, G_CC_DECALRGBA, G_CC_DECALRGBA);
+    m_tsz();
+}
+static const NdTxR* last_txr(void) {
+    for (unsigned i = nulog; i-- > 0u;) if (ulog[2u * i] == ND_FS_W0(ND_FS_TXR, 0)) return (const NdTxR*)(uintptr_t)ulog[2u * i + 1u];
+    return 0;
+}
+static int shade_rec(void) {
+    static Res a;
+    run_one(m_shade, &a);
+    const NdTxR* r = last_txr();
+    if (!r || r->cw0 != a.ds.w.comb_w0 || r->cw1 != a.ds.w.comb_w1 || r->prim != 0x01020304u || r->env != 0x05060708u || !nd_shade_comb(r->cw0)) return 0;
+    run_one(m_plain, &a);
+    r = last_txr();
+    return r && r->cw0 == a.ds.w.comb_w0 && !nd_shade_comb(r->cw0);
+}
+
+/* WIPE: each rectangle of a drawing list (nd_lsc_on, its snap table holds triangles only) takes a snap of the list state at that unit. */
+extern unsigned char nd_lsc_on; /* nd_ds.c */
+static unsigned sa_n, sa_rect; static uint32_t sa_prim[4];
+void nd_snap_alt(const NdDs* s, int rect) { if (sa_n < 4u) sa_prim[sa_n] = s->w.prim; sa_n++; sa_rect += rect != 0; }
+static int list_rects(void) {
+    static const uint32_t l[] = {
+        ND_FS_W0(ND_FS_PRIM, 0), 0x00000000u, ND_FS_W0(ND_FS_TRI1, 0), 0u,
+        ND_FS_W0(ND_FS_PRIM, 0), 0x00000080u, ND_FS_W0(ND_FS_RECT, 0), 0u,
+        ND_FS_W0(ND_FS_TRI1, 0), 0u,
+        ND_FS_W0(ND_FS_RECT, 0), ND_FS_RECT_TEX, ND_NOP_A, 0u, ND_NOP_A, 0u,
+        ND_FS_W0(ND_FS_END, 0), 0u,
+    };
+    static NdDs d0;
+    uint32_t ab[2];
+    d0 = nd_ds;
+    gMainGfxPos = nd_rec_task();
+    uint32_t* const br = nd_alt_open();
+    sa_n = sa_rect = 0;
+    nd_alt_raw_on = 1; nd_lsc_on = 1;
+    nd_ds_list(&nd_ds, l, 0);
+    nd_alt_raw_on = 0; nd_lsc_on = 0;
+    nd_alt_close(br, ab);
+    nd_rec_end();
+    nd_ds = d0;
+    return sa_n == 2u && sa_rect == 2u && sa_prim[0] == 0x80u && sa_prim[1] == 0x80u;
+}
+
 typedef struct { const char* name; void (*mac)(void); void (*nat)(void); } Shape;
 static const Shape shapes[] = {
     { "img", m_img, n_img }, { "tile", m_tile, n_tile }, { "ldtile", m_ldtile, n_ldtile }, { "tsz", m_tsz, n_tsz },
@@ -191,6 +244,8 @@ int main(void) {
         if (!same(&a, &b)) { printf("texunit FAIL %s\n", shapes[i].name); return 1; }
         ok++;
     }
+    if (!shade_rec()) { printf("texunit FAIL shade record\n"); return 1; }
+    if (!list_rects()) { printf("texunit FAIL list rectangle snaps %u rect %u\n", sa_n, sa_rect); return 1; }
     printf("texunit ok %u/%u\n", ok, n);
     return 0;
 }

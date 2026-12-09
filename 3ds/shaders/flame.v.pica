@@ -1,0 +1,261 @@
+; FLAMEGPU: one step of the flame mask D_800B32E0 with the RDP arithmetic, one output texel per triangle (pm_flame.c).
+; All values are whole numbers below 2^17, which the 24 bit float holds exactly, so floor, wrap at 9 bits, the negative multiplier and
+; the magic square dither are exact. The model is 3ds/tools/nd_flame_model.c; the N64 reference is 3ds/tests/flame/n64_isk03.bin.
+; The three blur rectangles chain to one expression. With f = one blur texel and B = the shape pass:
+;   out(x,y) = f(B(x,y), f(B(x,ym), f(B(x+1,ym), P(x,ym), m(x+1,ym)), m(x,ym)), m(x,y)), ym = max(y-1,0), P = the last mask.
+; v0.x = P(x,ym) (the last render target read as a vertex array)
+; v1 = shape(x,y), shape(x,ym), shape(x+1,ym), m(x,y)
+; v2 = x, y, m(x,ym) + 8 * corner, m(x+1,ym)
+
+.fvec res[2]    ; c0 and c1 hold the eye rows of the port programs: not written here
+.fvec noise[64] ; one row per register: columns 0 to 15 as 4 nibbles per component, column 16 as the bit 16 of the 4 components
+.fvec sel[4]    ; component selectors
+.fvec pw[4]     ; x = 16^-k
+.fvec phase     ; x = the noise scroll in rows (0 to 128)
+
+.constf k0(0.0, 1.0, 8.0, 0.125)
+.constf k1(512.0, 0.001953125, 384.0, 255.0)
+.constf k2(256.0, 0.00390625, 128.0, 92.0)
+.constf k3(120.0, 164.0, 17.0, 0.5)
+.constf k4(0.25, 16.0, 0.0625, 4.0)
+.constf k5(0.0000152587890625, 32.0, 0.03125, 1.2)
+.constf k6(1.0, 2.0, 4.0, 8.0)
+.constf k7(64.0, 127.0, 0.0078125, 0.0039215686)
+.constf k8(-0.5, -1.0, 2.0, 0.0)
+
+.out outpos position
+.out outclr color
+
+; r0 = x, y, ym, corner. r1.x = noise row of y, r1.y = noise row of ym. r2.x = m(x,ym).
+.entry fmain
+.proc fmain
+	mov r0.xy, v2.xy
+	add r3.x, -k0.yyyy, r0.y
+	max r0.z, k0.xxxx, r3.x
+	mul r3.x, k0.wwww, v2.z
+	flr r0.w, r3.x
+	mad r2.x, r0.wwww, -k0.zzzz, v2.zzzz
+	; mirrored rows: v = (y - phase) mod 128, row = v < 64 ? v : 127 - v
+	add r3.x, -phase.xxxx, r0.y
+	add r3.y, -phase.xxxx, r0.z
+	mul r4.xy, k7.zzzz, r3.xy
+	flr r4.xy, r4.xy
+	mul r4.xy, k2.zzzz, r4.xy
+	add r3.xy, r3.xy, -r4.xy
+	sge r4.xy, r3.xy, k7.xx
+	add r5.xy, k7.yy, -r3.xy
+	add r5.xy, r5.xy, -r3.xy
+	mad r1.xy, r4.xy, r5.xy, r3.xy
+
+	; B(x+1,ym) -> r9.x
+	add r3.x, k0.yyyy, r0.x
+	; x + 1 wraps at 32
+	sge r3.y, r3.x, k5.yyyy
+	mad r6.x, r3.yyyy, -k5.yyyy, r3.xxxx
+	mov r6.y, r1.y
+	call noise_at
+	mov r8.x, v1.z
+	mov r8.y, r7.x
+	mov r8.z, v2.w
+	call shape
+	mov r9.x, r8.w
+	; B(x,ym) -> r9.y
+	mov r6.x, r0.x
+	mov r6.y, r1.y
+	call noise_at
+	mov r8.x, v1.y
+	mov r8.y, r7.x
+	mov r8.z, r2.x
+	call shape
+	mov r9.y, r8.w
+	; B(x,y) -> r9.z
+	mov r6.x, r0.x
+	mov r6.y, r1.x
+	call noise_at
+	mov r8.x, v1.x
+	mov r8.y, r7.x
+	mov r8.z, v1.w
+	call shape
+	mov r9.z, r8.w
+
+	; the three blur rectangles
+	mov r8.x, r9.x
+	mov r8.y, v0.x
+	mov r8.z, v2.w
+	call blur
+	mov r8.y, r8.w
+	mov r8.x, r9.y
+	mov r8.z, r2.x
+	call blur
+	mov r8.y, r8.w
+	mov r8.x, r9.z
+	mov r8.z, v1.w
+	call blur
+
+	; output: colour = (value + 0.25) / 255, so truncation and rounding both give the value
+	add r3.x, k4.xxxx, r8.w
+	mul r3.x, k7.wwww, r3.x
+	mov outclr, r3.xxxx
+	; a triangle that holds the centre of pixel (x, y) only: corner 1 moves in x, corner 2 in y
+	sge r4.y, r0.wwww, k6.yyyy
+	sge r4.x, r0.wwww, k0.yyyy
+	add r4.x, r4.x, -r4.y
+	mul r4.xy, k5.wwww, r4.xy
+	add r4.xy, r0.xy, r4.xy
+	mul r5.x, k4.zzzz, r4.x
+	mul r5.y, k5.zzzz, r4.y
+	add outpos.x, -k0.yyyy, r5.x
+	add outpos.y, -k0.yyyy, r5.y
+	mov outpos.z, k8.xxxx
+	mov outpos.w, k0.yyyy
+	end
+.end
+
+; in: r6.x = column x (0 to 31), r6.y = noise row. out: r7.x = the noise texel of the shape pass: columns x/2 and (x+1)/2 averaged
+.proc noise_at
+	mul r10.x, k3.wwww, r6.x
+	flr r11.x, r10.x
+	call nibble
+	mov r7.y, r12.x
+	add r10.x, k0.yyyy, r6.x
+	mul r10.x, k3.wwww, r10.x
+	flr r11.x, r10.x
+	call nibble
+	add r7.x, r7.yyyy, r12.xxxx
+	mul r7.x, k3.zzzz, r7.x
+	add r7.x, k0.yyyy, r7.x
+	mul r7.x, k3.wwww, r7.x
+	flr r7.x, r7.x
+.end
+
+; in: r11.x = column (0 to 16), r6.y = row. out: r12.x = the 4 bit texel
+.proc nibble
+	mul r13.x, k4.xxxx, r11.x
+	flr r13.x, r13.x                          ; column / 4
+	mad r13.z, r13.xxxx, -k4.wwww, r11.xxxx   ; k = column mod 4
+	sge r14.x, r11.xxxx, k4.yyyy              ; column 16
+	mad r13.x, r14.xxxx, -k4.wwww, r13.xxxx   ; column 16 reads component 0, the value is replaced below
+	mov r13.y, r6.y
+	mova a0.xy, r13.yx
+	mov r15, noise[a0.x]
+	dp4 r13.w, sel[a0.y], r15
+	mova a0.x, r13.z
+	mov r14.z, pw[a0.x].x
+	mul r13.w, r13.w, r14.z
+	flr r13.w, r13.w
+	mul r14.z, k4.zzzz, r13.w
+	flr r14.z, r14.z
+	mad r12.x, r14.zzzz, -k4.yyyy, r13.wwww
+	; column 16
+	mul r15, k5.xxxx, r15
+	flr r15, r15
+	dp4 r14.z, k6, r15
+	add r14.z, r14.z, -r12.x
+	mad r12.x, r14.xxxx, r14.zzzz, r12.xxxx
+.end
+
+; in: r8.x = shape texel, r8.y = noise texel, r8.z = magic value. out: r8.w = D_800B3AE0 texel
+.proc shape
+	; colour: t1 + floor(((t0 - t1) * t0 + 128) / 256)
+	add r10.x, r8.x, -r8.y
+	mul r10.x, r10.x, r8.x
+	add r10.x, k2.zzzz, r10.x
+	mul r10.x, k2.yyyy, r10.x
+	flr r10.x, r10.x
+	add r11.w, r8.y, r10.x
+	call wrap_clamp
+	mov r9.w, r11.w                           ; col
+	; alpha cycle 1: 256 + floor(((256 - t0) * t1 + 128) / 256), read back with 9 bit sign
+	add r10.x, k2.xxxx, -r8.x
+	mul r10.x, r10.x, r8.y
+	add r10.x, k2.zzzz, r10.x
+	mul r10.x, k2.yyyy, r10.x
+	flr r10.x, r10.x
+	add r10.x, k2.xxxx, r10.x
+	sge r10.y, r10.x, k1.zzzz
+	mad r10.x, r10.yyyy, -k1.xxxx, r10.xxxx
+	; alpha cycle 2: t0 + floor(((a1 - t0) * t0 + 128) / 256)
+	add r10.x, r10.x, -r8.x
+	mul r10.x, r10.x, r8.x
+	add r10.x, k2.zzzz, r10.x
+	mul r10.x, k2.yyyy, r10.x
+	flr r10.x, r10.x
+	add r11.w, r8.x, r10.x
+	call wrap_clamp
+	add r11.w, r8.z, r11.w
+	min r11.w, k1.wwww, r11.w                 ; alpha with dither
+	; blend over black: a == 255 ? col : (col * (a >> 3)) >> 5
+	sge r10.y, r11.w, k1.wwww
+	mul r10.x, k0.wwww, r11.w
+	flr r10.x, r10.x
+	mul r10.x, r9.w, r10.x
+	mul r10.x, k5.zzzz, r10.x
+	flr r10.x, r10.x
+	add r10.z, r9.w, -r10.x
+	mad r8.w, r10.yyyy, r10.zzzz, r10.xxxx
+	call dither
+.end
+
+; in: r8.x = B, r8.y = the shifted mask, r8.z = magic value. out: r8.w = the blurred mask
+.proc blur
+	; colour cycle 1: c1 = B + floor(((t1 - 92) * 120 + 128) / 256), wrapped to 9 bits, then 0x180.. reads negative
+	add r10.x, -k2.wwww, r8.y
+	mul r10.x, k3.xxxx, r10.x
+	add r10.x, k2.zzzz, r10.x
+	mul r10.x, k2.yyyy, r10.x
+	flr r10.x, r10.x
+	add r11.w, r8.x, r10.x
+	call wrap9
+	sge r10.y, r11.w, k1.zzzz
+	mad r9.w, r10.yyyy, -k1.xxxx, r11.wwww
+	; alpha cycle 1: a1 = 164 + floor(((B - t1) * 164 + 128) / 256); as a multiplier 0x100.. is negative
+	add r10.x, r8.x, -r8.y
+	mul r10.x, k3.yyyy, r10.x
+	add r10.x, k2.zzzz, r10.x
+	mul r10.x, k2.yyyy, r10.x
+	flr r10.x, r10.x
+	add r11.w, k3.yyyy, r10.x
+	call wrap9
+	sge r10.y, r11.w, k2.xxxx
+	mad r10.z, r10.yyyy, -k1.xxxx, r11.wwww
+	; colour cycle 2: c1 + floor(((B - 92) * a1 + 128) / 256)
+	add r10.x, -k2.wwww, r8.x
+	mul r10.x, r10.x, r10.z
+	add r10.x, k2.zzzz, r10.x
+	mul r10.x, k2.yyyy, r10.x
+	flr r10.x, r10.x
+	add r11.w, r9.w, r10.x
+	call wrap_clamp
+	mov r8.w, r11.w
+	call dither
+.end
+
+; r11.w mod 512
+.proc wrap9
+	mul r11.x, k1.yyyy, r11.w
+	flr r11.x, r11.x
+	mad r11.w, r11.xxxx, -k1.xxxx, r11.wwww
+.end
+
+; r11.w mod 512, then 0..255 stays, 0x100..0x17f gives 255, 0x180..0x1ff gives 0
+.proc wrap_clamp
+	mul r11.x, k1.yyyy, r11.w
+	flr r11.x, r11.x
+	mad r11.w, r11.xxxx, -k1.xxxx, r11.wwww
+	slt r11.x, r11.w, k1.zzzz
+	min r11.w, k1.wwww, r11.w
+	mul r11.w, r11.w, r11.x
+.end
+
+; magic square colour dither of r8.w with value r8.z: (c & 7) > m ? min((c & 0xf8) + 8, 255) : c
+.proc dither
+	mul r10.x, k0.wwww, r8.w
+	flr r10.x, r10.x
+	mul r10.x, k0.zzzz, r10.x                 ; c & 0xf8
+	add r10.y, r8.w, -r10.x                   ; c & 7
+	slt r10.z, r8.z, r10.y
+	add r10.x, k0.zzzz, r10.x
+	min r10.x, k1.wwww, r10.x
+	add r10.x, r10.x, -r8.w
+	mad r8.w, r10.zzzz, r10.xxxx, r8.wwww
+.end

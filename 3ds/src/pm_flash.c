@@ -134,10 +134,12 @@ static int flash_write_dirty(const char* why) {
 }
 
 extern volatile int pm_io_quiet; /* PT68: pm_log.c, set while the app is suspended or asleep */
+static volatile int flash_stop; /* EXITFIX: set by pm_flash_stop, the thread returns at its next wake */
 static void flash_thread(void* arg) {
     (void)arg;
     for (;;) {
         LightEvent_Wait(&flash_ev);
+        if (flash_stop) return;
         for (;;) {
             u32 s = flash_stamp;
             svcSleepThread(70000000LL);
@@ -146,6 +148,16 @@ static void flash_thread(void* arg) {
         while (pm_io_quiet) svcSleepThread(50000000LL); /* PT68: no SD write while asleep, the span stays dirty */
         if (flash_write_dirty("core 1 idle") == 0) svcSleepThread(2000000000LL); /* SAVESAFE: the failure signalled the event; retry after 2 s */
     }
+}
+
+/* EXITFIX: the flush thread ends. Call after pm_flash_flush or pm_flash_crash_flush: a write that is dirty now is not written here.
+ * State 2 stops flash_kick and flash_fail from signalling the thread. A later pm_flash_put only marks the image dirty. */
+void pm_flash_stop(void) {
+    if (flash_th_state != 1) return;
+    flash_th_state = 2;
+    flash_stop = 1;
+    LightEvent_Signal(&flash_ev);
+    if (R_SUCCEEDED(threadJoin(flash_th, 2000000000ULL))) threadFree(flash_th);
 }
 
 /* Join: everything marked dirty is on the SD card when this returns. Safe from any thread but the flash thread. */

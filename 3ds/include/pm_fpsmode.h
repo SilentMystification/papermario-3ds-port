@@ -20,6 +20,10 @@ static inline int pm_fps_dyn_step(PmFpsDyn* d, unsigned w_us, unsigned g_us) {
     else d->calm = 0;
     return d->heavy;
 }
+/* MOVETEST: the draw of a game step may be skipped (FS1). Not in the demo loop: draw code calls the random number generator (msg_draw.c
+ * shake, jitter and blur text, battle actor_rendering.c, effect renderers), so a skipped draw changes enemy movement. demo_state is
+ * gGameStatusPtr->demoState (0 = DEMO_STATE_NONE). */
+static inline int pm_fs1_allowed(int demo_state) { return demo_state == 0; }
 /* The key frame skip (LGF_ISKIP) of one drawn step with interpolation on. late: the step came more than 2 vblanks after the last one. */
 static inline int pm_fps_iskip(int mode, int heavy, int late) { return mode == PM_FPS_ON ? 0 : (late || heavy); }
 static inline int pm_fps_next(int mode) { return mode == PM_FPS_OFF ? PM_FPS_ON : mode == PM_FPS_ON ? PM_FPS_DYN : PM_FPS_OFF; }

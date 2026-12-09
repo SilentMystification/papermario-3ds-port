@@ -166,6 +166,15 @@ static int lower(Term A, Term B, Term C, Term D, Sk out[4]) {
     }
     if (teq(B, D)) {
         if (cur_grp) {
+#ifndef COMB_NO_CMBLERP
+            if (A.n == TN_CMB) {
+                /* FLAMESIZE: (COMBINED - B) * C + B, cycle 2 (flame shape pass). COMBINED is the previous stage output, so the first
+                 * stage must read it: B * (1 - C) first gave an alpha of 0 where B is 1. */
+                out[0] = mk(PM_F_MODULATE, A, C, C, 0, 0, 0);
+                out[1] = mk(PM_F_MULADD, B, C, prv, 0, 1, 0);
+                return 2;
+            }
+#endif
             out[0] = mk(PM_F_MODULATE, B, C, C, 0, 1, 0);
             out[1] = mk(PM_F_MULADD, A, C, prv, 0, 0, 0);
             return 2;

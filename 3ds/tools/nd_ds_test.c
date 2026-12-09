@@ -282,6 +282,26 @@ int main(int argc, char** argv) {
         bad += (int)rb; nf += (int)rf;
 #undef C7
     }
+    { /* CARDPORT: the Star Spirit card portrait. A 48 x 48 CI4 load at TMEM 0x40 (stride 24 bytes), tile 1 clamped on both axes, mask 6 both axes,
+       * SetTileSize window (8,8)-(55,55). The source is the LoadTile origin (the image start), stride 48 texels, x0 8, w 48, h 48. */
+        static NdTst pt;
+        static NdTexM pm;
+        static unsigned char pimg[24 * 48];
+        NdWin pw;
+        unsigned pf = 0, pb = 0;
+#define C8(name, got, want) do { pf++; if ((uintptr_t)(got) != (uintptr_t)(want)) { pb++; printf("cardport BAD %s got %lx want %lx\n", name, (unsigned long)(uintptr_t)(got), (unsigned long)(uintptr_t)(want)); } } while (0)
+        memset(&pt, 0, sizeof pt); memset(&pm, 0, sizeof pm);
+        pt.timg_stride = 24; pt.tile_siz[1] = 0; pt.tile_tmem[1] = 0x40;
+        pt.tile_wrap[1][0] = 2; pt.tile_wrap[1][1] = 2; pt.tile_wrap[1][2] = 6; pt.tile_wrap[1][3] = 6;
+        pt.ldrec[0].img = pimg; pt.ldrec[0].tmem = 0x40; pt.ldrec[0].stride = 24; pt.ldrec[0].x = 0; pt.ldrec[0].y = 0;
+        pm.ld_valid = 1; pm.ld_x = 0; pm.ld_y = 0; pm.ld_w = 24; pm.ld_h = 48;
+        nd_texw1(&pt, &pm, pimg, 0x20, 0x20, 0xDC, 0xDC, &pw);
+        C8("src", pw.src, pimg); C8("w", pw.w, 48); C8("h", pw.h, 48);
+        C8("stride", pw.stride, 48); C8("x0", pw.x0, 8);
+        printf("cardport cases bad %u\n", pb);
+        bad += (int)pb; nf += (int)pf;
+#undef C8
+    }
     { /* NCONV2C: the ep rule of one applied unit (nd_ds_ep_rule): the first rule that fires, 0 none. fault: TIMG wants 0 */
         const struct { uint32_t w0; unsigned ch; int lost, dirty; unsigned want; } ec[8] = {
             { ND_FS_W0(ND_FS_PRIM, 0), 1u, 0, 0, 1u },

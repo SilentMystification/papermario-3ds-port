@@ -48,6 +48,7 @@ void pm_route_goto(const char* name, int entry) {
 
 /* ROUTE: the area and map of the game status, for the shot file names (pm_gpu.c dump_shot). */
 void pm_route_mapid(int* area, int* map) { *area = gGameStatusPtr->areaID; *map = gGameStatusPtr->mapID; }
+int pm_route_mode(void) { return (int)get_game_mode(); } /* switch membytes */
 
 /* ROUTE: padscript token ev_<name>: waits for a game event, takes no scan. Logs `route: ev <name> f<step>` once it holds. */
 static const char* ev_names[] = { "", "title", "file", "world", "map", "battle", "pause" };
@@ -114,16 +115,15 @@ int pm_map_hud_step(unsigned step, unsigned hold, char (*rows)[40]) {
     pm_route_mapid(&a, &m);
     if (a != a_prev || m != m_prev) {
         const char* id = "none";
-        char oa[20] = "", na[20] = "";
-        if (a_prev >= 0) snprintf(oa, sizeof oa, "area %d map %d", a_prev, m_prev);
+        char na[20] = "";
         a_prev = a;
         m_prev = m;
         until = step + hold;
         if (a >= 0 && a < ARRAY_COUNT(gAreas) && gAreas[a].maps && m >= 0 && m < gAreas[a].mapCount) id = gAreas[a].maps[m].id;
         pm_log_i("map change: %s -> %s (area %d map %d)", from, id, a, m);
         if (a >= 0) snprintf(na, sizeof na, "area %d map %d", a, m);
-        snprintf(hold_blk[0], 40, "%-11.11s%.12s -> %.12s", from, from, id);
-        snprintf(hold_blk[1], 40, "%.39s", oa);
+        snprintf(hold_blk[0], 40, "%-11.11s%.12s -> %.12s", id, from, id); /* the first column is the map the player is in now */
+        snprintf(hold_blk[1], 40, "%.39s", na);
         hold_blk[2][0] = 0;
         snprintf(idle_blk[0], 40, "%.39s", id);
         snprintf(idle_blk[1], 40, "%.39s", na);

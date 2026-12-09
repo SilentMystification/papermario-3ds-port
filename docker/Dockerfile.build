@@ -1,5 +1,33 @@
-# Build image for 3ds/build.sh: the devkitARM image plus ccache (object cache, kept in a volume).
+# Build image for 3ds/build.sh: the devkitARM image plus ccache (object cache, kept in a volume) and the CIA tools
+# (makerom, bannertool) for the CIA of 3ds/CMakeLists.txt (ctr-devkit devupdate).
+#
+# makerom is built from source: the release binaries need a newer glibc than the devkitARM image has (Debian bookworm).
+# Both downloads are pinned and checked against their SHA-256.
+FROM devkitpro/devkitarm:latest AS ctrtools
+ARG PROJECT_CTR_URL=https://github.com/3DSGuy/Project_CTR/archive/refs/tags/makerom-v0.19.0.tar.gz
+ARG PROJECT_CTR_SHA256=446bd23919b7e9fa10540a784202d388a0b93ef4d7165f3990481edd2aa2f946
+RUN set -eu; \
+    mkdir -p /src /out; cd /src; \
+    curl -fsSL -o pctr.tar.gz "$PROJECT_CTR_URL"; \
+    echo "$PROJECT_CTR_SHA256  pctr.tar.gz" | sha256sum -c -; \
+    tar xzf pctr.tar.gz --strip-components=1; \
+    make -C makerom deps -j"$(nproc)"; make -C makerom -j"$(nproc)"; \
+    cp makerom/bin/makerom /out/
+
 FROM devkitpro/devkitarm:latest
+ARG BANNERTOOL_URL=https://github.com/diasurgical/bannertool/releases/download/1.2.0/bannertool.zip
+ARG BANNERTOOL_SHA256=69768596f836acb3e3aeaa66e47c6ba560dde813c6dfcd33c8afc25fe29b7524
+COPY --from=ctrtools /out/ /opt/ctrtools/bin/
 RUN apt-get update -q \
     && apt-get install -y -q --no-install-recommends ccache \
     && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    cd /tmp; \
+    curl -fsSL -o bannertool.zip "$BANNERTOOL_URL"; \
+    echo "$BANNERTOOL_SHA256  bannertool.zip" | sha256sum -c -; \
+    unzip -q -j bannertool.zip linux-x86_64/bannertool -d /opt/ctrtools/bin; \
+    rm bannertool.zip; \
+    chmod +x /opt/ctrtools/bin/*; \
+    /opt/ctrtools/bin/makerom 2>&1 | head -1; \
+    /opt/ctrtools/bin/bannertool 2>&1 | head -1
+ENV PATH="/opt/ctrtools/bin:${PATH}"

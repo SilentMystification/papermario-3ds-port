@@ -33,3 +33,4 @@ Last archived binary: `3ds/logs/builds/pm_3ds_1144_log.3dsx`, sha256 `8ac51f4e8c
 ## Tests
 
 One code agent. Model: CLAUDE.md rule 4. No `fast`. New row, budget 3. Do not reset GBI (3/3) or TEXUS (1/3). Yard check: `-Until 'shot 40 frame' -Debug 'loglevel=debug phase shots shotmode=4:80 preset=yard battlef=80'`. The shot must show Mario, the ground, and the shadow.
+CTRDK: ctr-devkit is a submodule at libs/ctr-devkit; devupdate (switch `devupdate`, default off) and `pm_3ds.cia` (ID 0xFD960) are built by 3ds/build.sh, pushed by 3ds/push_cia.sh. Crash module not linked (own handler stays). Not run on the console. See docs/CTR_DEVKIT.md.

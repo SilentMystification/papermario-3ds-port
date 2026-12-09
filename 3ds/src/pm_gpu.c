@@ -1,5 +1,8 @@
 #include <3ds.h>
 #include "pm_linear.h"
+#include "pm_membytes.h"
+#include "pm_qtm.h"
+#include "nd_srmap.h"
 void pm_gx_room(void); /* HANG1a */
 #include <3ds/gpu/gpu.h>
 #include <3ds/gpu/registers.h>
@@ -18,6 +21,7 @@ void pm_gx_room(void); /* HANG1a */
 #include "nd_drec.h"
 #include "nd_sci.h" /* WCLIP1 */
 #include "pm_shader4_shbin.h"
+#include "nd_flame.h"
 #include "pm_gpu.h"
 #include "pm_tex.h"
 #include "pm_port.h"
@@ -289,6 +293,54 @@ static int grab_bind, grab_dy0, grab_dy1, grab_n, grab_split;
 static void ndunit_scan(void); /* switch ndunit */
 static void sh_clear(void);
 static int want_clear; /* see below */
+/* QTM layout (New 3DS, 2 MiB), when pm_qtm_available(): the command list 512 KB, the two top framebuffers (576000 bytes each, both eyes),
+ * the two bottom framebuffers (153600 bytes each, RGB565). Sum 1983488 of 2097152. Everything else, the vertex ring, the static vertices and
+ * both index buffers, is linear. Without QTM the command list is 1.5 MB in linear. */
+extern unsigned pm_linear_qtm_fb_took; /* pm_linear.c: the framebuffer bytes that came from QTM */
+enum { PM_CMDBUF_BYTES = 0x180000, PM_CMDBUF_QTM_BYTES = 0x80000 };
+enum { PM_TOPFB_BYTES = 400 * 240 * 3 * 2, PM_BOTFB_BYTES = 320 * 240 * 2 }; /* one block each: top both eyes BGR8, bottom RGB565 */
+static unsigned pm_cmd_bytes(void) { return pm_qtm_available() ? PM_CMDBUF_QTM_BYTES : PM_CMDBUF_BYTES; }
+static int in_qtm(const void* p) { return p && (uintptr_t)p - PM_QTM_VADDR < PM_QTM_BYTES; }
+/* A QTM framebuffer: the CPU writes are stored before the screen reads them, and the CPU reads after the GPU are invalidated first. A linear
+ * framebuffer keeps the GSP call it had. */
+void pm_fb_store(const void* p, unsigned n) {
+    if (in_qtm(p)) svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n);
+    else GSPGPU_FlushDataCache(p, n);
+}
+void pm_fb_inv(const void* p, unsigned n) {
+    if (in_qtm(p)) svcInvalidateProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n);
+    else GSPGPU_InvalidateDataCache(p, n);
+}
+static int fb_qtm_on; /* set after gfxInit: some framebuffer block is in QTM */
+unsigned pm_gpu_qtm_fb_bytes(void) { return fb_qtm_on ? pm_linear_qtm_fb_took : 0u; } /* the HUD QTM row (pm_mem.c): the framebuffers in QTM */
+/* HUD: the QTM bytes in real use. qtm_fill_snap runs before the main frame's C3D_FrameEnd, when the ring still holds this frame. */
+static unsigned qtm_cmd_on; /* the command list is in QTM (set after C3D_Init) */
+static unsigned qtm_fill_last, qtm_fill_peak; /* bytes at the last frame end, and the peak since boot */
+/* libctru's console flushes the bottom framebuffer on every print (gfxFlushBuffers, --wrap in CMakeLists.txt). A QTM block is stored here. The
+ * top screen is not: its two CPU writers (pause grey, crash page) store it themselves, and a store of both eyes on every print costs about 730 KB. */
+void __real_gfxFlushBuffers(void);
+void __wrap_gfxFlushBuffers(void) {
+    if (fb_qtm_on) {
+        u16 w = 0, h = 0;
+        u8* fb = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &w, &h);
+        if (in_qtm(fb)) pm_fb_store(fb, PM_BOTFB_BYTES);
+    }
+    __real_gfxFlushBuffers();
+}
+static void qtm_fill_snap(void) {
+    unsigned f = 0;
+    if (qtm_cmd_on) f += (unsigned)(C3D_GetCmdBufUsage() * (float)pm_cmd_bytes()); /* the framebuffers are added by pm_gpu_qtm_fb_bytes */
+    qtm_fill_last = f;
+    if (f > qtm_fill_peak) qtm_fill_peak = f;
+}
+void pm_gpu_qtm_fill_get(unsigned* last, unsigned* peak) { *last = qtm_fill_last; *peak = qtm_fill_peak; }
+static __attribute__((cold, noinline)) void* lin_buf(const char* what, unsigned bytes) {
+    void* p = pm_linear_alloc(bytes);
+    pm_log_w("linear: %s %u KB %s", what, bytes >> 10, p ? "ok" : "alloc failed");
+    return p;
+}
+/* gfxInit with the bottom in RGB565: 153600 bytes per bottom block (the console sets the same format, so consoleInit does not reallocate). */
+static void pm_gfx_init(void) { gfxInit(GSP_BGR8_OES, GSP_RGB565_OES, false); }
 /* GV0 and KICK1: the GPU reads the vertex pool, the raw Vtx ring and the index ring when it runs the command list. Everything written since the last
  * flush goes out of the data cache before every C3D_FrameSplit and at the end of the frame (GSPGPU_FlushDataCache is one call to the GSP, so each
  * range is flushed once). gring_fl and gidx_fl mark what is flushed. They restart at pm_gpu_begin. */
@@ -298,11 +350,23 @@ static int dc_on;
 static unsigned dcs_gt, dcs_fl, dcs_cmd, dcs_smp, dcs_cl, dcs_us[DCU_N], dcs_n, dcs_c[DC_N];
 /* PERF2: submit counters (totals, the prof cls line takes them per window): program switches, native shadow resets, C3Di_UpdateContext calls, command list splits */
 static unsigned sc_prg, sc_shr, sc_upd, sc_spl; static unsigned sc_gd[2], sc_gw[2]; /* PERF0: draws and command words, 0 emitted, 1 cached block */
+enum { GXQ_N = 256 };
+static void gxq_grow(void) {
+    gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context;
+    gxCmdEntry_s* e = (gxCmdEntry_s*)malloc(GXQ_N * sizeof *e);
+    if (!e) return; /* the 32 entry queue stays: pm_gx_room waits earlier */
+    free(q->entries);
+    q->entries = e;
+    q->maxEntries = GXQ_N;
+}
+/* OFFCEN (switch offcen): per frame, the off-screen passes, the slot copies, the GX queue runs that wait for the GPU (room, drain) and the entries
+ * queued. One line per frame with an off-screen pass, 600 lines at most. */
+static struct { unsigned pass, snap, room, drain, ent, spl0, lines; } oc;
 static void gpu_flush_written(void) {
     unsigned g0 = dc_on ? pm_ticks() : 0;
     pm_tex_flush_pend_only();
-    if (nb.gring && nb.gring_n > nb.gring_fl) { pm_fl_dc(nb.gring + nb.gring_fl * 16, (nb.gring_n - nb.gring_fl) * 16); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gring_n - nb.gring_fl) * 16 >> 10); nb.gring_fl = nb.gring_n; dcs_fl++; }
-    if (nb.gidx && nb.gidx_n > nb.gidx_fl) { pm_fl_dc(nb.gidx + nb.gidx_fl, (nb.gidx_n - nb.gidx_fl) * 2); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gidx_n - nb.gidx_fl) * 2 >> 10); nb.gidx_fl = nb.gidx_n; dcs_fl++; }
+    if (nb.gring && nb.gring_n > nb.gring_fl) { pm_fl_dc(nb.gring + nb.gring_fl * 16, (nb.gring_n - nb.gring_fl) * 16); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gring_n - nb.gring_fl) * 16 >> 10); MB_ADD(MB_W_RINGV, (nb.gring_n - nb.gring_fl) * 16u); nb.gring_fl = nb.gring_n; dcs_fl++; }
+    if (nb.gidx && nb.gidx_n > nb.gidx_fl) { pm_fl_dc(nb.gidx + nb.gidx_fl, (nb.gidx_n - nb.gidx_fl) * 2); PH_ADD(C_FLCALL, 1); PH_ADD(C_FLKB, (nb.gidx_n - nb.gidx_fl) * 2 >> 10); MB_ADD(MB_W_RINGI, (nb.gidx_n - nb.gidx_fl) * 2u); nb.gidx_fl = nb.gidx_n; dcs_fl++; }
     if (dc_on) dcs_gt += (pm_ticks() - g0) * 8u;
 }
 /* B2: queue order is clear of the main target, then every part. The first split of a frame queues the clear first. */
@@ -416,6 +480,7 @@ static void off_snapshot(int i) {
         gs.offs[i].snap.data = dst;
         gs.offs[i].snap_ready = 1;
     }
+    oc.snap++;
     split_frame();
     pm_gx_room();
     if (dst == copy_blk) copy_guard();
@@ -710,7 +775,10 @@ static __attribute__((cold, noinline)) void drec_end(void) { /* end of a frame, 
       pm_log_evt("%s", eb); }
     drec_f = NULL; drec_vb = NULL; drec_regs = NULL; drec_idx = NULL; drec_idx_cap = 0; drec_on = 0; drec_win = -1; /* one window per run */
 }
-static const uint8_t* drec_p2v(uint32_t phys, uint32_t dl) { /* the inverse of osConvertVirtToPhys for the two regions a draw reads: VRAM (the texture cache) and the linear heap (dl = phys - virt of a linear pointer) */
+extern u32 __ctru_linear_heap;
+static u32 pm_lin_delta(void) { return (u32)osConvertVirtToPhys((void*)__ctru_linear_heap) - __ctru_linear_heap; }
+static const uint8_t* drec_p2v(uint32_t phys, uint32_t dl) { /* the inverse of osConvertVirtToPhys for the regions a draw reads: VRAM (the texture cache), QTM (the raw Vtx and index areas) and the linear heap (dl = phys - virt of a linear pointer) */
+    if (phys - PM_QTM_PADDR < PM_QTM_BYTES) return (const uint8_t*)(uintptr_t)(phys - PM_QTM_PADDR + PM_QTM_VADDR);
     if (phys >= 0x18000000u && phys < 0x18600000u) return (const uint8_t*)(uintptr_t)(phys + 0x07000000u);
     return (const uint8_t*)(uintptr_t)(phys - dl);
 }
@@ -752,7 +820,7 @@ static __attribute__((cold, noinline)) void drec_draw(const NdDraw* d, int stat)
     NdDrec rec; memset(&rec, 0, sizeof rec);
     rec.seq = drec_seq++; rec.kind = 1; rec.n = d->nidx; rec.regs = r; rec.nregs = n; rec.vx = (uint8_t)drec_vx; /* CRK2 */
     const uint8_t* vb = (const uint8_t*)(stat ? (const void*)nb.rchunk[0].vtx : (const void*)nb.gring);
-    const uint32_t dl = (uint32_t)osConvertVirtToPhys(vb) - (uint32_t)(uintptr_t)vb;
+    const uint32_t dl = pm_lin_delta(); /* vb and the command buffer may be in QTM */
     for (unsigned u = 0; u < 3; u++) if (d->u[u].dim) {
         static const uint8_t bits[14] = { 32, 24, 16, 16, 16, 16, 16, 8, 8, 8, 4, 4, 4, 8 };
         const unsigned ty = d->u[u].type & 0xFu, w = d->u[u].dim >> 16 & 0x7FFu, h = d->u[u].dim & 0x7FFu;
@@ -1967,9 +2035,25 @@ static void pm_gpu_init_w(void) {
     pm_wide = pm_wide_cfg = (pm_debug_has("wide") || pm_opt.wide == 1) && !pm_debug_has("nowide"); /* nowide: 4:3 layout with wide set in options.ini */
     pm_stretch_cfg = pm_opt.wide == 2 || pm_debug_has("fullscr"); pm_stretch = pm_stretch_cfg && !pm_wide; pm_wout = pm_wide || pm_stretch; /* MENUGEN: Fullscreen = pm_wide 0 and stretch 1 */
     pm_log("gpu: wide=%d stretch=%d", pm_wide, pm_stretch);
-    gfxInitDefault();
+    extern unsigned pm_linear_qtm_want, pm_qtm_used(void);
+    extern unsigned pm_linear_qtm_fb_bytes[2];
+    extern int pm_linear_qtm_fb_n[2];
+    /* QTM order: the top blocks, the bottom blocks, then the command list. The sum is 1983488 of 2097152 (pm_linear.c). The sizes are set around gfxInit only. */
+    if (pm_qtm_available()) {
+        pm_linear_qtm_fb_bytes[0] = PM_TOPFB_BYTES; pm_linear_qtm_fb_n[0] = 2;
+        pm_linear_qtm_fb_bytes[1] = PM_BOTFB_BYTES; pm_linear_qtm_fb_n[1] = 2;
+    }
+    pm_gfx_init();
+    pm_linear_qtm_fb_bytes[0] = pm_linear_qtm_fb_bytes[1] = 0; pm_linear_qtm_fb_n[0] = pm_linear_qtm_fb_n[1] = 0;
+    fb_qtm_on = pm_linear_qtm_fb_took != 0;
+    pm_log_w("qtm: framebuffers %u KB in %s", pm_linear_qtm_fb_took >> 10, fb_qtm_on ? "QTM" : "linear");
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, gsp_adopt, NULL, true); /* LIBTHR: one shot, on the GSP event thread */
-    if (!C3D_Init(0x180000)) { /* MEM1: 1.5 MB command buffer. The worst fill seen was 9 percent of 4 MB (369 KB), the new size keeps 4 times that. 2.5 MB of linear memory come back */
+    pm_linear_qtm_want = pm_qtm_available() ? pm_cmd_bytes() : 0; /* QTM: the command list is the largest per frame traffic, so it is placed after the framebuffers */
+    unsigned qtm_used0 = pm_qtm_used();
+    int c3d_ok = C3D_Init(pm_cmd_bytes());
+    pm_linear_qtm_want = 0; /* QTM: the want is used by the first block of that size only, on success and on failure */
+    qtm_cmd_on = pm_qtm_used() != qtm_used0; /* the command list took the QTM block (the only QTM allocation of C3D_Init) */
+    if (!c3d_ok) { /* MEM1: 1.5 MB command buffer in linear (QTM: 512 KB). The vertex ring and the indices are linear, so the QTM holds only the framebuffers and this list */
         pm_con_lock();
         consoleInit(GFX_BOTTOM, &bottom_con);
         printf("C3D_Init failed. No graphics.");
@@ -1977,7 +2061,9 @@ static void pm_gpu_init_w(void) {
         pm_log_e("C3D_Init failed (command buffer 1.5MB), no graphics");
         return;
     }
+    pm_log_w("qtm: command buffer %u KB in %s", pm_cmd_bytes() >> 10, qtm_cmd_on ? "QTM" : "linear");
     { gxCmdQueue_s* q_ = (gxCmdQueue_s*)&__C3D_Context; pres_prev = q_->callback; q_->callback = pres_cb; } /* PRES0 */
+    gxq_grow();
     /* Width 240, height 400: that is the top screen's rotated framebuffer.
      * A 320-tall target copied into it skews every scanline. */
     target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
@@ -2004,6 +2090,7 @@ static void pm_gpu_init_w(void) {
             GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) |
             GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
     } else pm_log_w("stereo: right eye target failed, mono only");
+    pm_flame_gpu_init(); /* FLAMEGPU */
     full_reserve(); /* VRAM2: the copy block and the full images, after all targets and before the texture cache takes the rest (pm_tex_init) */
     dvlb_all = DVLB_ParseFile((u32*)pm_shader4_shbin, pm_shader4_shbin_size); /* the pm4 program (raw Vtx, matrix palette); pm5 has its own DVLB below */
     raw_dvlb_ok = dvlb_all && dvlb_all->numDVLE >= 1;
@@ -2018,8 +2105,8 @@ static void pm_gpu_init_w(void) {
     AttrInfo_AddLoader(ai, 1, GPU_FLOAT, 2);
     AttrInfo_AddLoader(ai, 2, GPU_FLOAT, 4);
     { /* GV1: the raw Vtx path: a ring of the Vtx records of the frame and a u16 index ring */
-        nb.gring = (unsigned char*)pm_linear_alloc((GRING_VTX + GSTAT_VTX) * 16);
-        nb.gidx = (unsigned short*)pm_linear_alloc(GRING_IDX * 2);
+        nb.gring = (unsigned char*)lin_buf("vertex ring and static vertices", (GRING_VTX + GSTAT_VTX) * 16); /* linear: not in QTM */
+        nb.gidx = (unsigned short*)lin_buf("ring indices", GRING_IDX * 2);
         nb.rchunk[0].vtx = nb.gring; nb.rchunk[0].idx = nb.gidx; nb.rchunk[0].used = 1;
         gs.gpu_vtx_on = nb.gring && nb.gidx;
         if (gs.gpu_vtx_on) { /* GV1c: the palette program */
@@ -2075,7 +2162,7 @@ static void pm_gpu_init_w(void) {
     pm_con_lock();
     consoleInit(GFX_BOTTOM, &bottom_con);
     setvbuf(stdout, NULL, _IONBF, 0);
-    consoleSetWindow(&bottom_con, 1, LOG_TOP, 40, LOG_ROWS); /* BOTLAYOUT: the log window, rows 10 to 26 */
+    consoleSetWindow(&bottom_con, 1, LOG_TOP, 40, LOG_ROWS); /* BOTLAYOUT: the log window, rows 10 to 25 (DEVSTATE) */
     pm_con_unlock();
     gs.gpu_ok = gs.gpu_vtx_on;
     pm_log_d("gpu %s m %d %d", gs.gpu_ok ? "ok" : "no vertex buffer",
@@ -2125,7 +2212,7 @@ static void wq_pm_gpu_menu_dirty_set(void* a) { Wq_pm_gpu_menu_dirty_set* q = (W
 void pm_gpu_menu_dirty_set(void) { Wq_pm_gpu_menu_dirty_set q = { 0 }; pm_wq_post(wq_pm_gpu_menu_dirty_set, &q, sizeof q); }
 static void pm_gpu_menu_dirty_set_w(void) { menu_dirty = 1; menu_grey_top = 0; } /* MENUFL: the freeze open (pm_main.c:601) sends the top once */
 
-/* MN2: the top screen goes grey while the menu is open. One CPU pass over the top back buffer (BGR8, luma (77 r + 150 g + 29 b) >> 8 into all
+/* MN2: the top screen goes grey and dim while the menu is open. One CPU pass over the top back buffer (BGR8, luma (77 r + 150 g + 29 b) >> 9 into all
  * three bytes), then one data cache flush, then the swap shows it. Called at the pause and after each menu present (the transfer is done first). */
 void pm_gpu_shot_top(const char* name);
 void pm_gpu_menu_grey(void) {
@@ -2137,12 +2224,12 @@ void pm_gpu_menu_grey(void) {
     fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w, &h);
     top_note(fb);
     n = (size_t)w * h * 3;
-    GSPGPU_InvalidateDataCache(fb, (u32)n); /* HWFIX: the display transfer wrote fb by DMA: drop stale cache lines before the CPU read */
+    pm_fb_inv(fb, (u32)n); /* HWFIX: the display transfer wrote fb by DMA: drop stale cache lines before the CPU read */
     for (i = 0; i + 2 < n; i += 3) {
-        unsigned y = (77u * fb[i + 2] + 150u * fb[i + 1] + 29u * fb[i]) >> 8;
+        unsigned y = (77u * fb[i + 2] + 150u * fb[i + 1] + 29u * fb[i]) >> 9; /* half brightness: the pause dims and greys */
         fb[i] = (u8)y; fb[i + 1] = (u8)y; fb[i + 2] = (u8)y;
     }
-    GSPGPU_FlushDataCache(fb, (u32)n);
+    pm_fb_store(fb, (u32)n); /* QTM: the grey writes are stored before the swap shows them */
     if (pm_debug_has("shotgrey")) { static char gn[24]; static unsigned gk; snprintf(gn, sizeof gn, "top_grey%04u", gk++); pm_gpu_shot_top(gn); }
     gfxScreenSwapBuffers(GFX_TOP, false);
     menu_grey_top = 1; /* MENUFL */
@@ -2359,12 +2446,9 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
         pm_tex_set_offscreen(i, NULL, 0, &gs.offs[i].tex, siz, gs.offs[i].w, gs.offs[i].h);
         i = OFF_ALL;
     }
+    oc.pass++;
     w = stride <= 64 ? 64 : PM_OFF_W; /* X02: the darkness stencil is 64 x 64: 16 KB of VRAM, not 512 KB */
     h = stride <= 64 ? 64 : PM_OFF_H;
-    if (i < OFF_ALL && i >= OFF_P && gs.offs[i].last != pm_frame_count()) { /* FX2a: a kept 8 bit image, back in this frame with last frame's pixels */
-        gs.offs[i].last = pm_frame_count();
-        pm_tex_set_offscreen(i, base, (unsigned)stride, &gs.offs[i].tex, siz, gs.offs[i].w, gs.offs[i].h);
-    }
     if (i == OFF_ALL) {
         if (stride > 64 && siz != 2) { /* R4: a full slot is RGBA5551, it can hold only a 16 bit image. Other sizes draw on the screen. */
             static int n_r4;
@@ -2372,10 +2456,9 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
             return 0;
         }
         if (siz == 1 && stride <= 64) {
-            /* FX2a: the flame writes D_800B32E0 from its own last frame, so 8 bit images keep their slot and pixels. A slot not named in this frame is taken over. */
+            /* FX2a: 8 bit images have their own two slots (64 x 64, RGBA8). */
             int k;
             for (k = OFF_P; k < OFF_ALL && gs.offs[k].base; k++) {}
-            if (k == OFF_ALL) for (k = OFF_P; k < OFF_ALL && gs.offs[k].last == pm_frame_count(); k++) {}
             if (k == OFF_ALL) { pm_log_w("FX2a: more than 2 8 bit images in one frame, the rest draw on the screen"); return 0; }
             i = k;
         } else if (w == 64 && off_sused >= OFF_S) {
@@ -2422,7 +2505,6 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
         gs.offs[i].base = base;
         gs.offs[i].siz = siz;
         gs.offs[i].stride = (unsigned)stride;
-        gs.offs[i].last = pm_frame_count();
         /* F07-7: the wide grab slot starts at screen column 0, game x 0 is column 40: a read at cfb + x finds column 40 + x */
         pm_tex_set_offscreen(i, (pm_wout && siz == 2 && stride == 320 && pm_is_cfb(base)) ? (const u8*)base - 80 : base, (unsigned)stride, &gs.offs[i].tex, siz, gs.offs[i].w, gs.offs[i].h);
     }
@@ -2660,6 +2742,7 @@ static void bind_main(void) {
     u32* ra; u32 rn;
     C3D_FrameDrawOn(targetR); C3Di_UpdateContext(); eye_put(-eye_e);
     GPUCMD_Split(&ra, &rn); /* finalised, queued only by the replay */
+    pm_fl_dc(ra, rn * 4u); /* SRFL: the replay reads the list from memory; the GPU must see it flushed */
     C3D_FrameDrawOn(target); C3Di_UpdateContext(); eye_put(eye_e);
     pm_gx_room();
     rd_sync(); C3D_FrameSplit(GX_CMDLIST_FLUSH); sc_spl++;
@@ -2670,17 +2753,23 @@ static void bind_main(void) {
     }
     sh_clear();
 }
-/* a target address of a recorded fill or copy as the same place in targetR (virtual or physical form); other addresses stay */
-static u32 sr_map(u32 a) {
-    const u32 n = 240u * 400u * 4u;
+/* the target bases of the replay (nd_srmap.h): colour, depth, and their physical forms, each with its targetR twin */
+enum { SR_TGT_BYTES = 240 * 400 * 4 };
+static void sr_bases(uint32_t from[4], uint32_t to[4]) {
     const u32 cv = (u32)target->frameBuf.colorBuf, dv = (u32)target->frameBuf.depthBuf;
     const u32 rcv = (u32)targetR->frameBuf.colorBuf, rdv = (u32)targetR->frameBuf.depthBuf;
-    const u32 cp = osConvertVirtToPhys((void*)cv), dp = osConvertVirtToPhys((void*)dv);
-    if (a - cv <= n) return rcv + (a - cv);
-    if (a - dv <= n) return rdv + (a - dv);
-    if (a - cp <= n) return osConvertVirtToPhys((void*)rcv) + (a - cp);
-    if (a - dp <= n) return osConvertVirtToPhys((void*)rdv) + (a - dp);
-    return a;
+    from[0] = cv; from[1] = dv; from[2] = osConvertVirtToPhys((void*)cv); from[3] = osConvertVirtToPhys((void*)dv);
+    to[0] = rcv; to[1] = rdv; to[2] = osConvertVirtToPhys((void*)rcv); to[3] = osConvertVirtToPhys((void*)rdv);
+}
+/* a target address of a recorded copy as the same place in targetR (virtual or physical form); other addresses stay */
+static u32 sr_map(u32 a) {
+    uint32_t from[4], to[4];
+    sr_bases(from, to);
+    return sr_map_addr(a, SR_TGT_BYTES, from, to);
+}
+static __attribute__((cold, noinline)) void sr_span_skip(void) { /* a recorded fill whose mapped end is below its start: the entry is not replayed */
+    static unsigned n;
+    if (n++ == 0) pm_log_w("stereo: a recorded fill ends below its start, skipped (f%u)", pm_frame_count());
 }
 static int sr_vram(u32 a) { return (a - 0x1F000000u < 0x600000u) || (a - 0x18000000u < 0x600000u); }
 static __attribute__((cold, noinline)) void sr_fallback(void) { /* the record overflowed or lost entries: the right eye is the left picture for this frame */
@@ -2706,7 +2795,9 @@ static void sr_replay(void) {
             for (unsigned k = 0; k < sr_fbn; k++)
                 if (e.data[1] == sr_fb[k].l) { e.data[1] = sr_fb[k].ra; e.data[2] = sr_fb[k].rn * 4u; e.data[7] = 1u; break; }
         } else if (id == 0x02u) { /* a fill: the target buffers become the targetR buffers (start and end of both) */
-            e.data[1] = sr_map(e.data[1]); e.data[3] = sr_map(e.data[3]); e.data[4] = sr_map(e.data[4]); e.data[6] = sr_map(e.data[6]);
+            uint32_t from[4], to[4];
+            sr_bases(from, to);
+            if (!sr_map_span(&e.data[1], &e.data[3], SR_TGT_BYTES, from, to) || !sr_map_span(&e.data[4], &e.data[6], SR_TGT_BYTES, from, to)) { sr_span_skip(); continue; }
         } else if (id == 0x04u) { /* a copy: a texture upload (source in FCRAM) is done already; a copy of rendered pixels reads targetR */
             if (!sr_vram(e.data[1]) && !sr_vram(e.data[2])) continue;
             e.data[1] = sr_map(e.data[1]);
@@ -2729,6 +2820,28 @@ void pm_gpu_off_end(void) {
     off_i8 = 0;
     rebuild_3d();
     if (!sr_on || sr_over) { sh.has &= ~SH_SC; pm_tex_bind_reset(); C3D_FrameDrawOn(target); if (eye_gpu != eye_e) eye_put(eye_e); } else bind_main(); /* FSELLAG1 */
+}
+
+/* FLAMEGPU: a GPU pass that runs once and is in no replay record (not the right eye, not the 60 FPS key copy). The commands so far go out as
+ * their own list, then the pass as a list of its own, then every shadow of GPU state is dropped so the next list writes all state it uses.
+ * Two command list splits, no wait for the GPU. draw() binds its own render target and changes no state of citro3d that sr_force_all and the
+ * rebind below do not write again. Host test: 3ds/tests/host.d/flamesize_replay.sh. */
+int pm_gpu_side_pass(void (*draw)(void)) {
+    pm_gpu_begin_wait();
+    if (!gs.gpu_ok || !(gs.gpu_vtx_on && gs.gv4_on)) return 0;
+    oc.pass++;
+    flush();
+    pm_gx_room();
+    split_frame();
+    sr_take(); /* the records hold the draws before the pass */
+    draw();
+    gpu_flush_written(); rd_sync(); C3D_FrameSplit(GX_CMDLIST_FLUSH); sc_spl++;
+    sr_from = ic_from = kc_from = ((gxCmdQueue_s*)&__C3D_Context)->numEntries; /* the pass list is in no record */
+    sr_force_all();
+    if (gs.off_active) C3D_FrameDrawOn(gs.offs[gs.off_cur].rt);
+    else if (!sr_on || sr_over) { C3D_FrameDrawOn(target); eye_put(eye_e); } /* mono: sr_force_all leaves the eye row out */
+    else bind_main(); /* stereo: the bind lists carry the eye; a write in a recorded list would give the right eye the left shift */
+    return 1;
 }
 
 int pm_gpu_stereo_flag(void) { return stereo_frame; } /* read only (the prof line) */
@@ -2756,14 +2869,17 @@ static int grab_tex_init(void) {
     grab_tex.data = cb;
     return 1;
 }
-/* HANG1a: the GX queue of citro3d holds 32 entries (base.c maxEntries) and runs only at frame begin or end, so a splash frame (one texture
- * copy per particle) overflows it (svcBreak in gxCmdQueueAdd). Past 24 entries, wait for the queue to empty, as C3Di_WaitAndClearQueue does.
- * gxQueue is the first member of the citro3d context, so its address is the queue. */
+/* HANG1a: the GX queue of citro3d runs only at frame begin or end, so a frame with many splits and copies fills it (svcBreak in gxCmdQueueAdd).
+ * Near the end of the queue, wait for it to empty, as C3Di_WaitAndClearQueue does. gxQueue is the first member of the citro3d context, so its
+ * address is the queue. GXQ: that wait stalls the walker until the GPU is done, and citro3d's 32 entries were reached in normal frames: a 3D frame
+ * with flames (28 entries) and the file select box turn (88). gxq_grow gives the queue GXQ_N entries once, right after C3D_Init (the queue is
+ * empty then; C3D_Fini frees the block as it frees its own). */
 void pm_gx_room(void) {
     gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context;
     sr_take(); /* STEREO: the record holds every entry before the queue is cleared (here, or by a citro3d texture load after this call) */
-    if (q->numEntries < 24) return;
+    if (q->numEntries + 8u < q->maxEntries) return;
     pm_pipe_note(PP_ROOM); /* PIPE0 */
+    oc.room++; oc.ent += q->numEntries;
     sr_from = 0; ic_from = 0; kc_from = 0; /* INTERP2M: the take above read the entries before this clear */
     gxCmdQueueRun(q);
     gxCmdQueueWait(q, -1);
@@ -2784,6 +2900,7 @@ void pm_gx_drain(void) {
     if (sr_on) { if (sr_n < SR_MAX) { memset(&sr_ent[sr_n], 0, sizeof sr_ent[0]); sr_ent[sr_n++].data[0] = SR_DRAIN; } else sr_over = 1; } /* STEREO: the replay waits here too */
     if (kc_rec) { if (kc_n < KC_MAX) { memset(&kc_ent[kc_n], 0, sizeof kc_ent[0]); kc_ent[kc_n++].data[0] = SR_DRAIN; } else kc_over = 1; } /* INTERPB3: the K frame waits here too */
     sr_from = 0; ic_from = 0; kc_from = 0; /* INTERP2M */
+    oc.drain++; oc.ent += q->numEntries;
     gxCmdQueueRun(q);
     gxCmdQueueWait(q, -1);
     gxCmdQueueStop(q);
@@ -3083,13 +3200,19 @@ static int fh_on(void); /* FRAMEHASH3: defined with fh_frame, above pm_gpu_end_w
 unsigned pm_gpu_seq; /* GRABSEQ: one step per frame begin, where the off-screen slots drop (nd_target.c grab_cur keys the grab hold and the splash grab on it) */
 void pm_gpu_begin_wait(void) {
     PM_WALK_OWN(); /* CORE2-3a */
+    extern volatile int pm_apt_regs_lost; /* APT: set by the restore and wake hooks (pm_log.c) */
+    if (pm_apt_regs_lost) { pm_apt_regs_lost = 0; sr_force_all(); } /* HOME: the HOME Menu changed registers the shadow does not know */
     if (!begin_pend) return;
     begin_pend = 0;
     pm_gpu_seq++; /* GRABSEQ: a walked key frame and the next L frame share pm_frame_count(); each begin is a new drawn frame */
     if ((off_mask_f || off_sused) && off_trace_n++ < 400) pm_log_d("offuse f%u full %d mask %x small %d", pm_frame_count(), off_used, off_mask_f, off_sused); /* VRAM3 trace */
     off_mask_f = 0;
     off_dump();
-    for (int k = 0; k < OFF_P; k++) gs.offs[k].base = NULL; /* FX2a: the 8 bit slots keep their base */
+    /* FLAMESIZE, replay rule: no off-screen image keeps its pixels into the next frame. The right eye (sr_replay) and the 60 FPS key copy run the
+     * frame's passes a second time, so a pass that started from last frame's pixels would step twice. Each slot is cleared at its first use.
+     * An effect that feeds on its own last frame keeps its own images and runs outside the records (pm_gpu_side_pass, pm_flame.c).
+     * Host test: 3ds/tests/host.d/flamesize_replay.sh. */
+    for (int k = 0; k < OFF_ALL; k++) gs.offs[k].base = NULL;
     off_used = off_sused = 0;
     prev_done = 0; /* GAMEOVER: the old frame slot went with the slots */
     gs.off_active = 0;
@@ -3099,6 +3222,7 @@ void pm_gpu_begin_wait(void) {
     copy_used = 0; /* TEXF1 */
     grab_dy0 = grab_dy1 = grab_n = grab_split = 0;
     pm_tex_clear_offscreen();
+    pm_flame_gpu_frame(); /* FLAMEGPU */
     dv_draw = 0;
     draws_frame = 0;
     drew = 0;
@@ -3316,6 +3440,7 @@ void pm_gpu_key_show(void) {
     C3D_FrameDrawOn(target);
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
     pres_arm_set(2u); /* PRES0 */
+    if (__builtin_expect(pm_mb_on, 0)) pm_mb_key(kc_tail_w + kc_tail_n);
     rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
     c0k_kf = 1; /* CPT0 */
     if (pm_pf_on) pm_ik[5] += (unsigned)svcGetSystemTick() - ks0_; /* IK0 */
@@ -3340,6 +3465,7 @@ extern u32 __ctru_linear_heap, __ctru_linear_heap_size; /* FRAMEHASH3: the linea
 static const void* fh_map(uint32_t pa, uint32_t n, void* ctx) {
     const u32 dl = *(const u32*)ctx;
     if (pa >= 0x18000000u && n <= 0x600000u && pa - 0x18000000u <= 0x600000u - n) return drec_p2v(pa, 0);
+    if (pa - PM_QTM_PADDR < PM_QTM_BYTES && n <= PM_QTM_BYTES - (pa - PM_QTM_PADDR)) return drec_p2v(pa, 0);
     const u32 v = pa - dl;
     const u32 heap = __ctru_linear_heap, size = __ctru_linear_heap_size;
     if (n <= size && v >= heap && v - heap <= size - n) return (const void*)(uintptr_t)v;
@@ -3361,7 +3487,7 @@ static uint32_t fh_role(uint32_t pa, void* ctx) {
 }
 static __attribute__((cold, noinline)) void fh_frame(void) {
     gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context;
-    const u32 dl = (u32)osConvertVirtToPhys(kc_base) - (u32)(uintptr_t)kc_base; /* phys - virt of the command buffer (linear heap) */
+    const u32 dl = pm_lin_delta(); /* phys - virt of the linear heap */
     NdFhEnv env = { fh_map, fh_role, (void*)&dl };
     kc_take(q);
     uint64_t h = ND_FH_INIT;
@@ -3378,6 +3504,7 @@ static __attribute__((cold, noinline)) void fh_frame(void) {
     words += toff;
     pm_log_evt("fhash f%u h %016llx draws %u words %u", pm_frame_count(), (unsigned long long)h, draws_frame, words);
 }
+static __attribute__((cold, noinline)) void mb_frame_end(void); /* below the static index area */
 static void pm_gpu_end_w(void) {
     if (__builtin_expect(stereo_frame &&pm_frame_count() % 10u == 0, 0)) eyecw_log();
     if (__builtin_expect(mfr_on, 0)) mfr_frame(); /* TIK19 debug: the mfr line of the frame */
@@ -3434,10 +3561,17 @@ static void pm_gpu_end_w(void) {
     if (__builtin_expect(fh_on(), 0)) fh_frame(); /* FRAMEHASH3: before kc_build, which takes the same entries */
     pp_frame_end(); /* PIPE0 */
     { const unsigned kb0_ = pm_pf_on ? (unsigned)svcGetSystemTick() : 0u; kc_build(); if (pm_pf_on) pm_ik[0] += (unsigned)svcGetSystemTick() - kb0_; } /* IK0 */ /* INTERPB3: the K copy of an L frame, from the recorded entries and the used command buffer */
+    if (__builtin_expect(PMDL("membytes"), 0)) mb_frame_end(); /* switch membytes */
     if (__builtin_expect(PMDL("icmp"), 0)) icmp_frame((gxCmdQueue_s*)&__C3D_Context); /* INTERP2M: after the frame-end take, before the queue is cleared */
     pres_arm_set(pm_icmp_kind == 1 ? 1u : pm_icmp_kind == 2 ? 2u : 0u); /* PRES0 */
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
-    ndunit_scan(); rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
+    if (__builtin_expect(PMDL("offcen"), 0) && oc.pass && oc.lines < 600u) { /* OFFCEN */
+        oc.lines++;
+        pm_log("offcen f%u eye2 %d pass %u copy %u room %u drain %u ent %u splits %u", pm_frame_count(), stereo_frame, oc.pass, oc.snap, oc.room, oc.drain,
+               oc.ent + ((const gxCmdQueue_s*)&__C3D_Context)->numEntries, sc_spl - oc.spl0);
+    }
+    oc.pass = oc.snap = oc.room = oc.drain = oc.ent = 0; oc.spl0 = sc_spl;
+    ndunit_scan(); qtm_fill_snap(); rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
     if (__builtin_expect(pm_ff_on(), 0)) pm_ff_end(pm_frame_count(), pm_ticks(), off_used, off_sused, grab_split + kick_done, OFF_N); /* FLIPLOG: the counts of this frame */
     if (pm_ph_on) { gb_sub = pm_ticks(); gb_on = 1; } /* S0-6: submit tick of a sampled frame */
     PH_POP();
@@ -3462,7 +3596,7 @@ void pm_fatal_screen(const char* msg) {
     pm_log_e("FATAL: %s", msg);
     pm_con_lock();
     if (!bottom_con.consoleInitialised) {
-        gfxInitDefault();
+        pm_gfx_init(); /* the same formats as pm_gpu_init: a second gfxInit with other sizes would reallocate the framebuffers */
         consoleInit(GFX_BOTTOM, &bottom_con);
     } else {
         consoleSelect(&bottom_con);
@@ -3762,11 +3896,13 @@ int pm_gpu_gstat_alloc(unsigned n, unsigned char** out) {
     *out = nb.rchunk[0].vtx + 16u * first;
     return (int)first;
 }
-void pm_gpu_gstat_commit(unsigned first, unsigned n) { pm_fl_dc(nb.rchunk[0].vtx + 16u * first, n * 16u); }
+void pm_gpu_gstat_commit(unsigned first, unsigned n) { MB_ADD(MB_W_STATV, n * 16u); pm_fl_dc(nb.rchunk[0].vtx + 16u * first, n * 16u); }
 /* DS1: svc flush first; the GSP call only when the svc fails. */
 unsigned pm_fl_gsp_n;
 void pm_fl_dc(const void* p, unsigned n) {
     PH_ADD(C_FLB, n); /* DPCEN1: data-cache flush bytes */
+    /* QTM: a store (write-back). The GSP call below is for the linear heap, so a QTM range never depends on it. */
+    if ((uintptr_t)p - PM_QTM_VADDR < PM_QTM_BYTES && R_SUCCEEDED(svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n))) return;
     if (R_FAILED(svcFlushProcessDataCache(CUR_PROCESS_HANDLE, (Handle)(uintptr_t)p, n))) { pm_fl_gsp_n++; GSPGPU_FlushDataCache(p, n); }
 }
 /* S3-1: the static index area. A compiled object (nd_dlc) keeps its triangle indices here for the whole map: the native draws read them in place. Reset with the vertex area. */
@@ -3774,14 +3910,19 @@ enum { GSTAT_IDX = 131072 };
 static unsigned short* gidxs; static unsigned gidxs_n;
 unsigned short* pm_gpu_gidxs_alloc(unsigned n) {
     if (!gs.gpu_vtx_on || !gs.gpu_ok) return NULL;
-    if (!gidxs) gidxs = (unsigned short*)pm_linear_alloc(GSTAT_IDX * 2);
+    if (!gidxs) gidxs = (unsigned short*)lin_buf("static indices", GSTAT_IDX * 2);
     if (!gidxs || gidxs_n + n > GSTAT_IDX) return NULL;
     unsigned short* p = gidxs + gidxs_n;
     gidxs_n += n;
     return p;
 }
-void pm_gpu_gidxs_commit(const unsigned short* p, unsigned n) { pm_fl_dc(p, n * 2u); }
+void pm_gpu_gidxs_commit(const unsigned short* p, unsigned n) { MB_ADD(MB_W_STATI, n * 2u); pm_fl_dc(p, n * 2u); }
 unsigned pm_gpu_gidxs_used(void) { return gidxs_n; }
+static void mb_frame_end(void) {
+    u32 *tb, csz, toff;
+    GPUCMD_GetBuffer(&tb, &csz, &toff);
+    if (tb >= kc_base) pm_mb_frame((const unsigned*)kc_base, (unsigned)(tb - kc_base) + toff, gidxs, GSTAT_IDX, kc_valid ? kc_tail_w + kc_tail_n : 0u);
+}
 void pm_gpu_gstat_reset(void) { gidxs_n = 0; if (gstat_n) { flush(); gstat_n = 0; } }
 unsigned pm_gpu_gstat_used(void) { return gstat_n; }
 

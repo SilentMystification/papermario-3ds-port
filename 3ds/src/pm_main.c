@@ -10,9 +10,15 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include "pm_port.h"
+#include "pm_qtm.h"
 #include "pm_fpsmode.h"
 #include "pm_thread.h"
 #include "pm_crash_page.h"
+#include "pm_devtext.h" /* DEVSTATE */
+void pm_dev_poll(void); /* DEVSTATE: the ctrdev state note, defined below (game thread) */
+#ifdef PM_DEVKIT
+#include "ctrdk/devupdate.h"
+#endif
 unsigned pm_log_late_con(void); /* pm_log.c: B1 check */
 unsigned pm_log_con_copies(void), pm_log_con_nomenu(void), pm_log_late_drop(void);
 /* O6: a switch word read once. Not for the words the options panel changes at run time (nofog, nolight). */
@@ -86,7 +92,7 @@ static void crash_page_draw(const char* const* lines, int n) {
     memset(fb, 0, (size_t)pw * lw * 3);
     struct CrashPx c = { fb, pw, ((int)lw - PM_CRASH_PAGE_W) / 2 };
     pm_crash_page_render(crash_px_set, &c, lines, n);
-    GSPGPU_FlushDataCache(fb, (u32)pw * lw * 3);
+    pm_fb_store(fb, (u32)pw * lw * 3); /* QTM or linear: the CPU writes are stored before the swap */
     gfxScreenSwapBuffers(GFX_TOP, false);
 }
 
@@ -394,9 +400,22 @@ static unsigned pace_ticks;
 /* AU1b: the audio ticks of a step run at the kick point (entry of the main nuGfxTaskStart, after the game logic of the step), not at the top of
  * the iteration. pm_audio_step is called once per drawn step. The main loop calls it after pm_gfx_retrace when the step sent no main task. */
 static int au_kicked;
+static void* volatile au_step_tls; /* AUHITCH: the thread inside pm_step_run (its thread local block), NULL outside a step */
+static int au_pumped;
 unsigned pm_audio_last_n; /* DET: ticks of the last audio step, the detlog line reads and clears it */
 /* DET: switch det = the frame schedule is a function of the game steps only: no FS1 skip, no interp skip, 2 audio ticks a step. */
 static int pm_det_on(void) { static int v = -1; if (v < 0) v = pm_debug_has("det"); return v; }
+/* AUHITCH: a map load is one long step, and pm_audio_retraces drops the time above 6 ticks. The loaders call this between their parts, so
+ * the audio ticks go on during a load. It runs only on the thread of the current step (the thread that runs pm_audio_step), and not under
+ * det. No call site is reachable from an snd_* function: the engine reads the ROM with nuPiReadRom, which has none. */
+void pm_audio_pump(void) {
+    if (getThreadLocalStorage() != au_step_tls || pm_det_on()) return;
+    const unsigned n = pm_audio_retraces();
+    if (!n) return;
+    au_pumped = 1;
+    pace_ticks += n;
+    pm_audio_kick(n);
+}
 void pm_audio_step(void) {
     if (au_kicked) return;
     au_kicked = 1;
@@ -405,7 +424,7 @@ void pm_audio_step(void) {
     if (aulag < 0) { char kv[16]; aulag = pm_debug_value("aulag", kv, sizeof kv) > 0 ? atoi(kv) : 0; }
     if (aulag > 0 && !pm_det_on()) svcSleepThread((s64)aulag * 1000000LL);
     unsigned n = pm_det_on() ? 2u : pm_audio_retraces(); /* DET: 2 a step */
-    if (!n) pm_aud_zero_step(); /* AUDDROP census: a step with no audio tick */
+    if (!n && !au_pumped) pm_aud_zero_step(); /* AUDDROP census: a step with no audio tick */
     pm_audio_last_n = n;
     PH_ADD(C_ATICK, n);
     pace_ticks += n;
@@ -486,6 +505,7 @@ void pm_step_run(const LgCmd* c) {
     nuGfxCfb_ptr = (unsigned short*)c->cfb;
     pm_pad_step(&c->pad);
     au_kicked = 0;
+    au_pumped = 0; au_step_tls = getThreadLocalStorage(); /* AUHITCH */
     if (drew) {
         pm_gpu_begin(1);
         pm_gfx_retrace();
@@ -503,6 +523,7 @@ void pm_step_run(const LgCmd* c) {
     pm_warp_tick(c->frame);
     pm_fxtest_tick(c->frame); /* FX1a, switch fxtest */
     if (pm_debug_has("scripts") && c->frame % 120u == 0) pm_dump_scripts();
+    au_step_tls = NULL; /* AUHITCH */
     if (se.key) pm_wq_key(&k); /* the key frame goes after the step tail: the logic of the next step runs while it walks */
 }
 /* INTERP1: interpolation stays on only while the walks of a step fit (core 0 walks twice a step with fps60). Heavy: the last walk or the
@@ -531,6 +552,7 @@ static void kc_census(void) {
     if (n >= 300u) return;
     if (++n == 300u) pm_log_prof_line("kcen f%u steps 300 kcopy %u kwalk %u why %u %u %u %u %u", pm_frame_count(), pm_kc_n[0], pm_kc_n[1], pm_kc_why[0], pm_kc_why[1], pm_kc_why[2], pm_kc_why[3], pm_kc_why[4]);
 }
+int pm_demo_state(void); /* MOVETEST: src/state_demo.c */
 /* CORE2C-3: the serial mode: the timers and census that read one stack or table from both sides, and det. */
 static int lp_serial(void) { return pm_det_on() || pm_ph_on || pm_ph_cen || pm_fs_on || pm_dcs_on; }
 void pm_frame_loop(void) {
@@ -556,8 +578,8 @@ void pm_frame_loop(void) {
     u64 fps_mark = 0;
     float fps = 0.f, fps_draw = 0.f; /* PT24: steps/s (internal) and drawn frames/s (external) */
     /* HUD2: bottom screen memory rows, refreshed at pm_opt.hud_ms (pm_mem_hud). */
-    extern void pm_mem_hud(char out[3][40]);
-    char mem[3][40] = {{0}};
+    extern void pm_mem_hud(char out[4][40]);
+    char mem[4][40] = {{0}};
     float frame_ms = 0.f;
     const u64 tick_hz = SYSCLOCK_ARM11;
     float stat_ms = 0.f;
@@ -590,6 +612,7 @@ void pm_frame_loop(void) {
         static int top_after_due; static unsigned top_after_k;
         PM_WD_PHASE(2);
         pm_log_poll();
+        pm_dev_poll(); /* DEVSTATE */
         pm_esc_take(); /* ESCAPE2: the START+SELECT request of the watchdog */
         if (pm_menu_open) pm_lg_quiesce(); /* CORE2C-3: the menu reads and writes game state in the pad scan: the logic is idle */
         pm_pad_scan();
@@ -688,7 +711,7 @@ void pm_frame_loop(void) {
          * PM_VBLANKS_PER_STEP vblanks and this step starts when that many vblanks have already passed since the last drawn one (on time it starts after 1). At most FS1_MAX_RUN skips in a row.
          * The game logic runs as always (gfxTaskNum 3 in gfxRetrace_Callback), FrameBegin and FrameEnd are not called, the picture on screen stays. */
         int fs_skip = 0, fs_force_skip = 0;
-        if (lp_ever && step_vb_ok && !fs1_off && !PMDL("fast") && !pm_det_on()) { /* PT87: also with fps60: a late step skips its draws (the key frame too), the game logic keeps 30 steps a second. Not with fast (uncapped debug runs). */
+        if (lp_ever && step_vb_ok && !fs1_off && !PMDL("fast") && !pm_det_on() && pm_fs1_allowed(pm_demo_state())) { /* MOVETEST: no skip in the demo loop */ /* PT87: also with fps60: a late step skips its draws (the key frame too), the game logic keeps 30 steps a second. Not with fast (uncapped debug runs). */
             fs1_steps++;
             /* FS1b: skip the draw whenever a whole step of the schedule has passed since the last drawn or skipped step (the step is at least one vblank late).
              * A skip pays two vblanks (step_vb += 2), so the draws stay on the schedule and the game logic runs at the full rate. */
@@ -896,6 +919,111 @@ static void pm_boot_report(void) {
     if (pmb_rc[PMB_TITLE]) pm_log_w("romorder chunks first %u title %u of %u direct first %u title %u", pmb_rc[PMB_DRAW], pmb_rc[PMB_TITLE], 320u, pmb_dc[PMB_DRAW], pmb_dc[PMB_TITLE]); /* PM_ROM_FULL >> 17 */
 }
 
+#ifdef PM_DEVKIT
+/* DEVSTATE: the ctrdev state. dev_base is set by dev_start (OFF_SWITCH, START_FAIL or LISTENING); pm_dev_line adds the live
+ * address (gethostid), so the bottom screen (pm_gpu_ui.c frame_draw) and the log show the same text. dev_note logs it at boot and
+ * when it changes (pm_dev_poll, game thread, about once a second of loop passes). */
+#define PM_DEV_PORT 5050 /* the port of dev_start (dc.port): the ctr-devkit default */
+static int dev_base = PM_DEV_OFF_SWITCH;
+static uint32_t dev_rc;
+static char dev_last[40];
+void pm_dev_line(char* out, size_t n) { /* sink thread too: reads only */
+    int st = PM_DEV_OFF_SWITCH;
+    uint32_t ip = 0;
+#ifdef PM_DEVKIT
+    st = dev_base;
+    if (st == PM_DEV_LISTENING) {
+        ip = (uint32_t)gethostid();
+        st = pm_dev_state(st, ip);
+    }
+#endif
+    pm_dev_text(out, n, st, dev_rc, ip, PM_DEV_PORT);
+}
+static void dev_note(void) { /* game thread: the line goes to log.txt at level 0 when it changes */
+    char t[40];
+    pm_dev_line(t, sizeof t);
+    if (strcmp(t, dev_last) == 0) return;
+    snprintf(dev_last, sizeof dev_last, "%s", t);
+    pm_log_e("%s", t);
+}
+void pm_dev_poll(void) {
+    static unsigned k;
+    if (++k % 60u) return;
+    dev_note();
+}
+
+/* CTRDK: ctr-devkit devupdate (docs/CTR_DEVKIT.md). A development server on TCP 5050: `devupdate.py push <cia>` installs a CIA
+ * through AM and relaunches the title. It starts only when the launch has the switch word `devupdate`, or when devupdate itself
+ * relaunched this process (so the chain of pushes goes on). It never runs in a plain launch. The relaunch is the normal clean
+ * exit: pm_exit_request ends the main loop, pm_shutdown flushes the saves, main returns, libctru's exit runs aptExit with the
+ * chainloader that the library set. The crash handler stays pm_main.c's own (crash.txt, crash page, svcExitProcess path). */
+static int dev_up;
+static void dev_log(int level, const char* text, void* user) {
+    (void)user;
+    if (level <= 0) pm_log_e("devupdate: %s", text);
+    else if (level == 1) pm_log_w("devupdate: %s", text);
+    else pm_log("devupdate: %s", text);
+}
+static void dev_on_relaunch(void* user) {
+    (void)user;
+    pm_exit_request = 1; /* the main loop ends; the chainloader is already set (devupdate_prepare_relaunch) */
+}
+/* ESCRESTART: START+SELECT mode 3 (pm_wdog.c pm_esc_take, game thread). The next launch is this title with the devupdate switch
+ * word (an empty switch text after the "ctrdk:" prefix), so the new process starts the server (dev_start: devupdate_launched). The
+ * library's prepare step writes the args file (card I/O, raw FS) and sets the chainloader to this title (memory). No server is needed:
+ * the caller sets pm_exit_request, and the main loop ends as for dev_on_relaunch. */
+void pm_restart_self(void) {
+    devupdate_set_next_args("");
+    devupdate_prepare_relaunch();
+}
+/* ctr-devkit log names: latest.log is log.txt and previous.log is log.old (pm_log_init rotates them at boot). */
+static size_t dev_virtual_read(const char* rel, uint64_t off, void* out, size_t cap, uint64_t* total, void* user) {
+    (void)user;
+    const char* name;
+    if (strcmp(rel, "latest.log") == 0) name = "log.txt";
+    else if (strcmp(rel, "previous.log") == 0) name = "log.old";
+    else return (size_t)-1;
+    FILE* f = fopen(name, "rb");
+    if (!f) { *total = 0; return 0; }
+    long sz = 0;
+    if (fseek(f, 0, SEEK_END) == 0) sz = ftell(f);
+    if (sz < 0) sz = 0;
+    *total = (uint64_t)sz;
+    size_t n = 0;
+    if ((uint64_t)off < (uint64_t)sz && fseek(f, (long)off, SEEK_SET) == 0) n = fread(out, 1, cap, f);
+    fclose(f);
+    return n;
+}
+int pm_debug_mode(const char* key); /* CFG-1, pm_log.c (DEVON: declared here, as in pm_phase.c) */
+static void dev_start(void) {
+    /* DEVON: a dev build (PM_DEVKIT) starts the server by default. Only devupdate=off (launch word or debug3ds.txt) keeps it off; the
+     * first match of the key decides (pm_debug_mode: key=off wins over a bare key). A devupdate relaunch always starts it. */
+    if (pm_debug_mode("devupdate") == 0 && !devupdate_launched()) return;
+    static DevUpdateConfig dc; /* the library copies it, static keeps the stack small */
+    memset(&dc, 0, sizeof dc);
+    dc.version = PM_BUILD_STR " " PM_GIT_HASH;
+    dc.log_path = "sdmc:/3ds/PaperMario/log.txt";
+    dc.report_path = "sdmc:/3ds/PaperMario/crash.txt";
+    dc.files_dir = "queue"; /* sdmc:/3ds/PaperMario/queue: the only folder the PC can write (files, queue commands) */
+    dc.files_ro_dir = "sdmc:/3ds/PaperMario"; /* files get @/latest.log and @/previous.log, served by dev_virtual_read */
+    dc.virtual_read = dev_virtual_read;
+    dc.port = PM_DEV_PORT;
+    unsigned soc_bytes = 0;
+    void* soc = pm_soc_buffer(&soc_bytes); /* libctru socInit needs a normal-heap block (pm_mem.c HW1); the malloc heap here is linear */
+    if (soc != NULL && soc_bytes >= 0x20000) {
+        dc.soc_buffer = soc;
+        dc.soc_buffer_size = soc_bytes;
+    }
+    dc.on_relaunch = dev_on_relaunch;
+    dc.log = dev_log;
+    int32_t rc = devupdate_start(&dc);
+    dev_up = rc == 0;
+    dev_base = rc == 0 ? PM_DEV_LISTENING : PM_DEV_START_FAIL; /* DEVSTATE */
+    dev_rc = (uint32_t)rc;
+    if (rc != 0) pm_log_e("devupdate: start failed %08lx", (unsigned long)rc);
+}
+#endif
+
 static void game_thread(void* arg) {
     (void)arg;
     pm_boot_mark(PMB_THREAD, 0);
@@ -930,6 +1058,10 @@ static void game_thread(void* arg) {
     pm_log_start();
     pm_boot_mark(PMB_LOG, 0);
     pm_log_live_status();
+#ifdef PM_DEVKIT
+    dev_start();
+#endif
+    dev_note(); /* DEVSTATE: the ctrdev line once at boot */
     pm_log_bench();
     pm_wd_start();
     pm_fpscr_setup("game");
@@ -941,7 +1073,7 @@ static void game_thread(void* arg) {
     pm_log_w("Paper Mario 3DS");
     pm_log_d("threads: game on core %d (svcGetProcessorID), log writer on core %d", (int)svcGetProcessorID(), pm_log_writer_core());
     pm_log_w("build %s git %s loglevel %d", PM_BUILD_STR, PM_GIT_HASH, pm_log_level());
-    pm_log_w("MODE = %s / 64MB cap (console region %uMB)", is_new ? "N3DS" : "O3DS", ram);
+    { extern int pm_qtm_available(void); pm_log_w("MODE = %s (console region %uMB), QTM RAM %s", is_new ? "N3DS" : "O3DS", ram, pm_qtm_available() ? "mapped 2 MiB" : "absent"); }
     if (sw[0] && sw[0] != '\n') pm_log("switches %s", sw);
     if (sw_cut) pm_log_e("switches: debug3ds.txt is longer than 255 bytes. The last word and the rest are cut. Use tour=@file for a long map list.");
     pm_options_init();
@@ -967,19 +1099,37 @@ static void game_thread(void* arg) {
  * Called after the game thread ended, that is after aptMainLoop returned false (also for the APT exit request from HOME). */
 
 static void wq_fini(void* a) { (void)a; C3D_Fini(); }
+/* EXITFIX: the stage of the exit, read by the watchdog (pm_wdog.c). Each step sets it and counts one step in pm_wd_prog. */
+#define EXIT_STAGE(s) do { pm_wd_exit_stage = (s); pm_wd_prog++; } while (0)
 static void pm_shutdown(void) {
     static int done;
     if (done) return;
     done = 1;
+    EXIT_STAGE("audio join");
+    pm_audio_join_at(0); /* EXITFIX: the audio job ends before the ROM stream stops */
+    EXIT_STAGE("rom stream stop");
     pm_rom_stream_stop(); /* BOOT: the loader ends before the services it reads through go away */
+#ifdef PM_DEVKIT
+    if (dev_up) { dev_up = 0; devupdate_stop(); } /* CTRDK: the server thread and its sockets end before the log's socket and the heap */
+#endif
+    EXIT_STAGE("flash flush");
     if (pm_crash_exit) pm_flash_crash_flush(); else pm_flash_flush("exit");
-    pm_audio_join_at(0);
-    pm_cpu_limit_exit(); /* CPULIM-UI: core 1 limit back to 30 */
+    EXIT_STAGE("log stop");
     pm_log("exit: audio job done, saving flushed, shutting down ndsp, citro3d, gfx, soc");
-    pm_audio_shutdown();
     if (pm_crash_exit) pm_log_crash_close(); else pm_log_stop(); /* CRASHEXIT: the crash flush holds the drain lock */ /* write what is left, then stop the writer thread. The last log line. */
+    EXIT_STAGE("flash stop");
+    pm_flash_stop(); /* EXITFIX: the flush thread ends before the core 1 limit drops */
+    EXIT_STAGE("wd quiet");
+    pm_wd_quiet = 1; /* EXITFIX: no watchdog note is written after this */
+    EXIT_STAGE("core 1 limit");
+    pm_cpu_limit_exit(); /* CPULIM-UI: core 1 limit back to 30 */
+    EXIT_STAGE("audio shutdown");
+    pm_audio_shutdown();
+    EXIT_STAGE("citro3d");
     pm_wq_call(wq_fini, NULL, 0); /* CORE2-3a: the walker owns citro3d */
+    EXIT_STAGE("gfx exit");
     gfxExit();
+    EXIT_STAGE("soc exit");
     pm_log_soc_exit();
 }
 
@@ -991,6 +1141,12 @@ int main(int argc, char** argv) {
         strncat(args, argv[i], sizeof(args) - strlen(args) - 2);
         strncat(args, " ", sizeof(args) - strlen(args) - 1);
     }
+#ifdef PM_DEVKIT
+    { /* CTRDK: the switches of a devupdate relaunch (restart/push --switches) come as APT deliver arguments */
+        const char* da = devupdate_launch_args();
+        if (da[0]) { strncat(args, da, sizeof(args) - strlen(args) - 2); strncat(args, " ", sizeof(args) - strlen(args) - 1); }
+    }
+#endif
     mkdir("sdmc:/3ds", 0777);
     mkdir("sdmc:/3ds/PaperMario", 0777);
     chdir("sdmc:/3ds/PaperMario");

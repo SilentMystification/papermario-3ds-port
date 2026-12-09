@@ -1492,6 +1492,7 @@ static void tour_step(void) {
     /* F01 nok_01: the tour skips the scripts that stop BGM player B (trd_05 plays SONG_KOOPA_BROS_INTERLUDE on it). nok_01 loads the radio MSEQ files
        into dataMSEQ[1], the same buffer as dataBGM[1] (decomp layout, engine.c), so a song left on B reads overwritten data. */
     bgm_set_song(1, AU_SONG_NONE, 0, 250, VOL_LEVEL_FULL);
+    play_ambient_sounds(-1, 0); /* EXITFIX: the ambient of the map that is left stops (warp_end_intro does the same) */
     gGameStatusPtr->areaID = areaID;
     gGameStatusPtr->mapID = mapID;
     gGameStatusPtr->entryID = (s16)entry;
@@ -1504,6 +1505,7 @@ static void tour_step(void) {
 static void tour_tick(unsigned frame) {
     extern void pm_ph_window_open(const char* label);
     extern void pm_ph_window_close(void);
+    if (tour_st != 0) gGameStatusPtr->debugEnemyContact = DEBUG_CONTACT_CANT_TOUCH; /* TOUR: an enemy must not start a battle, the tour cannot leave it */
     if (tour_st == TS_WAIT) {
         if (frame - tour_ts > 300) { /* the change was refused or never came */
             pm_log_w("tour: no map change within 300 frames, next item");

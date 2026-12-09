@@ -23,5 +23,10 @@ sed 's/if (x0 == ND_NOP_A) return;/(void)0;/' 3ds/src/nd_st.c > /tmp/nd_st_useed
 gcc $FL $FP -o /tmp/stunit_useed 3ds/tools/nd_st_test.c /tmp/nd_st_useed.c $LIBS || exit 1
 got=$(/tmp/stunit_useed)
 if [ "$got" != "stunit FAIL unop" ]; then echo "stunit unit seed FAIL: got [$got], want [stunit FAIL unop]"; exit 1; fi
+sed 's/nd_cg_draws((const uint32_t\*)(uintptr_t)q\[22\]);/(void)0;/' 3ds/src/nd_ds.c > /tmp/nd_ds_vseed.c # DRAWFIX: no draw range at the model record
+LIBS_VS=$(echo "$LIBS" | sed 's#3ds/src/nd_ds.c#/tmp/nd_ds_vseed.c#')
+gcc $FL $FP -o /tmp/stunit_vseed 3ds/tools/nd_st_test.c 3ds/src/nd_st.c $LIBS_VS || exit 1
+got=$(/tmp/stunit_vseed)
+if [ "$got" != "stunit FAIL vcopy 1" ]; then echo "stunit vcopy seed FAIL: got [$got], want [stunit FAIL vcopy 1]"; exit 1; fi
 gcc $FL $FP -o /tmp/stunit 3ds/tools/nd_st_test.c 3ds/src/nd_st.c $LIBS || exit 1
 /tmp/stunit || exit 1

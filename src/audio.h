@@ -1404,7 +1404,11 @@ extern s32 CUSTOM_SMALL_ROOM_PARAMS[];
 extern s32 CUSTOM_ECHO_PARAMS_1[];
 extern s32 CUSTOM_ECHO_PARAMS_3[];
 extern s32 CUSTOM_ECHO_PARAMS_2[];
-extern EnvelopePreset DummyInstrumentEnvelope;
+typedef struct DummyEnvelopePreset {
+    EnvelopePreset preset;
+    u8 data[8];
+} DummyEnvelopePreset;
+extern DummyEnvelopePreset DummyInstrumentEnvelope;
 extern u8 AmbientSoundIDtoMSEQFileIndex[];
 extern s32 AuEnvelopeIntervals[];
 extern s32 PreventBGMPlayerUpdate;

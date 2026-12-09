@@ -104,6 +104,7 @@ void pm_gpu_set_scissor(int x0, int y0, int x1, int y1);
 const int* pm_gpu_sci_raw(void); /* NC0S: the raw words of the last scissor unit (gsci_r) */
 
 /* V05: draws go to an off-screen RGBA image for the colour image at base (width stride pixels) until pm_gpu_off_end. */
+int pm_gpu_side_pass(void (*draw)(void)); /* FLAMEGPU: a pass outside the replay records */
 int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h); /* siz: 3 = 32 bit, 2 = 16 bit, 1 = 8 bit. band_h: 0 whole slot cleared, else only the band of the rows 0..band_h */
 void pm_gpu_off_end(void);
 int pm_gpu_off_count(void); /* B1: off-screen slots started this frame */

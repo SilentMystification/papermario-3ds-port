@@ -232,6 +232,8 @@ void pm_flash_fill(unsigned off, unsigned len);
 void pm_flash_attach(unsigned char* mem, unsigned size);
 void pm_flash_flush(const char* why);
 void pm_flash_crash_flush(void);
+void pm_flash_stop(void); /* EXITFIX: the flush thread ends, after the flush at exit */
+extern const char* volatile pm_wd_exit_stage; /* EXITFIX: the exit step in pm_shutdown (pm_main.c), read by the watchdog */
 void pm_flash_slots_line(const char* why); /* SAVETITLE log: hashes of the RAM save sectors */
 void pm_flash_save_line(int slot, int phys, unsigned count, unsigned crc); /* SAVETITLE log: one save write */
 extern volatile int pm_flash_warn; /* SAVESAFE: the last save write failed */
@@ -272,6 +274,7 @@ void pm_dspa_rearm(void); /* after sleep: channels set up again (pm_dspaud.c) */
 #define PM_STEP_EXIT 1
 int pm_step_timed(int slot, void (*fn)(void*), void* arg, unsigned ms);
 void pm_audio_step(void); /* AU1b: once per drawn step */
+void pm_audio_pump(void); /* AUHITCH: the ticks that are due, inside a long load. Never call it from code an snd_* function reaches */
 /* B7-0: swirl capture (pm_cfb_capture_prev) and F03 depth query timing, read and cleared by the b7 line in the former pm_gbi.c. ticks of the ARM11 clock */
 typedef struct PmB7 { unsigned cap_n, cap_ticks, cap_max, dq_n, dq_ticks, dq_max; } PmB7;
 extern PmB7 pm_b7;

@@ -80,6 +80,7 @@ void load_map_script_lib(void) {
 }
 
 
+extern void pm_audio_pump(void); /* AUHITCH, 3ds/src/pm_main.c */
 void load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
     s32 skipLoadingAssets = 0;
     MapConfig* mapConfig;
@@ -142,6 +143,7 @@ void load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
     gMapSettings = *mapConfig->settings;
 
     mapSettings = &gMapSettings;
+    pm_audio_pump(); /* AUHITCH (port): between the load stages */
     if (mapConfig->init != nullptr) {
         skipLoadingAssets = mapConfig->init();
     }
@@ -173,7 +175,9 @@ void load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
     clear_worker_list();
     clear_script_list();
     create_cameras();
+    pm_audio_pump(); /* AUHITCH */
     spr_init_sprites(gGameStatusPtr->playerSpriteSet);
+    pm_audio_pump(); /* AUHITCH */
     clear_animator_list();
     clear_entity_models();
     clear_npcs();
@@ -215,6 +219,7 @@ void load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
             load_data_for_models(mapSettings->modelTreeRoot, texturesOffset, decompressedSize);
         }
     }
+    pm_audio_pump(); /* AUHITCH */
 
     if (mapSettings->background != nullptr) {
         set_background(mapSettings->background);

@@ -19,7 +19,6 @@ AmbienceManager* gAuAmbienceManager;
 // data
 extern u16 PerceptualVolumeLevels[9];
 extern u8 EnvelopePressDefault[];
-extern u8 EnvelopeReleaseDefault[];
 extern f32 AlTuneScaling[];
 
 #ifdef SHIFT
@@ -291,7 +290,7 @@ static void au_reset_instrument(Instrument* instrument) {
     instrument->loopCount = 0;
     instrument->type = 0;
     instrument->useDma = false;
-    instrument->envelopes = &DummyInstrumentEnvelope;
+    instrument->envelopes = &DummyInstrumentEnvelope.preset;
     instrument->unused_26 = 0;
     instrument->unused_27 = 0;
     instrument->unused_28 = 0;
@@ -648,7 +647,7 @@ Instrument* au_get_instrument(AuGlobals* globals, BankSetIndex bank, s32 patch, 
         envData->cmdListRelease = AU_FILE_RELATIVE(envelope, envelope->offsets[envelopeIdx].offsetRelease);
     } else {
         envData->cmdListPress = EnvelopePressDefault;
-        envData->cmdListRelease = &EnvelopePressDefault[4]; //EnvelopeReleaseDefault;
+        envData->cmdListRelease = &EnvelopePressDefault[4]; // default release
     }
     return instrument;
 }

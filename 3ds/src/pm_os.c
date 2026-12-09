@@ -487,6 +487,22 @@ static void tk_patch_apply(u32 rom_addr, u8* buf, u32 size) {
         }
     }
 }
+/* QTMBUF: 1 when rom_read of [a, a+n) returns the raw ROM bytes unchanged: no TEXKEY2 record, no S19b swap range and no
+ * asset table word. pm_rom_ptr gives the same bytes then. Placed here: it needs tk_patch and the search of tk_patch_apply. */
+int pm_rom_plain(unsigned a, unsigned n) {
+    u32 end = a + n;
+    unsigned lo = 0, hi = TK_PATCH_N;
+    while (lo < hi) {
+        unsigned m = (lo + hi) >> 1;
+        if (tk_patch[m].addr + 2u <= a) lo = m + 1;
+        else hi = m;
+    }
+    if (lo < TK_PATCH_N && tk_patch[lo].addr < end) return 0;
+    for (unsigned i = 0; i < sizeof(pm_rom_swap16) / sizeof(pm_rom_swap16[0]); i++)
+        if (pm_rom_swap16[i].start < end && pm_rom_swap16[i].end > a) return 0;
+    if (a < ASSET_TABLE_START + 0x20000u && end > ASSET_TABLE_START) return 0;
+    return 1;
+}
 const void* pm_rr_ptr[18]; unsigned pm_rr_stamp[18], pm_rr_race; /* ROMDR race census: free-entry raster reads, see pm_tex.c load_impl */
 unsigned pm_rom_lg_n; /* STEPX */
 unsigned pm_rom_lg_b; /* STEPX2 */

@@ -6,6 +6,7 @@
 #include "nd_xf.h"
 #include "nd_geo.h"
 #include "nd_tx.h"
+#include "pm_fxgfx.h"
 
 typedef s8 TlbEntry[0x1000];
 typedef TlbEntry TlbMappablePage[15];
@@ -49,6 +50,7 @@ void clear_effect_data(void) {
     for (i = 0; i < ARRAY_COUNT(gEffectSharedData); i++) {
         gEffectSharedData[i].flags = 0;
     }
+    pm_fxgfx_idle_all(); /* QTMBUF: no effect uses a cached copy now */
 
     for (i = 0; i < ARRAY_COUNT(gEffectInstances); i++) {
         gEffectInstances[i] = nullptr;
@@ -106,7 +108,7 @@ void update_effects(void) {
                         sharedData->freeDelay--;
                     } else {
                         if (sharedData->graphics != nullptr) {
-                            general_heap_free(sharedData->graphics);
+                            if (!pm_fxgfx_put(sharedData->graphics)) general_heap_free(sharedData->graphics); /* QTMBUF: a cached copy stays */
                             sharedData->graphics = nullptr;
                         }
                         sharedData->flags = 0;
@@ -334,8 +336,17 @@ s32 load_effect(s32 effectIndex) {
     // Copy the effect into the newly mapped space
     dma_copy(effectEntry->dmaStart, effectEntry->dmaEnd, effectEntry->dmaDest);
 
-    // If there's graphics data for the effect, allocate space and copy into the new space
+    // QTMBUF: a copy of this effect's graphics that is still cached is used as it is (no ROM read)
     if (effectEntry->graphicsDmaStart != nullptr) {
+#if VERSION_PAL
+        sharedData->graphics = nullptr;
+#else
+        sharedData->graphics = pm_fxgfx_get(effectIndex, (u32)effectEntry->graphicsDmaStart, (u32)effectEntry->graphicsDmaEnd);
+#endif
+    }
+
+    // If there's graphics data for the effect, allocate space and copy into the new space
+    if (effectEntry->graphicsDmaStart != nullptr && sharedData->graphics == nullptr) {
         void* graphics = general_heap_malloc(effectEntry->graphicsDmaEnd - effectEntry->graphicsDmaStart);
         sharedData->graphics = graphics;
         ASSERT(graphics != nullptr);

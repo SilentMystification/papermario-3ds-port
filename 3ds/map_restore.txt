@@ -1,4 +1,6 @@
 # MS01: .data symbols of a map that change at run time (gen_map_restore.py learn). owner, object file, input section
+end_00 area_end/end_00/boos.o .data.end_00_UnusedAlpha
+flo_14 area_flo/flo_14/bubbles.o .data.flo_14_FlowerPhase
 hos_01 area_hos/hos_01/model_fx.o .data.hos_01_GivingPowerAlpha
 hos_01 area_hos/hos_01/model_fx.o .data.hos_01_GlowingStarAlpha
 hos_05 area_hos/hos_05/intro.o .data.IntroCamStateA_BoomPitch
@@ -16,7 +18,16 @@ hos_05 area_hos/hos_05/intro.o .data.hos_05_PanAcrossRoomAngle
 hos_05 area_hos/hos_05/intro.o .data.hos_05_PanAcrossRoomCamX
 hos_05 area_hos/hos_05/intro.o .data.hos_05_PanAcrossRoomCamZ
 hos_05 area_hos/hos_05/intro.o .data.hos_05_StoryCameraAngle
+hos_05 area_hos/hos_05/intro.o .data.hos_05_StoryCameraShake1Scale
+hos_05 area_hos/hos_05/model_fx.o .data.hos_05_StarshipShimmerAmt
+hos_05 area_hos/hos_05/model_fx.o .data.hos_05_UnusedAlphaParam
+jan_00 area_jan/jan_00/whale.o .data.jan_00_unkAngle2
+jan_00 area_jan/jan_00/whale.o .data.jan_00_unkAngle3
+jan_02 area_jan/jan_02/main.o .data.jan_02_PrevPalmTreeVisibility
+kkj_14 area_kkj/kkj_14/interactables.o .data.kkj_14_FireplaceAlpha
 kmr_21 area_kmr/kmr_21/main.o .data.TitlePosY
+mac_05 area_mac/mac_05/whale.o .data.mac_05_unkAngle2
+mac_05 area_mac/mac_05/whale.o .data.mac_05_unkAngle3
 mac_06 area_mac/mac_06/whale.o .data.mac_06_unkAngle2
 mac_06 area_mac/mac_06/whale.o .data.mac_06_unkAngle3
 tst_13 area_tst/tst_13/main.o .data.tst_13_shockwave_vtx
