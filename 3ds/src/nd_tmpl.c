@@ -302,6 +302,7 @@ void nd_render_state(uint32_t omode_h, uint32_t m, int depth_img, NdRender* o) {
     if (nd_edge_aa(m)) { o->blend = 0; o->atest = 0x30; }
     else if (m & 0x1000u) o->atest = o->blend ? 0x08 : 0x30; /* CVG_X_ALPHA, texture edge */
     else if ((m & 3u) == 1u) o->atest = 0x08;                /* G_AC_THRESHOLD */
+    else if ((m & 3u) == 3u) o->atest = 0x08;                /* G_AC_DITHER: the N64 drops low alpha texels by noise (the nearest GPU test is the threshold); no drop here left a box of low alpha (KAMEKFX) */
     /* S25: a blender whose both colour inputs are the frame buffer colour (G_BL_CLR_MEM, cycle 1 bits 30 and 22, cycle 2 bits 28 and 20)
      * writes the old colour back: the draw changes depth only (a stencil pass). */
     int two = ((omode_h >> OM_CYCLETYPE) & 3) == 1;
