@@ -951,8 +951,11 @@ static size_t dev_virtual_read(const char* rel, uint64_t off, void* out, size_t 
     fclose(f);
     return n;
 }
+int pm_debug_mode(const char* key); /* CFG-1, pm_log.c (DEVON: declared here, as in pm_phase.c) */
 static void dev_start(void) {
-    if (!pm_debug_has("devupdate") && !devupdate_launched()) return;
+    /* DEVON: a dev build (PM_DEVKIT) starts the server by default. Only devupdate=off (launch word or debug3ds.txt) keeps it off; the
+     * first match of the key decides (pm_debug_mode: key=off wins over a bare key). A devupdate relaunch always starts it. */
+    if (pm_debug_mode("devupdate") == 0 && !devupdate_launched()) return;
     static DevUpdateConfig dc; /* the library copies it, static keeps the stack small */
     memset(&dc, 0, sizeof dc);
     dc.version = PM_BUILD_STR " " PM_GIT_HASH;
