@@ -1,69 +1,45 @@
-# Handoff: user reports on the New 3DS, remaining work
+# Handoff: user reports on the New 3DS (state at 2026-12-10)
 
-Next session: read this page, then docs/handoff/kpa32_gpu_hang.md, then CLAUDE.md. Rules the user set:
-- Agents: Sonnet plans, Haiku writes most code (Sonnet only for a complex task). No Opus agent without the user's explicit permission.
-- The user watches token use: do small work inline, start no agent without real work, no polling.
-- Reported faults are fact. Read the code first. Fix the root cause: no workaround, no feature removal (QTM stays, 60 FPS stays, 3D stays).
-- Hardware tests and pushes to the console are allowed. Performance data comes from the console (boot into any map with `warp=`).
-- Hooks print stale text (5 coders, "no console check", design oracle). The user's rules above win. A hook blocks agent prompts that
-  ask for guess-and-check runs; ask for a code read.
+Next session: read this page, then docs/handoff/kpa32_gpu_hang.md, docs/handoff/push_runbook.md (section "FBI install"), then CLAUDE.md.
+## User rules (fact)
+- Reply style: ASD-STE100 Simplified Technical English. No apology, no humanizing words. Facts only, FACT/GUESS/OPEN on numbers.
+- Agents: Haiku coders for most work. Sonnet or Opus only after the user says so (the user allowed Sonnet for DESYNC only). Agent descriptions must start with the label, for example "[Haiku coder] ISK03 ...". Do small tasks inline.
+- A fault the user reports is fact. The user says when the console is available. Never switch the PC Wi-Fi (it drops the session). Read the code before blaming a network.
+- Hooks: no_guess_hook blocks agent messages with phrases like "log line" and "reproduce" (write "crash message", "show the fault"); no_poll_hook blocks sleep and loops; commit hook rewrites some commit calls (use `git commit -F`).
+- No feature retreat: QTM, 60 FPS, 3D stay.
 
-## Trees and state
-- Console tree: `/home/andrew/Documents/GitHub/papermario-3ds-port-ctrdk`, branch QTMBUF, head fbe5d074be (merge of EXITFIX and DRAWFIX
-  on 9eef9ce13b). It holds the GPU flame (22ccc28660), the tour with no enemy contact (9eef9ce13b), the exit order fix, the tour
-  ambient sound stop and the Club 64 / whale draw fix. Build and host tests passed on it; c0gate 0/0/0.
-- ON THE CONSOLE NOW: build 8080 (9eef9ce13b). fbe5d074be is NOT pushed (the user stopped the push). The console shows a normal
-  title (the game was reopened after the kpa_32 freeze).
-- Push (about 3 min):
-  `python3 libs/ctr-devkit/devupdate/devupdate.py --ip 192.168.8.221 --transport dev push build3ds/lane-QTMBUF/pm_3ds.cia --force-install --switches "devupdate livelog audiostat" --version-text "<text>" --wait 60`
-  Build: `PM_ROW=QTMBUF PM_LANE=QTMBUF sh 3ds/build.sh > build3ds/out/b.log` in the console tree. Gates: `PM_HOSTSEL=all sh 3ds/tools/nd_host_test.sh`,
-  `python3 3ds/tools/c0gate.py build3ds/lane-QTMBUF/pm_3ds.elf`.
-- This PC has no `python` (link python -> python3 first in PATH; host tests fail with "hostsel lookup" without it) and no powershell
-  (bench.py does not run). Root-owned ignored files in 3ds/src can stop build_key.py: delete them.
-- Console tools: `devupdate.py ... restart <switch words>`, `log`, `log --prev`, `log --crash`, `files put|get|ls`, `files get @sd/3ds/PaperMario/crash.txt`.
-  3ds/tools/livelog.py shows the last 32 KB of the OLD process after a restart: connect after the new process is up (its first
-  sequence number is low) or the lines are dropped.
-- Worktrees build3ds/wt: BEHAVFIX (branches FLAMEGPU, DRAWFIX, FLAMESIZE), MOVETEST (EXITFIX), SHADE, CARD, SCREEN, SFXLOSS, ATTRACT. All commits
-  of QTMBUF are also on these branches. No branch is merged into main. Bench gates have not run for any of them.
+## Console and tools
+- Console: New 3DS 192.168.8.221. PC: 192.168.8.179 (wlp3s0, SSID PotatoNet5G). Tailscale is up and does not interfere (`ip route get` uses wlp3s0).
+- ON THE CONSOLE NOW: the PUSHBUILD CIA (branch PUSHBUILD, head 2196ddc16c, 31257536 bytes), installed by FBI at the end of the last session (fbi_install: fully requested, rc 0). The game was NOT started yet when the session ended: `devupdate.py ... log --crash` gave "Connection refused" on 5050 (FBI answered the network, no game server). The user starts the game from HOME; this build starts the devupdate server without a switch (DEVON d87ce36d60; `devupdate=off` in sd:/3ds/PaperMario/debug3ds.txt turns it off; release = PM_DEVKIT=0 has no server).
+- CIA: build3ds/wt/PUSHBUILD/build3ds/lane-PUSHBUILD/pm_3ds.cia. Name read from its bytes: "Paper Mario 64 3D" (that is the proper name; "3DS" was wrong).
+- Push from the game (works once the game runs): `python3 libs/ctr-devkit/devupdate/devupdate.py --ip 192.168.8.221 --transport dev push <cia> --force-install --switches "devupdate livelog audiostat" --version-text "<text>" --wait 60`; also `restart <words>`, `log`, `log --prev`, `log --crash`, `files get @sd/3ds/PaperMario/crash.txt -o <file>`. Run it in the console tree /home/andrew/Documents/GitHub/papermario-3ds-port-ctrdk (branch QTMBUF).
+- FBI path (when the game has no server): docs/handoff/push_runbook.md section "FBI install". One run at a time: a second run while the first still serves fails with "Address already in use" on 8080 (stop the first job). The first attempt of the last session was reset by FBI during the transfer, the third succeeded.
+- This PC: no powershell (bench.py does not run, no byte compare possible), no `python` (put a python -> python3 shim on PATH; nd_host_test.sh needs it), libs/ctr-devkit is an empty submodule in worktrees (`git submodule update --init libs/ctr-devkit`). Azahar runs with `sh 3ds/run_azahar.sh -x <3dsx> -d "<switches>" -t <s> -o <log>` (-F fast, -A <raw> -S <pct> audio sink). `prof` hides debug lines unless `profdisk=1`.
+- Host tests print "wclip1 seeds: 5 FAIL" and 3x "CACHECHECK FAIL shots main_bench" while ending PASS: undiagnosed.
+- Memory check: PUSHBUILD and APTHOME builds report o3ds_xl static 21.8 KB, margin 182-202 KB, OVER the 256 KB safety (the WIDE build alone showed 314 OK): OPEN, check which merge raised it.
 
-## Open work, in order
-1. kpa_32 GPU hang (first frame of kpa_32, 3D on, 60 FPS, build 8080): see docs/handoff/kpa32_gpu_hang.md. The GPU flame pass reads its
-   previous mask as a 1 byte attribute buffer from VRAM; GUESS: that stops the GPU on hardware. One console test is proposed there. The
-   same pass runs in every flame map (isk_03 and others), so the hang can reach all of them.
-2. Map walk on the console: 191 of 412 maps measured (results were lost with the scratch folder; the numbers below remain). Method: restart with
-   `warp=arn_02:0 story=ch0_toad_town stereo tourlist=@sdmc:/3ds/PaperMario/queue/rest.txt tourtime=3 prof=255` (list file made by
-   `devupdate files put`; one map per line from 3ds/tours/spots.txt, a map name with `:0@x:y:z`), 60 FPS as saved ("On"). One
-   prof window per map: lines `prof f.. w.. tour i/n <map>` then `fps .. | ft .. o34 ..` and `c0k .. gpul .. gpuk ..`. 3 s window plus
-   2 s settle. Enemy contact is off in a tour since 9eef9ce13b (before, a battle stopped it).
-   Result of the first 139 maps: 111 at 58 fps or more, 2 between 50 and 58, 26 below 50 (lowest 38.7 at nok_12). Slow areas:
-   sbk (desert) 24 of 46 later, tik 5/22, nok 4/9, trd 1/11, kmr 1/17, kgr 1/2. Slow maps are GPU bound: median frame GPU time 16.4 ms (L frame)
-   and 9.2 ms (key frame) against 5.8 and 2.6 ms in full-speed maps; draw calls are equal (38 against 42). Remaining 221 maps are
-   not measured. The cause per slow map is OPEN (fill rate, vertex count, off-screen passes). Fix each cause.
-3. 60 FPS "On" never drops the extra frame (3ds/include/pm_fpsmode.h pm_fps_iskip): in a slow map the game steps slow down. "Dynamic"
-   keeps full game speed. In isk_03 the old GPU flame passes cost speed: 27.5 steps/s with them, 30.3 without (single runs, 3D on).
-   The GPU flame must not bring that back; its cost on the console is not measured.
-4. Unverified on the console: the exit fix (EXITFIX: audio join before the ROM stream stop, log stop, flash stop, then the core 1 limit
-   drop; watchdog report `exit stalled in <stage>`), the Club 64 sign and whale draw (DRAWFIX; the pictures are not checked, the Azahar
-   bench needs powershell), the tour ambient sound stop, flame size and both eyes equal. The black screen after a `restart` command
-   (build 8078, no report) is explained by GUESS only: core 1 SD writes after the limit drop (pm_main.c pm_shutdown).
-5. User list (open): entering isk_03 with 3D can crash the game (the stereo fill fix 14588018a3 is in; the kpa_32 hang is another stop);
-   cannot pass the Dry Dry Ruins room with the 3 poison spinies near the start (maybe the exit of the second room); intro cutscene
-   desyncs from the audio (lag; 3D on should not lag); intro, title, demo and attract loop all in widescreen when Widescreen is on
-   (stretch is fine for now); HOME banner: Paper Mario logo, transparent background; HOME icon like TTYD (next chapter emblem, lighter blue
-   background); HOME jingle: the next chapter song.
-6. Older items: ruins window haze (IA16 panels isk_01 o90, isk_02 o96, isk_04 o536 are outside the openings; N64 RAM shows the same
-   position); custom display lists with texture or geometry ops are refused (kkj_03 candle lights); demo loop path and seed (pm_os.c:54
-   salts osGetCount, N64 gRandSeed at state_init_demo not read); MOVETEST open items; long black wait at map changes; HOME resume;
-   ctr-devkit updater screen on the bottom screen during a push; an older logic thread data abort (build 8047); memcheck on o3ds_xl margin
-   210 KB (limit 256 KB).
+## Branches (all from QTMBUF fbe5d074be; none merged into main; goal pages ws_<ID>.md stay in docs/handoff until merge, delete them then)
+- In the console build (PUSHBUILD): DEVON d87ce36d60, KPAFIX 0d4cbf0114 (flame mask copy to FCRAM), BANNER 6e2064710b (transparent banner), ICON c7356103ae, JINGLE 78da488dd0, WIDE 15775651ea+9a665c57fe+1dc07d8789, DESYNC 9fc7dca737 (imgfx keyframe cache).
+- Not in the console build: APTHOME de1a04fb3e (HOME spam: pm_cpulim.h pure rule, pm_log.c cpu_set/cpu_event, host test apthome ok 40176/40176); KAMEKFX 81e36e4ceb (G_AC_DITHER -> atest 0x08 at nd_tmpl.c:305; probable cause, unproven, shared rule for all dither draws); ISK03 (no commit); UPDDESIGN (read only, result in build3ds/out/upddesign.md, untracked).
+- Console tree papermario-3ds-port-ctrdk, QTMBUF head fbe5d074be (the base of all branches).
 
-## To verify on the console (user)
-Flame size and both eyes in isk_03, hammer spam, file select turn with 3D, isk_02 front bricks, no GPU hang in long 3D play, QTM row,
-first strike sound, pause dim, screens, Club 64 logo, whale cutscene.
+## Open faults after the first test on the console (user, 2026-12-10)
+1. App icon shows the "1" text (ch1.png is the digit text), not the medallion. ICON built it with `PM_DISC_ICON=1` from assets/us/effects/gfx/world/ch1.png. Find the real medallion image of the chapter card (src/effects/chapter_change.c, the display list D_0900BE40_3F7CA0.gfx.inc.c and the images it loads; TTYD uses effect_sys.tpl image 0, the Mario medallion: /home/andrew/Documents/GitHub/ttyd-3ds/tools/port3ds/make_disc_art.py), fix make_icon.py (3ds/tools/make_icon.py, ICON branch). Light blue background stays.
+2. Banner song: the notes are right but the timing is wrong, the song does not play back correctly. JINGLE captured the game's audio in Azahar with the disk sink at a reduced speed (`-S 34`, raw s16le stereo 44100, 3411968 bytes, song start at 7.96 s, cut 3.0 s). Cause open (GUESS: the capture timescale or gaps of the sink at 34%; docs of ttyd-3ds PORT_3DS_AUDIO.md:63 list stalls and gaps). Fix: capture at full speed, or render the sequence (76_310.bgm, SONG_CHAPTER_START 0x41) on the host with the game's own audio engine; check the cut length limit of bannertool (3 s used, real HOME limit unverified).
+3. CRASH when entering isk_03 (Dry Dry Ruins) persists, with KPAFIX in the build. It happens with 3D off. Leaving isk_02 by either exit crashes (both exits lead to isk_03: isk_02/main.c:4-5). The user passed these rooms on earlier builds, so it is a regression; the user rates the GPU flame (22ccc28660 and follow-ups) about 69% likely. ISK03 (read-only, 3 Azahar runs, no crash in Azahar) cleared by code read: flame buffer bounds and linear budget, BEHAVFIX statics (no isk rows), effect graphics cache, sky (66303033e6), DRAWFIX, tour changes. Ranked suspects: 22ccc28660 FLAMEGPU, 2a5929bb4c RUINS2 (isk_02 o1975 now drawn natively, nd_shape.c:784, nd_rnggeom.h; bounds OK), 66303033e6 sky. Not read: the Pokey mummy NPC teardown on exit (isk_02 npc.c:91-150), world.c:286 unbounded strcmp loop. NEXT STEP: once the game runs, pull the crash dump (`log --crash`, `files get @sd/3ds/PaperMario/crash.txt`), decode it with build3ds/lane-PUSHBUILD/pm_3ds.elf (3ds/tools/decode_dump.py), read the program counter. That names the fault; no more guessing from code alone.
+4. Intro: "Kamek" is Kammy; her purple lightning (EFFECT_LIGHTNING mode 2, snaking_static.c) shows a wrong transparent box (KAMEKFX fix is unproven). The intro was stretched in the native window: WIDE (in the console build) sets wide 1 / stretch 0 for the intro in Widescreen; unchecked by the user yet.
+5. kpa_32 GPU hang: KPAFIX is in the console build. Not tested on the console (docs/handoff/kpa32_gpu_hang.md).
 
-## Queue (orchestrator, 2026-12-09)
-Checked in the console tree fbe5d074be: none of the user list is implemented.
-- RUNNING (Haiku): ws_BANNER (transparent banner background, make_banner.py), ws_KPAFIX (kpa_32 option A: GPU copy of the flame mask to FCRAM).
-- QUEUED, needs a read first: HOME icon with the next chapter emblem (LaunchIcon.png, 3ds/CMakeLists.txt:533, ROM emblem asset not located);
-  HOME jingle (banner.wav is the kit placeholder chime, CMakeLists.txt:580; needs the SONG_CHAPTER_END/START audio rendered to wav);
-  widescreen for intro, title, demo, attract; intro audio desync; isk_03 crash; Dry Dry Ruins 3-spiny room; map walk; GPU-bound slow maps.
+## Queue (decisions the user has made or must make)
+- Shared updater UI (user decision): the TTYD-style updater (progress on the bottom screen, game paused behind the grey screen, shown whenever ctr-devkit devupdate is built in) is implemented ONCE in ctr-devkit and used by PM64 and TTYD through a small interface; no per-game copy. Design: build3ds/out/upddesign.md (untracked: copy it to docs/handoff if needed). Order: step 1 ctr-devkit (screen.c, DevUpdateScreen interface, fbtext shared lib; Haiku), step 2 TTYD adapter (Haiku), step 3 PM adapter (park point in pm_main.c:599-656, grey top via pm_gpu_menu_grey, bottom claim in pm_gpu_ui.c; risky: threads, QTM store, relaunch while parked; Sonnet, needs the user's OK).
+- Merge APTHOME and KAMEKFX (the user judges the box after a build) into a next build and push from the game.
+- DESYNC (intro picture behind the audio, Bowser scene in the Star Sanctum): by Azahar `fast` run the walker is the bottleneck (pm_wq_wait_walker 2.5-3.5 ms/step; 22 typed lists, 24 draws per step; load_impl 0.7 ms/step, GUESS rehash src_hash at pm_tex.c); the imgfx keyframe cache removes one ROM-read stall per animated sprite. Unproven on the console. Console measurement wanted: new game through the Bowser scene, 3D slider on and off, switches `pacestat prof profdisk=1 texstat loglevel=debug`, lines `prof f3000 w300 ph`, `c1d`, `pace:`, `fs1 skipped`, `sprcost`.
+- WIDE open: demo world viewport has a negative width (state_demo.c:247, :265, undecided); logo margin colour sampling not written (the logos' grey fill reaches the wide edges by pm_gpu_rect.c:163-164); title and intro 2D images only edge-extended.
+- APTHOME open: a failed APT limit set retries only on a later event (no timer).
+
+## Older open work
+- Map walk on the console: 191 of 412 maps measured (111 of the first 139 at 58 fps or more, 26 below 50, lowest 38.7 at nok_12); slow maps are GPU bound (median frame GPU time 16.4 ms L frame against 5.8 ms in full-speed maps; draw calls equal). Method: `warp=arn_02:0 story=ch0_toad_town stereo tourlist=@sdmc:/3ds/PaperMario/queue/rest.txt tourtime=3 prof=255`. Cause per slow map is OPEN.
+- 60 FPS "On" never drops the extra frame (pm_fpsmode.h pm_fps_iskip): slow maps run the game slower; "Dynamic" keeps game speed. GPU flame cost on the console is not measured (isk_03 old passes cost speed: 27.5 vs 30.3 steps/s).
+- Unverified on the console: EXITFIX (exit order), DRAWFIX (Club 64 sign, whale), tour ambient stop, flame size and both eyes.
+- Older items: ruins window haze (isk_01 o90, isk_02 o96, isk_04 o536), custom display lists with texture or geometry ops refused (kkj_03 candle lights), demo loop path and seed (pm_os.c:54), black screen at a devupdate restart (exit path, pm_main.c pm_shutdown), long black wait at map changes, HOME resume, ctr-devkit updater screen on the bottom screen during a push (see updater UI above), a data abort of build 8047, memcheck margin (above).
+- The user list: Club 64 logo and whale draw (DRAWFIX, unverified); map tour ambient sounds (fixed in QTMBUF, unverified).
