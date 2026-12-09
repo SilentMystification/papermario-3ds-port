@@ -3523,7 +3523,7 @@ static void nd_cgfx_one(s32 k, ModelCustomGfxBuilderFunc fn, s32 i) {
     nd_cgfx_rng[k] = nullptr;
     if (fn == nullptr && l == nullptr) return;
     nd_cgfx_rng[k] = nd_rec_mark();
-    nd_rec_cgfx(1); /* NAT6A */
+    nd_rec_cgfx((k & 1) ? 2 : 1); /* NAT6A; DRAWFIX: 1 pre, 2 post */
     if (fn != nullptr) fn(i);
     else nd_rec_list(l);
     nd_rec_cgfx(0); /* NAT6A */
@@ -3720,7 +3720,7 @@ void mdl_draw_vertex_copy(s32 copyIndex) {
     }
     { static unsigned vcn; if (vcn < 4u) { extern void pm_log(const char*, ...); vcn++; /* VCFIX proof line (debug tool) */
         pm_log("vcopy draw %d nu %u ntri %u", copyIndex, (unsigned)mlvc->dev[selector].nu, (unsigned)mlvc->dev[selector].ntri); } }
-    nd_rec_ndev(&mlvc->dev[selector]);
+    nd_rec_vcopy(&mlvc->dev[selector]); /* DRAWFIX: drawn with the state of the model */
 }
 
 void mdl_project_tex_coords(s32 modelID, const void* outGfx, Matrix4f arg2, Vtx* arg3) {

@@ -149,6 +149,44 @@ static void c_haze(void) { nd_rec_cgfx(1); gDPSetAlphaDither(gMainGfxPos++, G_AD
 static void c_tint(void) { nd_rec_cgfx(1); gDPSetRenderMode(gMainGfxPos++, G_RM_TEX_EDGE, G_RM_TEX_EDGE2); gDPSetEnvColor(gMainGfxPos++, 1, 2, 3, 4);
     gDPSetPrimColor(gMainGfxPos++, 0, 0, 5, 6, 7, 8); gDPSetCombineMode(gMainGfxPos++, G_CC_DECALRGBA, G_CC_DECALRGBA); nd_rec_cgfx(0); }
 static void c_tex(void) { nd_rec_cgfx(1); gSPTexture(gMainGfxPos++, 0x8000, 0x8000, 0, G_TX_RENDERTILE, G_ON); nd_rec_cgfx(0); }
+/* DRAWFIX: a vertex copy that a pre builder draws takes the state of the model record, not the state at the build (the whale body, the
+ * Club 64 sign). The model record names one draw range; its entry record holds the model's geometry and render mode. */
+static const uint32_t* rng_find(const uint32_t* p, const void* run) { /* the first NAPI record of run in the range at p */
+    for (unsigned i = 0; p && i < 256u; i++) {
+        const uint32_t h = p[0];
+        if (h >> 24 == NDC_END) break;
+        if (h >> 24 == NDC_JUMP) { p = (const uint32_t*)(uintptr_t)p[1]; continue; }
+        if (h >> 24 == NDC_NAPI && p[1] == (uint32_t)(uintptr_t)run) return p;
+        p += 2u + 2u * ((h >> 16) & 0xffu);
+    }
+    return 0;
+}
+static int vcopy_test(void) {
+    static const uint32_t list[2] = { ND_FS_W0(ND_FS_END, 0), 0 };
+    static uint32_t bind[6] = { ND_FS_W0(ND_FS_GEOM, 0), G_ZBUFFER | G_CULL_BACK, ND_FS_W0(ND_FS_OML, ND_FS_A_RENDERMODE), 0x00552078u, ND_FS_W0(ND_FS_END, 0), 0 };
+    static const NdNDev dev = { .list = list, .u = list, .nu = 0, .ntri = 20 };
+    static uint32_t rec[2 * G_PM_REC_WORDS];
+    gMainGfxPos = nd_rec_task();
+    const uint32_t* pre = nd_rec_mark();
+    nd_rec_cgfx(1); nd_rec_vcopy(&dev); nd_rec_cgfx(0);
+    nd_rec_end();
+    nd_ds.w.geom = G_FOG; nd_ds.w.omode_l = 0u; /* the state at the build, not the model's */
+    rec[0] = (uint32_t)G_PM_REC << 24; rec[1] = (uint32_t)(uintptr_t)bind; rec[22] = (uint32_t)(uintptr_t)pre;
+    for (int k = 0; k < 2; k++) { /* two models may run one range: each gets its own draw range */
+        const uint32_t* p = nd_rec_mark();
+        nd_rec_model(rec, G_PM_REC_WORDS);
+        if (p[0] >> 24 != NDC_MODEL || !p[2 + 27]) return 1;
+        const uint32_t* r = (const uint32_t*)(uintptr_t)p[2 + 27];
+        const uint32_t* ew = rng_find(r, (const void*)nd_ew_run);
+        const uint32_t* dr = rng_find(r, (const void*)nd_ndev_rec);
+        NdNDev d;
+        if (!ew || !dr || ew[2] != (G_ZBUFFER | G_CULL_BACK) || (ew[4] & ~7u) != 0x00552078u) return 2;
+        nd_ndev_unpack(&d, dr + 2);
+        if (d.u != list || d.ntri != 0) return 3;
+    }
+    if (rng_find(pre, (const void*)nd_ndev_rec)) return 4; /* the shared range holds no draw */
+    return 0;
+}
 void nd_sci_run(const uint32_t* r);
 void nd_omh_run(const uint32_t* r); /* NAT4J */
 void nd_epm_run(const uint32_t* r); /* NAT6C */
@@ -175,6 +213,7 @@ int main(void) {
     if (b.r != 1 || b.nmo != 1u || b.mo[0] >> 24 != ND_FS_OML || !b.hcb) { printf("stunit FAIL cgfx tint r %d nmo %u hcb %d\n", b.r, b.nmo, b.hcb); return 1; }
     run_one(c_tex, &b);
     if (b.r != 0) { printf("stunit FAIL cgfx tex\n"); return 1; } /* an op the model draw cannot follow stays refused */
+    { const int v = vcopy_test(); if (v) { printf("stunit FAIL vcopy %d\n", v); return 1; } } /* DRAWFIX */
     printf("stunit ok %u/%u\n", ok, n);
     return 0;
 }

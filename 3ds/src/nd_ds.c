@@ -459,6 +459,7 @@ void nd_ds_list(NdDs* s, const void* l, int depth) { ds_list_at(s, (uint32_t)(ui
 /* NST2b nd_ds_model (design_nstate.md section 5, row NST2b): the state units of one model record, in the order of rec_apply (nd_recs.c:72-103)
  * and rec_lights (nd_mtx_set.c:202). q: the record payload (pair Rk = q[2k], q[2k+1]). The R13 units (kept count q[26], from q[28]) and the
  * render mode pairs rm (nrm) go through unit. Left out: the matrix loads, the ranges (R11) and the billboard matrix (R8). */
+__attribute__((weak)) void nd_cg_draws(const uint32_t* rng) { (void)rng; } /* DRAWFIX: strong in nd_rec.c */
 __attribute__((weak)) uint32_t* nd_alt_open(void) { return NULL; } __attribute__((weak)) void nd_alt_close(uint32_t* br, uint32_t* ab) { (void)br; (void)ab; } __attribute__((weak)) void nd_rec_shreset(void) {} /* MCOPY2: strong in nd_rec.c */
 static void dm_u(NdDs* s, uint32_t w0, uint32_t w1, NdDsUnitFn unit) { if (unit) unit(s, w0, w1); else nd_ds_apply(s, w0, w1); } /* MCOPY2: no alt range */
 #define T(id, a, b) dm_u(s, ND_FS_W0(id, a), (b), NULL) /* NAT5B */
@@ -485,6 +486,7 @@ void nd_ds_model(NdDs* s, const uint32_t* q, const uint32_t* rm, unsigned nrm, N
     else if (f & 2u) { T(ND_FS_FOG, 0, q[8]); FOGP(q[11]); }
     nd_rec_shreset(); /* MCOPY2: the units before the pre range */
     if (q[22]) nd_ds_range(s, (const uint32_t*)(uintptr_t)q[22], NULL); /* NST2D: custom gfx pre (R11, nd_range_run) */
+    if (q[22]) nd_cg_draws((const uint32_t*)(uintptr_t)q[22]); /* DRAWFIX: the vertex copy draws of the pre range, with the state here */
     nd_rec_shreset(); /* MCOPY2 */
     if (q[18]) dm_u(s, q[18], q[19], NULL); /* NAT5B */
     if (q[20]) dm_u(s, q[20], q[21], NULL); /* NAT5B */
