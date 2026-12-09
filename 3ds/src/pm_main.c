@@ -933,6 +933,14 @@ static void dev_on_relaunch(void* user) {
     (void)user;
     pm_exit_request = 1; /* the main loop ends; the chainloader is already set (devupdate_prepare_relaunch) */
 }
+/* ESCRESTART: START+SELECT mode 3 (pm_wdog.c pm_esc_take, game thread). The next launch is this title with the devupdate switch
+ * word (an empty switch text after the "ctrdk:" prefix), so the new process starts the server (dev_start: devupdate_launched). The
+ * library's prepare step writes the args file (card I/O, raw FS) and sets the chainloader to this title (memory). No server is needed:
+ * the caller sets pm_exit_request, and the main loop ends as for dev_on_relaunch. */
+void pm_restart_self(void) {
+    devupdate_set_next_args("");
+    devupdate_prepare_relaunch();
+}
 /* ctr-devkit log names: latest.log is log.txt and previous.log is log.old (pm_log_init rotates them at boot). */
 static size_t dev_virtual_read(const char* rel, uint64_t off, void* out, size_t cap, uint64_t* total, void* user) {
     (void)user;

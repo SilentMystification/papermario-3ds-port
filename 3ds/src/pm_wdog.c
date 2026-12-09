@@ -8,6 +8,7 @@
 #include "pm_port.h"
 #include "pm_thread.h"
 #include "pm_build.h"
+#include "pm_escmode.h"
 
 extern volatile int pm_io_quiet; /* pm_log.c: set while the app is suspended or asleep */
 extern volatile unsigned pm_wd_quiet;
@@ -104,13 +105,20 @@ int pm_debug_value(const char* key, char* out, unsigned n);
 unsigned pm_frame_count(void); /* pm_main.c */
 /* ESCAPE2: game thread, once per loop pass. Runs the START+SELECT action the watchdog asked for: 1 Homebrew Menu (the loop ends, main returns
  * through pm_shutdown), 2 Quit (aptClearChainloader first: the close goes to the HOME Menu), 3 HOME Menu (aptJumpToHomeMenu, the game goes on). */
+#ifdef PM_DEVKIT
+void pm_restart_self(void); /* pm_main.c: the next launch is this title with the devupdate switch word */
+#endif
 void pm_esc_take(void) {
     int r = pm_esc_req;
     if (!r) return;
     pm_esc_req = 0;
     pm_log_evt("escape: taken, mode %s", pm_esc_name(r - 1));
-    if (r == 3) { aptJumpToHomeMenu(); return; }
-    if (r == 2) aptClearChainloader();
+    int a = pm_esc_action(r - 1);
+    if (a == PM_ESCA_HOME) { aptJumpToHomeMenu(); return; }
+    if (a == PM_ESCA_QUIT) aptClearChainloader();
+#ifdef PM_DEVKIT
+    if (a == PM_ESCA_RESTART) pm_restart_self(); /* ESCRESTART: sets the chainloader to this title; the exit below is the clean one */
+#endif
     pm_exit_request = 1;
 }
 static unsigned esc_n;
