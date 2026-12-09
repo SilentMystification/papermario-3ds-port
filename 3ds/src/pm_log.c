@@ -17,6 +17,7 @@
 #include "pm_romload.h"
 #include "pm_logfmt.h"
 #include "pm_livesrv.h"
+#include "pm_cpulim.h"
 
 #define RING 262144u /* LOGX1: 256 KB, a power of two (index = count % RING) */
 /* PI6: bytes waiting for log.txt (fb) and for the bottom console (cb). The writer copies into them, the sink thread writes them out.
@@ -1125,26 +1126,35 @@ static int start_writer(int id, int core) {
 /* CPULIM-UI: app core 1 time limit. pm_cpu_game_value = value the game set last (HUD), pm_cpu_state 0 = ok, -1 = the last call failed. */
 volatile int pm_cpu_game_value = 30;
 volatile int pm_cpu_state;
-static int cpu_game = 80;
-static int cpu_now = -1;
+/* APTHOME: cpu_st holds the state the pure decision needs (pm_cpulim.h). Every event computes the wanted value and applies it at once,
+ * with no cache: the OS may change the limit, so an equal value is set again. Hook and exit run on the game thread, so no lock. */
+static PmCpuSt cpu_st = {0, 0, 0, 80};
 static aptHookCookie cpu_cookie;
 
 static Result cpu_apply(int v, const char* why) {
     Result r = APT_SetAppCpuTimeLimit((u32)v);
     pm_log("cpu limit: set %d (%s) result %08lx", v, why, (unsigned long)r);
-    if (R_SUCCEEDED(r)) { cpu_now = v; if (v == cpu_game) pm_cpu_game_value = v; pm_cpu_state = 0; }
+    if (R_SUCCEEDED(r)) { if (v == cpu_st.game) pm_cpu_game_value = v; pm_cpu_state = 0; }
     else pm_cpu_state = -1;
     return r;
 }
 
-/* N3DSCPU: the N3DS keeps the start value at sleep, wake and exit. HOME sets 30 on both. Set in pm_log_start. The O3DS keeps the limit switch below. */
-static int cpu_keep_n3ds;
-static void cpu_hold(const char* tag, int v, const char* why) {
-    if (cpu_keep_n3ds) { pm_log("%s: cpu limit kept (N3DS)", tag); return; }
-    cpu_apply(v, why);
+/* APTHOME: a failed set is retried once at once. An 80 that fails again drops to 79 (the start rule). A failure left over is
+ * retried by the next event, which always sets its wanted value. */
+static void cpu_set(int v, const char* why) {
+    Result r = cpu_apply(v, why);
+    if (R_FAILED(r)) r = cpu_apply(v, "retry");
+    if (R_FAILED(r) && v == 80 && cpu_st.game == 80) { cpu_st.game = 79; cpu_apply(79, "game value 79"); }
 }
 
-/* Hook runs in the thread that calls aptMainLoop (the game thread). HOME suspend sets 30 first on both consoles, restore sets the game value. Sleep, wake and exit change the limit on the O3DS only. */
+/* N3DSCPU: the N3DS keeps the start value at sleep, wake and exit. HOME sets 30 on both. Set in pm_log_start. The O3DS keeps the limit switch below. */
+static void cpu_event(int ev, const char* tag, const char* why) {
+    int want = pm_cpu_event(&cpu_st, ev);
+    if (cpu_st.n3ds && ev != PM_CPU_SUSPEND && ev != PM_CPU_RESTORE) { pm_log("%s: cpu limit kept (N3DS)", tag); return; }
+    cpu_set(want, why);
+}
+
+/* Hook runs in the thread that calls aptMainLoop (the game thread). HOME suspend sets 30 first on both consoles, restore sets the game value at once. Sleep, wake and exit change the limit on the O3DS only. */
 /* PT68: while the app is suspended or asleep no thread of ours may touch the SD card, the network or the console. The console freezes when the
  * log writer (fsync, soc) or the flash thread runs into a sleeping system module. The hook drains the queue and syncs the file first, then sets
  * the gate. The writer and the flash thread idle while it is set. Lines logged after the gate stay in the queue until the gate opens. */
@@ -1257,7 +1267,7 @@ static void sleep_enter_hook(void) {
     pm_wd_slept = 1; /* SLP2: the audio and render joins are bounded from now on */
     pm_log("sleep: enter");
     quiet_enter("sleep", "sleep");
-    cpu_hold("sleep", 30, "sleep");
+    cpu_event(PM_CPU_SLEEP, "sleep", "sleep");
 }
 
 /* APT wake: the gate opens first, then the audio job and the render queue are joined (bounded). Channels are set up again only when both are idle. */
@@ -1295,7 +1305,7 @@ static void wake_hook(void) {
         pm_dspa_rearm();
         pm_log("sleep: audio resumed, %u ms", ms_since(t0));
     } else pm_log("sleep: audio not resumed, %s timeout, %u ms", a ? "audio join" : "render sync", ms_since(t0));
-    cpu_hold("wake", cpu_game, "wake");
+    cpu_event(PM_CPU_WAKE, "wake", "wake");
 }
 
 int pm_lg_quiesce_ms(unsigned ms); /* pm_logic.c */
@@ -1309,7 +1319,7 @@ static void cpu_hook(APT_HookType h, void* param) {
     (void)param;
     if (h == APTHOOK_ONSUSPEND || h == APTHOOK_ONSLEEP || h == APTHOOK_ONEXIT) { /* CORE2C-3: the logic thread stops at a step boundary first (game thread only) */
         const char* hk = h == APTHOOK_ONSUSPEND ? "home" : h == APTHOOK_ONSLEEP ? "sleep" : "exit";
-        if (h == APTHOOK_ONSUSPEND) { pm_wd_quiet = 1; cpu_apply(30, "HOME press"); } /* the watchdog stays quiet while the hook waits; HOMECPU: the HOME menu gets core 1 first */
+        if (h == APTHOOK_ONSUSPEND) { pm_wd_quiet = 1; cpu_event(PM_CPU_SUSPEND, "home", "HOME press"); } /* the watchdog stays quiet while the hook waits; HOMECPU: the HOME menu gets core 1 first */
         unsigned long long tq = svcGetSystemTick();
         pm_log("%s: quiesce start", hk);
         hook_idle = pm_lg_quiesce_ms(HOOK_QUIESCE_MS) == 0;
@@ -1321,20 +1331,20 @@ static void cpu_hook(APT_HookType h, void* param) {
     case APTHOOK_ONSLEEP: sleep_enter_hook(); break;
     case APTHOOK_ONRESTORE:
         pm_apt_regs_lost = 1;
+        cpu_event(PM_CPU_RESTORE, "home", "HOME menu closed"); /* APTHOME: the game value comes before any wait in this hook */
         io_gate(0);
         pm_wd_quiet = 0;
         pm_step_timed(PM_STEP_FLASH, notes_step, NULL, 400); /* SLEEP1: the HOME notes go to crash.txt now, bounded */
-        cpu_apply(cpu_game, "HOME menu closed");
         break;
     case APTHOOK_ONWAKEUP: pm_apt_regs_lost = 1; wake_hook(); break;
-    case APTHOOK_ONEXIT: pm_audio_drain(3); if (hook_idle) pm_flash_flush("exit hook"); else pm_log("exit: flush skipped, logic not idle"); if (cpu_now != 30) cpu_hold("exit", 30, "exit"); break;
+    case APTHOOK_ONEXIT: pm_audio_drain(3); if (hook_idle) pm_flash_flush("exit hook"); else pm_log("exit: flush skipped, logic not idle"); cpu_event(PM_CPU_EXIT, "exit", "exit"); break;
     default: break;
     }
 }
 
 /* Called once at normal exit (main), after the game thread ended. */
 void pm_cpu_limit_exit(void) {
-    if (cpu_now != 30 && cpu_now != -1) cpu_hold("exit", 30, "exit (main)");
+    cpu_event(PM_CPU_EXIT, "exit", "exit (main)");
 }
 
 /* Start the writer thread. Call once, after pm_log_init. */
@@ -1353,15 +1363,15 @@ void pm_log_start(void) {
     {
         bool n3 = false;
         APT_CheckNew3DS(&n3);
-        cpu_keep_n3ds = n3;
+        cpu_st.n3ds = n3;
         pm_log("cpu limit: N3DS %d (start value kept at HOME, sleep and exit)", n3);
         int lim = 80;
         char v[16];
         if (pm_debug_value("cpulimit", v, sizeof v)) { lim = atoi(v); if (lim < 5 || lim > 80) lim = 30; }
-        cpu_game = lim;
+        cpu_st.game = lim;
         Result r = cpu_apply(lim, "start");
         if (R_FAILED(r) && lim == 80) {
-            cpu_game = 79;
+            cpu_st.game = 79;
             r = cpu_apply(79, "start retry");
         }
         if (R_FAILED(r)) pm_cpu_state = -1; /* HUD marker: the call failed */
