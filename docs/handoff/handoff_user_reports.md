@@ -33,6 +33,12 @@ hardware tests and pushes.
 7. An older logic thread data abort (build 8047) has no cause.
 8. memcheck on o3ds_xl: margin 210 KB, limit 256 KB.
 
+## Running list from the user (open)
+- Club 64 logo does not render properly (row DRAWFIX).
+- Whale cutscene: the whale does not render, only eyes and tongue (row DRAWFIX).
+- Map tour: ambient sounds of the left map continue (tour step does not call play_ambient_sounds).
+- Black screen at a devupdate restart (exit path; watchdog stands down during exit).
+
 ## To verify on the console (user)
 Flame size and both eyes in isk_03, hammer spam, file select turn with 3D, isk_02 front bricks, no GPU hang in long 3D play, QTM row,
 sound effects (first strike), pause dim, screens.
