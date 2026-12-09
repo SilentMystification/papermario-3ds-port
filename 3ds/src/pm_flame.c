@@ -75,10 +75,20 @@ static int build(void) {
     return 1;
 }
 
+/* KPAB debug words. flame4: attribute 0 is a stride-4 copy of the mask (entry n = mask byte n, the other bytes 0), written by the CPU after
+ * a GX copy wait; the shader and the values are unchanged. flamelin: the pass list goes to a linear FCRAM buffer, not the frame list.
+ * With neither word the pass is as before (stride 1 copy in mask_lin, frame list). */
+enum { LIN_BYTES = 0x4000 };
+static uint8_t* mask_x4;
+static uint8_t* lin_slot[4];
+static unsigned lin_n;
+static uint8_t* a0_ptr;
+static unsigned a0_stride = 1;
+
 static void mesh_bind(const NdFlameVtx* v) {
     C3D_BufInfo bi;
     BufInfo_Init(&bi);
-    BufInfo_Add(&bi, mask_lin, 1, 1, 0x0); /* the copy of the mask in FCRAM (step_draw), stride 1 as before */
+    BufInfo_Add(&bi, a0_ptr, a0_stride, 1, 0x0); /* the mask copy in FCRAM (regs_put or flame4), stride 1 as before */
     BufInfo_Add(&bi, v, sizeof *v, 2, 0x21);
     C3D_SetBufInfo(&bi);
 }
@@ -138,6 +148,38 @@ void pm_flame_gpu_frame(void) {
     if (live) pm_tex_set_offscreen(OFFT_FLAME, D_800B32E0, NDFL_W, &mask_tex[cur], 1, NDFL_W, NDFL_H);
 }
 
+/* the side pass with the KPAB words (flame4, flamelin): the attribute 0 buffer of the draws and the list buffer of the pass */
+static int flame_pass(void) {
+    if (PMDL("flame4")) {
+        if (!mask_x4) {
+            mask_x4 = pm_linear_memalign(NDFL_PIX * 16, 16);
+            if (!mask_x4) { pm_log_e("flame4: no linear memory"); return 0; }
+            memset(mask_x4, 0, NDFL_PIX * 16); /* only the entries 4n are written below: the others stay 0 */
+        }
+        pm_gpu_begin_wait();
+        GX_TextureCopy(mask_tex[cur].data, 0, (u32*)mask_lin, 0, NDFL_PIX * 4, 8);
+        pm_gx_drain(); /* the copy is in the GPU queue: the CPU reads it after the GPU has run it */
+        for (unsigned n = 0; n < NDFL_PIX * 4; n++) mask_x4[4 * n] = fresh ? 0 : mask_lin[n]; /* fresh: the pass clears the target first */
+        GSPGPU_FlushDataCache(mask_x4, NDFL_PIX * 16);
+        a0_ptr = mask_x4;
+        a0_stride = 4;
+    } else {
+        a0_ptr = mask_lin;
+        a0_stride = 1;
+    }
+    if (PMDL("flamelin")) {
+        if (!lin_slot[0])
+            for (int i = 0; i < 4; i++) lin_slot[i] = pm_linear_memalign(LIN_BYTES, 16);
+        if (lin_slot[0] && lin_slot[1] && lin_slot[2] && lin_slot[3]) {
+            pm_gpu_side_cmd = (u32*)lin_slot[lin_n++ & 3u];
+            pm_gpu_side_cmd_words = LIN_BYTES / 4;
+        }
+    }
+    const int ok = pm_gpu_side_pass(step_draw);
+    pm_gpu_side_cmd = NULL;
+    return ok;
+}
+
 /* Switch flamevec (debug): once, before the first step, the GPU runs the 8 frames of 3ds/tests/flame/n64_isk03.bin (copied to the SD card as
  * flamevec.bin), each mask is read back and compared with the N64 bytes. Then 128 more steps (every noise scroll) are written to
  * flamegpu.bin after the seed mask, for the host model (nd_flame_test --gpu). Each read back waits for the GPU. */
@@ -162,7 +204,7 @@ static __attribute__((cold, noinline)) void vec_test(void) {
         uint32_t ult = 0;
         if (i < 8) memcpy(&ult, p, 4);
         step_phase = i < 8 ? ult >> 2 : (unsigned)(i - 7);
-        if (!pm_gpu_side_pass(step_draw)) { pm_log_e("flamevec: no pass"); break; }
+        if (!flame_pass()) { pm_log_e("flamevec: no pass"); break; }
         GX_TextureCopy(mask_tex[cur].data, 0, buf, 0, NDFL_PIX * 4, 8);
         pm_gx_drain();
         GSPGPU_InvalidateDataCache(buf, NDFL_PIX * 4);
@@ -201,7 +243,7 @@ void pm_flame_gpu_step(unsigned phase) {
     static int tested;
     if (PMDL("flamevec") && !tested++) vec_test();
     step_phase = phase;
-    if (!pm_gpu_side_pass(step_draw)) return;
+    if (!flame_pass()) return;
     live = 1;
     pm_flame_gpu_frame();
 }
