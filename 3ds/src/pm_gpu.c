@@ -2447,10 +2447,6 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
     oc.pass++;
     w = stride <= 64 ? 64 : PM_OFF_W; /* X02: the darkness stencil is 64 x 64: 16 KB of VRAM, not 512 KB */
     h = stride <= 64 ? 64 : PM_OFF_H;
-    if (i < OFF_ALL && i >= OFF_P && gs.offs[i].last != pm_frame_count()) { /* FX2a: a kept 8 bit image, back in this frame with last frame's pixels */
-        gs.offs[i].last = pm_frame_count();
-        pm_tex_set_offscreen(i, base, (unsigned)stride, &gs.offs[i].tex, siz, gs.offs[i].w, gs.offs[i].h);
-    }
     if (i == OFF_ALL) {
         if (stride > 64 && siz != 2) { /* R4: a full slot is RGBA5551, it can hold only a 16 bit image. Other sizes draw on the screen. */
             static int n_r4;
@@ -2458,10 +2454,9 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
             return 0;
         }
         if (siz == 1 && stride <= 64) {
-            /* FX2a: the flame writes D_800B32E0 from its own last frame, so 8 bit images keep their slot and pixels. A slot not named in this frame is taken over. */
+            /* FX2a: 8 bit images have their own two slots (64 x 64, RGBA8). */
             int k;
             for (k = OFF_P; k < OFF_ALL && gs.offs[k].base; k++) {}
-            if (k == OFF_ALL) for (k = OFF_P; k < OFF_ALL && gs.offs[k].last == pm_frame_count(); k++) {}
             if (k == OFF_ALL) { pm_log_w("FX2a: more than 2 8 bit images in one frame, the rest draw on the screen"); return 0; }
             i = k;
         } else if (w == 64 && off_sused >= OFF_S) {
@@ -2508,7 +2503,6 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
         gs.offs[i].base = base;
         gs.offs[i].siz = siz;
         gs.offs[i].stride = (unsigned)stride;
-        gs.offs[i].last = pm_frame_count();
         /* F07-7: the wide grab slot starts at screen column 0, game x 0 is column 40: a read at cfb + x finds column 40 + x */
         pm_tex_set_offscreen(i, (pm_wout && siz == 2 && stride == 320 && pm_is_cfb(base)) ? (const u8*)base - 80 : base, (unsigned)stride, &gs.offs[i].tex, siz, gs.offs[i].w, gs.offs[i].h);
     }
@@ -3190,7 +3184,10 @@ void pm_gpu_begin_wait(void) {
     if ((off_mask_f || off_sused) && off_trace_n++ < 400) pm_log_d("offuse f%u full %d mask %x small %d", pm_frame_count(), off_used, off_mask_f, off_sused); /* VRAM3 trace */
     off_mask_f = 0;
     off_dump();
-    for (int k = 0; k < OFF_P; k++) gs.offs[k].base = NULL; /* FX2a: the 8 bit slots keep their base */
+    /* FLAMESIZE, replay rule: no off-screen image keeps its pixels into the next frame. The right eye (sr_replay) and the 60 FPS key copy run the
+     * frame's passes a second time, so a pass that started from last frame's pixels would step twice. Each slot is cleared at its first use.
+     * An effect that feeds on its own last frame runs on the CPU (nd_flame.c). Host test: 3ds/tests/host.d/flamesize_replay.sh. */
+    for (int k = 0; k < OFF_ALL; k++) gs.offs[k].base = NULL;
     off_used = off_sused = 0;
     prev_done = 0; /* GAMEOVER: the old frame slot went with the slots */
     gs.off_active = 0;

@@ -47,9 +47,9 @@ typedef struct __attribute__((aligned(32))) NdBatch { /* PERF2 step 3: 32-aligne
     unsigned ring_fr, ring_done; /* frame stamp of the ring; the last frame the GPU finished (W4) */
 } NdBatch;
 extern NdBatch nb;
-enum { OFF_N = 3, OFF_S = 4, OFF_P = OFF_N + OFF_S, OFF_ALL = OFF_P + 2 }; /* FX2a: slots OFF_P and OFF_P + 1 are the 8 bit images (flame), they keep their pixels from frame to frame like the N64 memory */ /* V05b: slots 0..OFF_N-1 are full size, the next OFF_S are 64 x 64. A slot keeps its size for good: a render target is never deleted in a frame. */ /* R5: OFF_N 4 to 3 (one full image, 512 KiB, back to the texture cache). OFF_S stays 4. */
+enum { OFF_N = 3, OFF_S = 4, OFF_P = OFF_N + OFF_S, OFF_ALL = OFF_P + 2 }; /* FX2a: slots OFF_P and OFF_P + 1 are the 8 bit images. No slot keeps its pixels from frame to frame (pm_gpu.c, replay rule). */ /* V05b: slots 0..OFF_N-1 are full size, the next OFF_S are 64 x 64. A slot keeps its size for good: a render target is never deleted in a frame. */ /* R5: OFF_N 4 to 3 (one full image, 512 KiB, back to the texture cache). OFF_S stays 4. */
 /* V05: one off-screen colour image (a render target that a later draw samples) */
-typedef struct { C3D_Tex tex; C3D_RenderTarget* rt; const void* base; int w, h, siz; unsigned stride; unsigned last; C3D_Tex snap; int snap_ready; int hdr, snap_hdr; } PmOffImg;
+typedef struct { C3D_Tex tex; C3D_RenderTarget* rt; const void* base; int w, h, siz; unsigned stride; C3D_Tex snap; int snap_ready; int hdr, snap_hdr; } PmOffImg;
 /* The render state of pm_gpu.c that the batch close, the setters, the rectangle queue and the ring share: one struct, so a draw reads it from one base address. */
 typedef struct __attribute__((aligned(32))) PmGpuSt { /* PERF2 step 3: 32-aligned; the per-draw render fields come first */
     int gpu_ok, gpu_vtx_on, gv4_on; /* citro3d is up; the raw Vtx ring exists; the pm4 palette program is usable */
