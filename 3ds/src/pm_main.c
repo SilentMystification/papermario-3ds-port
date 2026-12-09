@@ -1045,7 +1045,6 @@ static void dev_start(void) {
         dc.soc_buffer_size = soc_bytes;
     }
     dc.on_relaunch = dev_on_relaunch;
-    dc.allow_reboot = true; /* dev recovery: devupdate.py reboot takes the console back into the game when the GPU is dead (this block is dev builds only) */
     dc.log = dev_log;
     dc.screen = &dev_screen; /* UPDSCREEN */
     int32_t rc = devupdate_start(&dc);
