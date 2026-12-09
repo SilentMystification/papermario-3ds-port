@@ -39,7 +39,7 @@ CACHE=${PM_CACHE:-on}
 ASSET_DIRS="assets/us ver/us/build"
 CODE_DIRS="3ds/CMakeLists.txt 3ds/effects.cmake 3ds/battle.cmake 3ds/maps.cmake 3ds/map_syms.lds LaunchIcon.png 3ds/ld 3ds/shaders 3ds/rsf 3ds/stub_include 3ds/include 3ds/src 3ds/tools/cov.d 3ds/tools/fprof_exclude.txt src include"
 # CTRDK: the kit sources the build reads (git submodule libs/ctr-devkit); absent (a scratch tree without the submodule) they stay out.
-[ -f libs/ctr-devkit/devupdate/devupdate.c ] && CODE_DIRS="$CODE_DIRS libs/ctr-devkit/include libs/ctr-devkit/devupdate libs/ctr-devkit/cmake"
+[ -f libs/ctr-devkit/devupdate/devupdate.c ] && CODE_DIRS="$CODE_DIRS libs/ctr-devkit/include libs/ctr-devkit/devupdate libs/ctr-devkit/cmake libs/ctr-devkit/crash/fbtext.c"
 # PM_DEVKIT=0: a build without the ctr-devkit devupdate code and without the CIA.
 PM_DEVKIT_V=${PM_DEVKIT:-1}
 # The build key covers the code dirs, the build recipe and this script.

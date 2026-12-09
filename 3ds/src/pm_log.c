@@ -49,6 +49,7 @@ static char switches[256];
 
 /* L01 measurement: lines and bytes logged. */
 static unsigned st_lines, st_bytes, st_prev_lines, st_prev_bytes;
+extern volatile int pm_upd_claim; /* pm_gpu_ui.c: UPDSCREEN */
 static int con_up; /* the bottom console exists: the sink thread prints cb (lines logged before that wait in cb) */
 static LightLock con_lock; /* the bottom screen console (stdout) is not thread safe: writer, HUD and console setup take this */
 static int writer_on;
@@ -851,7 +852,7 @@ static void out_batch(const char* dk, int dn, const char* lv, int ln, const char
         if (d > wr_sock_max) wr_sock_max = d;
     }
     /* The console (bottom screen text, slow) is for a reader on the device: the sink thread prints cb at 10 per second. */
-    if (cn > 0 && !pm_menu_open) cb_put(cs, (unsigned)cn); /* PT69: the open menu owns the console */
+    if (cn > 0 && !pm_menu_open && !pm_upd_claim) cb_put(cs, (unsigned)cn); /* PT69: the open menu owns the console */
 }
 
 /* Sink thread: file and console, every 100 ms. Never runs while the app is suspended (pm_io_quiet, PT68). */
@@ -875,7 +876,7 @@ static void con_flush(void) {
     unsigned n = 0;
     if (!con_up) return; /* lines wait in cb until the console exists */
     LightLock_Lock(&fb_lock);
-    if (pm_menu_open) cb_n = 0;
+    if (pm_menu_open || pm_upd_claim) cb_n = 0;
     else { n = cb_n; memcpy(cw, cb, n); cb_n = 0; }
     LightLock_Unlock(&fb_lock);
     if (n) { cf_copy++; if (!pm_menu_open) cf_nomenu++; }
@@ -885,7 +886,8 @@ static void con_flush(void) {
         LightLock_Lock(&con_lock); /* PT65: the log goes on while the menu is open (it owns rows 3 to 14) */
         /* B1: the menu test is under con_lock. pm_menu_set draws the menu under this lock, so a batch copied before the open is dropped here
          * and never written over the menu (the stale log text). late_con: writes with the menu open (0 after this rule). */
-        if (pm_menu_open) late_drop++;
+        if (pm_upd_claim) { /* UPDSCREEN: dropped, the line is in the file and the live log */ }
+        else if (pm_menu_open) late_drop++;
         else {
             fwrite(cw, 1, n, stdout);
             fflush(stdout);
