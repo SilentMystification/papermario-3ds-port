@@ -532,15 +532,15 @@ if(EXISTS "/out/disc_art/icon.png")
     set(PM_ICON_PNG "/out/disc_art/icon.png")
 endif()
 ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh"
-    NAME "Paper Mario 64 3D"
-    DESCRIPTION "Paper Mario 64 3D"
+    NAME "Paper Mario 64 3DS"
+    DESCRIPTION "Paper Mario 64 3DS"
     AUTHOR "Dadrewster569"
     ICON "${PM_ICON_PNG}"
 )
 # The installed title (CIA): HOME Menu and FBI show the name and the description.
 ctr_generate_smdh("${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh"
-    NAME "Paper Mario 64 3D"
-    DESCRIPTION "Paper Mario 64 3D"
+    NAME "Paper Mario 64 3DS"
+    DESCRIPTION "Paper Mario 64 3DS"
     AUTHOR "Dadrewster569"
     ICON "${PM_ICON_PNG}"
 )
