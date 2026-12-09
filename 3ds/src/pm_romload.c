@@ -124,6 +124,7 @@ void pm_rs_need_slow(unsigned addr, unsigned len) {
             if (!blocked) { blocked = 1; t0 = svcGetSystemTick(); }
             if (st == 0) {
                 if (rs_claim(c)) __atomic_add_fetch(&rs_demand, 1, __ATOMIC_RELAXED);
+                if (rs_stop) svcSleepThread(1000000LL); /* EXITFIX: a stopping stream hands the chunk back to 0: do not spin on it */
                 continue;
             }
             if (st == 3) {
