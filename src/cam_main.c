@@ -5,6 +5,7 @@
 #include "camera.h"
 #include "nd_geo.h"
 #include "nd.h"
+#include "pm_vpwide.h" /* WIDEVP */
 
 extern int pm_wide; /* F07-2 */
 extern int pm_wout, pm_stretch; /* FSUI2: pm_gpu.c */
@@ -478,8 +479,8 @@ Camera* initialize_next_camera(CameraInitData* initData) {
 void set_cam_viewport(s16 id, s16 x, s16 y, s16 width, s16 height) {
     Camera* camera = &gCameras[id];
 
-    if (pm_wide && (id == CAM_DEFAULT || id == CAM_BATTLE) && x == 12 && y == 20 && width == 296 && height == 200) {
-        x = 0; y = 0; width = 320; height = 240; /* PT53, PT54 */
+    if (pm_vp_wide_full(pm_wide, id == CAM_DEFAULT || id == CAM_BATTLE, x, y, width, height)) {
+        x = 0; y = 0; width = 320; height = 240; /* PT53, PT54; WIDEVP: title and logos (12 28 296 184) too */
     }
 
     camera->viewportW = width;

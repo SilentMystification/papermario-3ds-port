@@ -6,6 +6,7 @@ F="-m32 -w -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=
 N=/tmp/tattlear; rm -rf $N $N/seed; mkdir -p $N/seed $N/seed2
 printf '#define NAMESPACE t
 #include "common.h"
+#include "pm_vpwide.h"
 extern int pm_wide;
 extern int pm_wout, pm_stretch;
 ' > $N/ext.c

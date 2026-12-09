@@ -275,13 +275,12 @@ static s32 is_chapter_map(void) {
 void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch) {
     extern int pm_wide_cfg, pm_stretch_cfg;
     s32 n43;
-    if (mode == GAME_MODE_INTRO) {
-        *wide = 0; *stretch = 1;
+    if (mode == GAME_MODE_INTRO) { /* WIDEINTRO: Widescreen follows the setting; Native and Fullscreen keep 0 1 (UA10) */
+        *wide = pm_wide_cfg; *stretch = !*wide;
         return;
     }
-    /* F07-5: logos, title and file select keep 4:3; WIDE3: the chapter screen keeps 4:3 */
-    n43 = mode == GAME_MODE_DEMO || gGameStatusPtr->demoState != DEMO_STATE_NONE ||
-        mode == GAME_MODE_LOGOS || mode == GAME_MODE_TITLE_SCREEN || mode == GAME_MODE_LANGUAGE_SELECT || mode == GAME_MODE_END_LANGUAGE_SELECT ||
+    /* WIDEINTRO: logos, title, demo and attract loop follow the user setting (wide or Fullscreen out path); file select, language select and the chapter screen keep 4:3 (F07-5, WIDE3) */
+    n43 = mode == GAME_MODE_LANGUAGE_SELECT || mode == GAME_MODE_END_LANGUAGE_SELECT ||
         mode == GAME_MODE_FILE_SELECT || mode == GAME_MODE_END_FILE_SELECT || is_chapter_map();
     *wide = pm_wide_cfg && !n43;
     *stretch = pm_stretch_cfg && !*wide && !n43;
