@@ -2826,6 +2826,8 @@ void pm_gpu_off_end(void) {
  * their own list, then the pass as a list of its own, then every shadow of GPU state is dropped so the next list writes all state it uses.
  * Two command list splits, no wait for the GPU. draw() binds its own render target and changes no state of citro3d that sr_force_all and the
  * rebind below do not write again. Host test: 3ds/tests/host.d/flamesize_replay.sh. */
+u32* pm_gpu_side_cmd; /* FLAMELIN: linear buffer for the next side pass list, NULL = the frame list */
+u32 pm_gpu_side_cmd_words;
 int pm_gpu_side_pass(void (*draw)(void)) {
     pm_gpu_begin_wait();
     if (!gs.gpu_ok || !(gs.gpu_vtx_on && gs.gv4_on)) return 0;
@@ -2834,8 +2836,13 @@ int pm_gpu_side_pass(void (*draw)(void)) {
     pm_gx_room();
     split_frame();
     sr_take(); /* the records hold the draws before the pass */
+    /* FLAMELIN: the pass list is written into the given linear buffer, not the frame command list (QTM). The split below submits it. */
+    u32 *sv_adr = NULL, sv_size = 0, sv_off = 0;
+    const int lin = pm_gpu_side_cmd != NULL;
+    if (lin) { GPUCMD_GetBuffer(&sv_adr, &sv_size, &sv_off); GPUCMD_SetBuffer(pm_gpu_side_cmd, pm_gpu_side_cmd_words, 0); }
     draw();
     gpu_flush_written(); rd_sync(); C3D_FrameSplit(GX_CMDLIST_FLUSH); sc_spl++;
+    if (lin) GPUCMD_SetBuffer(sv_adr, sv_size, sv_off); /* the frame list continues where it stood */
     sr_from = ic_from = kc_from = ((gxCmdQueue_s*)&__C3D_Context)->numEntries; /* the pass list is in no record */
     sr_force_all();
     if (gs.off_active) C3D_FrameDrawOn(gs.offs[gs.off_cur].rt);
