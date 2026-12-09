@@ -1,5 +1,0 @@
-# ws_JINGLEFIX: HOME jingle timing is wrong (Haiku)
-Worktree build3ds/wt/JINGLEFIX, branch JINGLEFIX (from PUSHBUILD 2196ddc16c, it holds the JINGLE merge). Read CLAUDE.md, then this page.
-FAULT (console, user report): the banner tune is the right song but the note timing is wrong. Cause (fact from the earlier hand-back): the wav was captured from an Azahar run at -S 34 speed, not at real speed.
-WISH: the song that plays between chapters (SONG_CHAPTER_START 0x41, include/enums.h:346-347). The user asked: extract the audio from the game files, do not record it through Azahar.
-TASK: 1 Read 3ds/tools/make_jingle.py and build.sh JINGLE block (build3ds/out/jingle_raw.raw). 2 Produce the wav at true speed: either render the BGM on the host from the ROM data (find the seq player and the instrument bank in src/audio and 3ds/src; a host renderer may exist in 3ds/tools) or capture at -S 100 real speed. Check the raw sample rate against the length in seconds from the BGM length: print both. 3 Banner wav limit: read bannertool usage and cut or fade at the limit; print the length. 4 Build, host tests, commit, hand back ONE message: hash, method, sample rate, seconds.
