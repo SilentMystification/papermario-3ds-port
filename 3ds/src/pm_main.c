@@ -14,6 +14,8 @@
 #include "pm_fpsmode.h"
 #include "pm_thread.h"
 #include "pm_crash_page.h"
+#include "pm_devtext.h" /* DEVSTATE */
+void pm_dev_poll(void); /* DEVSTATE: the ctrdev state note, defined below (game thread) */
 #ifdef PM_DEVKIT
 #include "ctrdk/devupdate.h"
 #endif
@@ -610,6 +612,7 @@ void pm_frame_loop(void) {
         static int top_after_due; static unsigned top_after_k;
         PM_WD_PHASE(2);
         pm_log_poll();
+        pm_dev_poll(); /* DEVSTATE */
         pm_esc_take(); /* ESCAPE2: the START+SELECT request of the watchdog */
         if (pm_menu_open) pm_lg_quiesce(); /* CORE2C-3: the menu reads and writes game state in the pad scan: the logic is idle */
         pm_pad_scan();
@@ -917,6 +920,38 @@ static void pm_boot_report(void) {
 }
 
 #ifdef PM_DEVKIT
+/* DEVSTATE: the ctrdev state. dev_base is set by dev_start (OFF_SWITCH, START_FAIL or LISTENING); pm_dev_line adds the live
+ * address (gethostid), so the bottom screen (pm_gpu_ui.c frame_draw) and the log show the same text. dev_note logs it at boot and
+ * when it changes (pm_dev_poll, game thread, about once a second of loop passes). */
+#define PM_DEV_PORT 5050 /* the port of dev_start (dc.port): the ctr-devkit default */
+static int dev_base = PM_DEV_OFF_SWITCH;
+static uint32_t dev_rc;
+static char dev_last[40];
+void pm_dev_line(char* out, size_t n) { /* sink thread too: reads only */
+    int st = PM_DEV_OFF_SWITCH;
+    uint32_t ip = 0;
+#ifdef PM_DEVKIT
+    st = dev_base;
+    if (st == PM_DEV_LISTENING) {
+        ip = (uint32_t)gethostid();
+        st = pm_dev_state(st, ip);
+    }
+#endif
+    pm_dev_text(out, n, st, dev_rc, ip, PM_DEV_PORT);
+}
+static void dev_note(void) { /* game thread: the line goes to log.txt at level 0 when it changes */
+    char t[40];
+    pm_dev_line(t, sizeof t);
+    if (strcmp(t, dev_last) == 0) return;
+    snprintf(dev_last, sizeof dev_last, "%s", t);
+    pm_log_e("%s", t);
+}
+void pm_dev_poll(void) {
+    static unsigned k;
+    if (++k % 60u) return;
+    dev_note();
+}
+
 /* CTRDK: ctr-devkit devupdate (docs/CTR_DEVKIT.md). A development server on TCP 5050: `devupdate.py push <cia>` installs a CIA
  * through AM and relaunches the title. It starts only when the launch has the switch word `devupdate`, or when devupdate itself
  * relaunched this process (so the chain of pushes goes on). It never runs in a plain launch. The relaunch is the normal clean
@@ -972,6 +1007,7 @@ static void dev_start(void) {
     dc.files_dir = "queue"; /* sdmc:/3ds/PaperMario/queue: the only folder the PC can write (files, queue commands) */
     dc.files_ro_dir = "sdmc:/3ds/PaperMario"; /* files get @/latest.log and @/previous.log, served by dev_virtual_read */
     dc.virtual_read = dev_virtual_read;
+    dc.port = PM_DEV_PORT;
     unsigned soc_bytes = 0;
     void* soc = pm_soc_buffer(&soc_bytes); /* libctru socInit needs a normal-heap block (pm_mem.c HW1); the malloc heap here is linear */
     if (soc != NULL && soc_bytes >= 0x20000) {
@@ -982,6 +1018,8 @@ static void dev_start(void) {
     dc.log = dev_log;
     int32_t rc = devupdate_start(&dc);
     dev_up = rc == 0;
+    dev_base = rc == 0 ? PM_DEV_LISTENING : PM_DEV_START_FAIL; /* DEVSTATE */
+    dev_rc = (uint32_t)rc;
     if (rc != 0) pm_log_e("devupdate: start failed %08lx", (unsigned long)rc);
 }
 #endif
@@ -1023,6 +1061,7 @@ static void game_thread(void* arg) {
 #ifdef PM_DEVKIT
     dev_start();
 #endif
+    dev_note(); /* DEVSTATE: the ctrdev line once at boot */
     pm_log_bench();
     pm_wd_start();
     pm_fpscr_setup("game");

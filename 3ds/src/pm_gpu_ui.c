@@ -127,7 +127,9 @@ void pm_gpu_hud(const char* line0, const char* stats, char (*mem)[40], const cha
 
 /* BOTLAYOUT: the separator, the log header and the footer. Absolute rows (ANSI), window the whole screen while they print, then the log window again.
  * The separator is 39 columns: a 40th column would wrap. */
-static void frame_draw(PrintConsole* c) {
+void pm_dev_line(char* out, size_t n); /* pm_main.c: the ctrdev state text (pm_devtext.h) */
+static char dev_drawn[40]; /* DEVSTATE: the ctrdev line last drawn (hud_flush compares it each pass) */
+static void frame_draw(PrintConsole* c, const char* dev) {
     char sep[40], top[40], panel[40], live[24];
     memset(sep, '-', 39);
     sep[39] = 0;
@@ -138,8 +140,10 @@ static void frame_draw(PrintConsole* c) {
     consoleSetWindow(c, 0, 0, 40, 30);
     printf("\x1b[%d;1H\x1b[0m%s", LOG_TOP - 2, top);
     printf("\x1b[%d;1H\x1b[0m%-39s", LOG_TOP - 1, panel);
-    printf("\x1b[27;1H\x1b[0m%s", sep);
-    printf("\x1b[30;1H%39s", "");
+    printf("\x1b[%d;1H\x1b[0m%s", PM_BOT_SEP_ROW, sep);
+    printf("\x1b[%d;1H\x1b[0m%-39.39s", PM_BOT_DEV_ROW, dev); /* DEVSTATE: the ctrdev line */
+    printf("\x1b[%d;1H%39s", PM_BOT_LAST_ROW, "");
+    snprintf(dev_drawn, sizeof dev_drawn, "%s", dev);
     consoleSetWindow(c, 1, LOG_TOP, 40, LOG_ROWS);
     frame_key = pm_log_header_key();
     frame_lay = LAY_KEY;
@@ -161,7 +165,9 @@ void pm_gpu_hud_flush(void) {
     PrintConsole* c = &bottom_con;
     int cx, cy, wx, wy, ww, wh;
     int hud = hud_new, foot = foot_new;
-    int frame = frame_key != pm_log_header_key() || frame_lay != LAY_KEY;
+    char dev[40];
+    pm_dev_line(dev, sizeof dev);
+    int frame = frame_key != pm_log_header_key() || frame_lay != LAY_KEY || strcmp(dev, dev_drawn) != 0;
     int lay = frame_lay != LAY_KEY; /* the layout changed (poshud or stats row), the log window and cursor restart at its top */
     if (!(hud || foot || frame) || !c->consoleInitialised) return;
     pm_con_lock();
@@ -187,10 +193,10 @@ void pm_gpu_hud_flush(void) {
     }
     if (foot) { /* BOTLAYOUT: footer rows 28 and 29 */
         consoleSetWindow(c, 0, 0, 40, 30);
-        printf("\x1b[28;1H\x1b[0m%-39.39s", foot_row[0]);
-        printf("\x1b[29;1H\x1b[0m%-39.39s", foot_row[1]);
+        printf("\x1b[%d;1H\x1b[0m%-39.39s", PM_BOT_MAP_ROW, foot_row[0]);
+        printf("\x1b[%d;1H\x1b[0m%-39.39s", PM_BOT_SYS_ROW, foot_row[1]);
     }
-    if (frame) frame_draw(c);
+    if (frame) frame_draw(c, dev);
     if (lay) { wx = 1; wy = LOG_TOP; ww = 40; wh = LOG_ROWS; cx = 1; cy = 1; }
     consoleSetWindow(c, wx, wy, ww, wh);
     c->cursorX = cx;
