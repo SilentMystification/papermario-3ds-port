@@ -1309,12 +1309,45 @@ ImgFXAnimHeader* imgfx_load_anim(ImgFXState* state) {
     return anim;
 }
 
+/* DESYNC: the keyframes of an anim type are constant ROM data. Reading them at every update (dma_copy, a ROM read) made the logic thread wait
+ * for the walk of the last frame (rom_read drain, pm_os.c), so with the 7 spirit captures of the Bowser scene a step cost logic + walk instead of
+ * the larger of the two. A type whose whole keyframe set fits the pool is read once, swapped, and used in place (same bytes as the read per update). */
+static ImgFXVtx imgfx_kf_pool[1536]; /* 18 KB */
+static unsigned imgfx_kf_used;
+static ImgFXVtx* imgfx_kf_set[ND_IMGFX_N];
+static u8 imgfx_kf_refused[ND_IMGFX_N];
+
+static ImgFXVtx* imgfx_keyframes(ImgFXState* state, ImgFXAnimHeader* header) {
+    const unsigned type = (unsigned)state->ints.anim.type;
+    unsigned n;
+    u8* romStart;
+
+    if (type >= ND_IMGFX_N || imgfx_kf_refused[type]) {
+        return nullptr;
+    }
+    if (imgfx_kf_set[type] != nullptr) {
+        return imgfx_kf_set[type];
+    }
+    n = (unsigned)header->vtxCount * (unsigned)header->keyframesCount;
+    if (n == 0 || n > ARRAY_COUNT(imgfx_kf_pool) - imgfx_kf_used) {
+        imgfx_kf_refused[type] = 1;
+        return nullptr;
+    }
+    romStart = (u8*)((s32)imgfx_data_ROM_START + (s32) header->keyframesOffset);
+    dma_copy(romStart, romStart + n * sizeof(ImgFXVtx), &imgfx_kf_pool[imgfx_kf_used]);
+    imgfx_swap_keyframe(&imgfx_kf_pool[imgfx_kf_used], n);
+    imgfx_kf_set[type] = &imgfx_kf_pool[imgfx_kf_used];
+    imgfx_kf_used += n;
+    return imgfx_kf_set[type];
+}
+
 void imgfx_mesh_anim_update(ImgFXState* state) {
     s32 absKeyframeInterval;
     s32 nextKeyIdx;
     s32 curKeyIdx;
     ImgFXVtx* curKeyframe = nullptr;
     ImgFXVtx* nextKeyframe = nullptr;
+    ImgFXVtx* kfSet;
     s32 keyframeInterval = state->ints.anim.interval;
     s32 animStep = state->ints.anim.step;
     s32 curSubframe = state->floats.anim.curFrame;
@@ -1358,20 +1391,29 @@ void imgfx_mesh_anim_update(ImgFXState* state) {
     }
 
     // find the current + next keyframe vertex data
-    curKeyframe = heap_malloc(header->vtxCount * sizeof(ImgFXVtx));
-    if (curKeyframe == nullptr) {
-        extern void pm_log(const char* fmt, ...); extern void pm_log_e(const char* fmt, ...); extern void pm_log_w(const char* fmt, ...); extern void pm_log_d(const char* fmt, ...);
-        pm_log_e("imgfx anim alloc failed vtx %d type %d", header->vtxCount, state->ints.anim.type);
-        return;
-    }
-    romStart = (u8*)((s32)imgfx_data_ROM_START + (s32) header->keyframesOffset + curKeyIdx * header->vtxCount * sizeof(ImgFXVtx));
-    dma_copy(romStart, romStart + header->vtxCount * sizeof(ImgFXVtx), curKeyframe);
-    imgfx_swap_keyframe(curKeyframe, header->vtxCount);
-    if (keyframeInterval > 1) {
-        nextKeyframe = heap_malloc(header->vtxCount * sizeof(*nextKeyframe));
-        romStart = (u8*)((s32)imgfx_data_ROM_START + (s32) header->keyframesOffset + nextKeyIdx * header->vtxCount * sizeof(ImgFXVtx));
-        dma_copy(romStart, romStart + header->vtxCount * sizeof(ImgFXVtx), nextKeyframe);
-        imgfx_swap_keyframe(nextKeyframe, header->vtxCount);
+    kfSet = (curKeyIdx >= 0 && curKeyIdx < header->keyframesCount && nextKeyIdx >= 0 && nextKeyIdx < header->keyframesCount) ? imgfx_keyframes(state, header) : nullptr;
+    if (kfSet != nullptr) {
+        curKeyframe = kfSet + curKeyIdx * header->vtxCount;
+        if (keyframeInterval > 1) {
+            nextKeyframe = kfSet + nextKeyIdx * header->vtxCount;
+        }
+    } else {
+        curKeyframe = heap_malloc(header->vtxCount * sizeof(ImgFXVtx));
+        if (curKeyframe == nullptr) {
+            extern void pm_log(const char* fmt, ...); extern void pm_log_e(const char* fmt, ...); extern void pm_log_w(const char* fmt, ...); extern void pm_log_d(const char* fmt, ...);
+            pm_log_e("imgfx anim alloc failed vtx %d type %d", header->vtxCount, state->ints.anim.type);
+            return;
+        }
+        romStart = (u8*)((s32)imgfx_data_ROM_START + (s32) header->keyframesOffset + curKeyIdx * header->vtxCount * sizeof(ImgFXVtx));
+        dma_copy(romStart, romStart + header->vtxCount * sizeof(ImgFXVtx), curKeyframe);
+        imgfx_swap_keyframe(curKeyframe, header->vtxCount);
+        if (keyframeInterval > 1) {
+            nextKeyframe = heap_malloc(header->vtxCount * sizeof(*nextKeyframe));
+            romStart = (u8*)((s32)imgfx_data_ROM_START + (s32) header->keyframesOffset + nextKeyIdx * header->vtxCount * sizeof(ImgFXVtx));
+            dma_copy(romStart, romStart + header->vtxCount * sizeof(ImgFXVtx), nextKeyframe);
+            imgfx_swap_keyframe(nextKeyframe, header->vtxCount);
+        }
+
     }
 
     lerpAlpha = (f32) curSubframe / (f32) keyframeInterval;
@@ -1436,9 +1478,11 @@ void imgfx_mesh_anim_update(ImgFXState* state) {
     state->firstVtxIdx = 0;
     state->lastVtxIdx = header->vtxCount - 1;
 
-    heap_free(curKeyframe);
-    if (nextKeyframe != nullptr) {
-        heap_free(nextKeyframe);
+    if (kfSet == nullptr) {
+        heap_free(curKeyframe);
+        if (nextKeyframe != nullptr) {
+            heap_free(nextKeyframe);
+        }
     }
 
     if (animStep == 0 || gGameStatusPtr->frameCounter % animStep != 0) {
