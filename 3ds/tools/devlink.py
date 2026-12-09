@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """devlink.py IP [devupdate.py arguments...]
 Waits up to 60 s for the console dev server (TCP 5050), then runs devupdate.py with --ip IP --transport dev and the arguments.
-A 3DS in Wi-Fi power save can miss a broadcast ARP request, so one connect try fails with "No route to host". This tool tries
-once per second and sends a UDP packet each round (a second chance for ARP). It prints each failure reason once, then the result."""
+One connect try is no proof. This tool tries once per second for 60 s (DEVLINK_SECONDS), prints each failure reason once, then runs devupdate.py."""
 import glob, os, socket, subprocess, sys, time
 ip = sys.argv[1]
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))

@@ -30,7 +30,7 @@
 - fps and stutter: `prof f<n> w<n> at` lines (prof profile only). Ingest: `python 3ds/tools/bench.py ingest build3ds/hw_live_log_<octet>.txt --bench <name> --host o3ds --build <N>`.
 
 ## Failure table
-- `No route to host` / ARP INCOMPLETE on 5050: the console missed the broadcast ARP (Wi-Fi power save) or the game is hung. Run `python3 3ds/tools/devlink.py <ip> <args>` (60 s retry). Then read FTP port 5000 (`ftplib`, login anonymous) for debug3ds.txt and log.txt. `Connection refused` means the console answers and no server listens: read log.txt for `devupdate` and the `ctrdev` panel line.
+- `No route to host` / ARP INCOMPLETE / `Connection refused` on 5050: the user's word that the console works is fact. The fault is in the tool call or the command. Run `python3 3ds/tools/devlink.py <ip> <args>` (60 s retry), then read FTP port 5000 (`ftplib`, anonymous) for debug3ds.txt and log.txt. Refused = the console answers and the game listens on no port: read log.txt for `devupdate` and the `ctrdev` panel line. Never write a network cause.
 - `no answer to the netloader broadcast from this PC`: the probe, not the console. Use go.ps1 `push o|n` (it passes -ip). Retry at once.
 - `attempt 1: no response for 15s (console never answered)`: a 3dslink handshake timeout. The tool retries 3 times. Wait for attempt 2 and 3.
 - `Connection to <ip> failed` three times, after an earlier push in the same session: the earlier game may still run on the console and no netloader listens. Tell the user that one fact. Push again when the user says so.
