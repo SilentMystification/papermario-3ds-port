@@ -1049,24 +1049,37 @@ static void game_thread(void* arg) {
  * Called after the game thread ended, that is after aptMainLoop returned false (also for the APT exit request from HOME). */
 
 static void wq_fini(void* a) { (void)a; C3D_Fini(); }
+/* EXITFIX: the stage of the exit, read by the watchdog (pm_wdog.c). Each step sets it and counts one step in pm_wd_prog. */
+#define EXIT_STAGE(s) do { pm_wd_exit_stage = (s); pm_wd_prog++; } while (0)
 static void pm_shutdown(void) {
     static int done;
     if (done) return;
     done = 1;
+    EXIT_STAGE("audio join");
     pm_audio_join_at(0); /* EXITFIX: the audio job ends before the ROM stream stops */
+    EXIT_STAGE("rom stream stop");
     pm_rom_stream_stop(); /* BOOT: the loader ends before the services it reads through go away */
 #ifdef PM_DEVKIT
     if (dev_up) { dev_up = 0; devupdate_stop(); } /* CTRDK: the server thread and its sockets end before the log's socket and the heap */
 #endif
+    EXIT_STAGE("flash flush");
     if (pm_crash_exit) pm_flash_crash_flush(); else pm_flash_flush("exit");
+    EXIT_STAGE("log stop");
     pm_log("exit: audio job done, saving flushed, shutting down ndsp, citro3d, gfx, soc");
     if (pm_crash_exit) pm_log_crash_close(); else pm_log_stop(); /* CRASHEXIT: the crash flush holds the drain lock */ /* write what is left, then stop the writer thread. The last log line. */
+    EXIT_STAGE("flash stop");
     pm_flash_stop(); /* EXITFIX: the flush thread ends before the core 1 limit drops */
+    EXIT_STAGE("wd quiet");
     pm_wd_quiet = 1; /* EXITFIX: no watchdog note is written after this */
+    EXIT_STAGE("core 1 limit");
     pm_cpu_limit_exit(); /* CPULIM-UI: core 1 limit back to 30 */
+    EXIT_STAGE("audio shutdown");
     pm_audio_shutdown();
+    EXIT_STAGE("citro3d");
     pm_wq_call(wq_fini, NULL, 0); /* CORE2-3a: the walker owns citro3d */
+    EXIT_STAGE("gfx exit");
     gfxExit();
+    EXIT_STAGE("soc exit");
     pm_log_soc_exit();
 }
 

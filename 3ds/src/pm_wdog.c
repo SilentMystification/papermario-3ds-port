@@ -14,6 +14,7 @@ extern volatile unsigned pm_wd_quiet;
 extern volatile int pm_crash_exit; /* pm_main.c CRASHEXIT */
 
 volatile unsigned pm_wd_prog;  /* the game loop adds 1 per iteration and per drawn step */
+const char* volatile pm_wd_exit_stage; /* EXITFIX: the exit step, set by pm_shutdown (pm_main.c) */
 volatile unsigned pm_wd_evt[4]; /* the last script step: Evt, first line, next line, opcode */
 volatile unsigned pm_wd_sub; /* the last numbered call of step_game_loop (src/main_loop.c PM_WDSUB) */
 volatile unsigned pm_wd_phase; /* the last stage the game loop entered, see names below */
@@ -174,6 +175,20 @@ static void wd_main(void* arg) {
                 pm_exit_process();
             }
             continue;
+        }
+        { /* EXITFIX: a shutdown stage that stays the same for 3 s is noted once. After the core 1 limit drop (pm_wd_quiet) nothing is written. */
+            static const char* seen_stage;
+            static unsigned same_s;
+            static int stage_noted;
+            const char* st = pm_wd_exit_stage;
+            if (st && st == seen_stage) {
+                if (!stage_noted && !pm_wd_quiet && ++same_s >= 3) {
+                    char eb[120];
+                    int en = snprintf(eb, sizeof eb, "watchdog: exit stalled in %s %u s\n", st, same_s);
+                    wd_note(eb, en);
+                    stage_noted = 1;
+                }
+            } else { seen_stage = st; same_s = 0; stage_noted = 0; }
         }
         unsigned p = pm_wd_prog;
         if (pm_wd_asleep) { /* SLP2: a long sleep is not a hang. Note it every 10 s, never end the process: the wake may come later. */
