@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include "pm_port.h"
+#include "pm_qtm.h"
 #include "pm_fpsmode.h"
 #include "pm_thread.h"
 #include "pm_crash_page.h"
@@ -89,7 +90,7 @@ static void crash_page_draw(const char* const* lines, int n) {
     memset(fb, 0, (size_t)pw * lw * 3);
     struct CrashPx c = { fb, pw, ((int)lw - PM_CRASH_PAGE_W) / 2 };
     pm_crash_page_render(crash_px_set, &c, lines, n);
-    GSPGPU_FlushDataCache(fb, (u32)pw * lw * 3);
+    pm_fb_store(fb, (u32)pw * lw * 3); /* QTM or linear: the CPU writes are stored before the swap */
     gfxScreenSwapBuffers(GFX_TOP, false);
 }
 

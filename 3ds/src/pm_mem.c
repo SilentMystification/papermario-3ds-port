@@ -245,8 +245,8 @@ void pm_mem_hud(char out[4][40]) {
     { /* QTM row: New 3DS only. used = bytes in real use at the last frame end, peak = the most since boot. */
         extern int pm_qtm_available(void);
         extern void pm_gpu_qtm_fill_get(unsigned* last, unsigned* peak);
-        extern unsigned pm_gpu_qtmfb_bytes(void); /* qtmfb: the bottom buffer in QTM, in real use all the time */
-        if (pm_qtm_available()) { unsigned fl_, fp_; pm_gpu_qtm_fill_get(&fl_, &fp_); fl_ += pm_gpu_qtmfb_bytes(); fp_ += pm_gpu_qtmfb_bytes(); snprintf(out[1], 40, "QTM  used %4u/2048K peak %4u", fl_ >> 10, fp_ >> 10); }
+        extern unsigned pm_gpu_qtm_fb_bytes(void); /* the framebuffers in QTM (top and bottom blocks), in real use all the time */
+        if (pm_qtm_available()) { unsigned fl_, fp_; pm_gpu_qtm_fill_get(&fl_, &fp_); fl_ += pm_gpu_qtm_fb_bytes(); fp_ += pm_gpu_qtm_fb_bytes(); snprintf(out[1], 40, "QTM  used %4u/2048K peak %4u", fl_ >> 10, fp_ >> 10); }
         else out[1][0] = 0;
     }
     { /* VRAM row: all VRAM used (6144 KB total less vramSpaceFree) and the texture cache used / budget, KB. */

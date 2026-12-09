@@ -350,3 +350,7 @@
 2026-12-09T06:09:10,RUINS2,c99f5af1d8021c25ee804093a13936e293c45137ad3c51f0b892e1bcc5b2cdbb,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_01:0 story=ch0_toad_town det cheats=nobattle,end,0,matched rpend
 2026-12-09T06:09:10,RUINS2,c99f5af1d8021c25ee804093a13936e293c45137ad3c51f0b892e1bcc5b2cdbb,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det cheats=nobattle,start,,
 2026-12-09T06:09:42,RUINS2,c99f5af1d8021c25ee804093a13936e293c45137ad3c51f0b892e1bcc5b2cdbb,x=build3ds/lane-RUINS2/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town det cheats=nobattle,end,0,matched rpend
+2026-12-09T10:41:56,QTMFB2,97ebb1248c6037a88d545282f8adf4dd89236b4d49ad42be50a5f094098a132c,x=build3ds/lane-QTMBUF/pm_3ds.3dsx d=,start,,
+2026-12-09T10:42:33,QTMFB2,97ebb1248c6037a88d545282f8adf4dd89236b4d49ad42be50a5f094098a132c,x=build3ds/lane-QTMBUF/pm_3ds.3dsx d=,end,0,matched glyph f900
+2026-12-09T10:42:45,QTMFB2,97ebb1248c6037a88d545282f8adf4dd89236b4d49ad42be50a5f094098a132c,x=build3ds/lane-QTMBUF/pm_3ds.3dsx d=,start,,
+2026-12-09T10:43:22,QTMFB2,97ebb1248c6037a88d545282f8adf4dd89236b4d49ad42be50a5f094098a132c,x=build3ds/lane-QTMBUF/pm_3ds.3dsx d=,end,0,matched glyph f900

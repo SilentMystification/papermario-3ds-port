@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "pm_linear.h"
 #include "pm_qtm.h"
+#include "pm_port.h"
 
 void* __real_linearAlloc(size_t size);
 void* __real_linearMemAlign(size_t size, size_t align);
@@ -13,9 +14,12 @@ void* __real_linearRealloc(void* p, size_t size);
 
 /* QTM: citro3d allocates its command buffer itself. pm_gpu_init sets pm_linear_qtm_want to that size around C3D_Init. */
 unsigned pm_linear_qtm_want;
-/* qtmfb: libctru allocates the two bottom buffers in gfxInitDefault (320x240 BGR8, 230400 bytes each). pm_gpu_init sets the size and 2 around that call only. */
-unsigned pm_linear_qtm_fb_bytes;
-int pm_linear_qtm_fb_n;
+/* QTM framebuffers: gfxInit(BGR8, RGB565) in pm_gpu_init allocates, in this order, two top blocks (576000 bytes each: 400x240x3 for both eyes)
+ * and two bottom blocks (153600 bytes each: 320x240x2). pm_gpu_init sets the size and the count of each block size around that call only.
+ * pm_linear_qtm_fb_took is the sum of the blocks that came from QTM (the HUD row). */
+unsigned pm_linear_qtm_fb_bytes[2];
+int pm_linear_qtm_fb_n[2];
+unsigned pm_linear_qtm_fb_took;
 
 static LightLock lin_lock; /* zero is unlocked: _LOCK_T is int32_t and LightLock_Init sets 0 */
 
@@ -49,11 +53,15 @@ void* __wrap_linearAlloc(size_t size) {
         pm_linear_qtm_want = 0;
         void* q = pm_qtm_alloc(size, 128);
         if (q) return q;
+        pm_log_evt("qtm: command buffer not in QTM");
     }
-    if (size && size == pm_linear_qtm_fb_bytes && pm_linear_qtm_fb_n > 0) {
-        pm_linear_qtm_fb_n--;
-        void* q = pm_qtm_alloc(size, 128);
-        if (q) return q;
+    for (int i = 0; i < 2; i++) {
+        if (size && size == pm_linear_qtm_fb_bytes[i] && pm_linear_qtm_fb_n[i] > 0) {
+            pm_linear_qtm_fb_n[i]--;
+            void* q = pm_qtm_alloc(size, 128);
+            if (q) { pm_linear_qtm_fb_took += (unsigned)size; return q; }
+            pm_log_evt("qtm: %s framebuffer not in QTM", i == 0 ? "top" : "bottom");
+        }
     }
     return pm_linear_alloc(size);
 }

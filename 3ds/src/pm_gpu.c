@@ -292,57 +292,58 @@ static int grab_bind, grab_dy0, grab_dy1, grab_n, grab_split;
 static void ndunit_scan(void); /* switch ndunit */
 static void sh_clear(void);
 static int want_clear; /* see below */
-/* QTM first (New 3DS with the mapping), else the linear heap. Only for buffers the CPU writes and the PICA reads, that are never freed. */
-enum { PM_CMDBUF_BYTES = 0x180000 };
-/* qtmfb (debug switch): the bottom screen buffers are in QTM. The command list is 1 MiB then, so the 2 MiB of QTM hold the two bottom buffers too. */
-enum { PM_QTMFB_BYTES = 320 * 240 * 3 }; /* one bottom buffer, BGR8 as gfxInitDefault sets it */
-static int qtmfb_sw_v = -1; /* read once (pm_debug_has) */
-static int qtmfb_sw(void) { if (qtmfb_sw_v < 0) qtmfb_sw_v = pm_debug_has("qtmfb") ? 1 : 0; return qtmfb_sw_v; }
-static int qtmfb_in; /* the bottom buffers are in QTM (set after gfxInitDefault) */
-static u64 qtmfb_t0; /* the system tick at pm_gpu_init: the probe is about 2 s after it */
-static unsigned pm_cmd_bytes(void) { return qtmfb_sw() ? 0x100000u : PM_CMDBUF_BYTES; }
-unsigned pm_gpu_qtmfb_bytes(void) { return qtmfb_in ? PM_QTMFB_BYTES : 0u; } /* the HUD QTM row (pm_mem.c) */
+/* QTM layout (New 3DS, 2 MiB), when pm_qtm_available(): the command list 512 KB, the two top framebuffers (576000 bytes each, both eyes),
+ * the two bottom framebuffers (153600 bytes each, RGB565). Sum 1983488 of 2097152. Everything else, the vertex ring, the static vertices and
+ * both index buffers, is linear. Without QTM the command list is 1.5 MB in linear. */
+extern unsigned pm_linear_qtm_fb_took; /* pm_linear.c: the framebuffer bytes that came from QTM */
+enum { PM_CMDBUF_BYTES = 0x180000, PM_CMDBUF_QTM_BYTES = 0x80000 };
+enum { PM_TOPFB_BYTES = 400 * 240 * 3 * 2, PM_BOTFB_BYTES = 320 * 240 * 2 }; /* one block each: top both eyes BGR8, bottom RGB565 */
+static unsigned pm_cmd_bytes(void) { return pm_qtm_available() ? PM_CMDBUF_QTM_BYTES : PM_CMDBUF_BYTES; }
+static int in_qtm(const void* p) { return p && (uintptr_t)p - PM_QTM_VADDR < PM_QTM_BYTES; }
+/* A QTM framebuffer: the CPU writes are stored before the screen reads them, and the CPU reads after the GPU are invalidated first. A linear
+ * framebuffer keeps the GSP call it had. */
+void pm_fb_store(const void* p, unsigned n) {
+    if (in_qtm(p)) svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n);
+    else GSPGPU_FlushDataCache(p, n);
+}
+void pm_fb_inv(const void* p, unsigned n) {
+    if (in_qtm(p)) svcInvalidateProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n);
+    else GSPGPU_InvalidateDataCache(p, n);
+}
+static int fb_qtm_on; /* set after gfxInit: some framebuffer block is in QTM */
+unsigned pm_gpu_qtm_fb_bytes(void) { return fb_qtm_on ? pm_linear_qtm_fb_took : 0u; } /* the HUD QTM row (pm_mem.c): the framebuffers in QTM */
 /* HUD: the QTM bytes in real use. qtm_fill_snap runs before the main frame's C3D_FrameEnd, when the ring still holds this frame. */
 static unsigned qtm_cmd_on; /* the command list is in QTM (set after C3D_Init) */
 static unsigned qtm_fill_last, qtm_fill_peak; /* bytes at the last frame end, and the peak since boot */
-static u8* qtmfb_bottom(void) {
-    u16 w = 0, h = 0;
-    u8* fb = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &w, &h);
-    return (fb && (uintptr_t)fb - PM_QTM_VADDR < PM_QTM_BYTES) ? fb : NULL;
-}
-/* qtmfb probe: once, about 2 s after boot, the bottom framebuffer address registers and the QTM physical address we want. */
-static void qtmfb_probe(void) {
-    static int done;
-    if (done || !qtmfb_sw() || svcGetSystemTick() - qtmfb_t0 < 2u * 268123480u) return;
-    done = 1;
-    u32 r0 = 0, r1 = 0;
-    u8* fb = qtmfb_bottom();
-    GSPGPU_ReadHWRegs(0x1EF00568u, &r0, 4); /* LCD bottom framebuffer A, first address */
-    GSPGPU_ReadHWRegs(0x1EF00594u, &r1, 4); /* LCD bottom framebuffer B, first address */
-    pm_log_evt("qtmfb: reg %08x %08x want %08x", (unsigned)r0, (unsigned)r1, fb ? (unsigned)(PM_QTM_PADDR + ((uintptr_t)fb - PM_QTM_VADDR)) : 0u);
-}
-/* qtmfb: libctru's console flushes the bottom buffer on every print (gfxFlushBuffers, --wrap in CMakeLists.txt). A QTM buffer is stored first:
- * the GSP flush below is for the linear heap. */
+/* libctru's console flushes the bottom framebuffer on every print (gfxFlushBuffers, --wrap in CMakeLists.txt). The top screen is stored too
+ * (both eyes): the pause grey writes it. Only the QTM blocks are stored here; the linear ones keep the GSP flush of their writers. */
 void __real_gfxFlushBuffers(void);
 void __wrap_gfxFlushBuffers(void) {
-    if (qtmfb_in) { u8* fb = qtmfb_bottom(); if (fb) pm_fl_dc(fb, PM_QTMFB_BYTES); }
+    if (fb_qtm_on) {
+        u16 w = 0, h = 0;
+        u8* fb = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &w, &h);
+        if (in_qtm(fb)) pm_fb_store(fb, PM_BOTFB_BYTES);
+        fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w, &h);
+        if (in_qtm(fb)) pm_fb_store(fb, (unsigned)w * h * 3u);
+        fb = gfxGetFramebuffer(GFX_TOP, GFX_RIGHT, &w, &h);
+        if (in_qtm(fb)) pm_fb_store(fb, (unsigned)w * h * 3u);
+    }
     __real_gfxFlushBuffers();
 }
 static void qtm_fill_snap(void) {
     unsigned f = 0;
-    qtmfb_probe();
-    if (qtm_cmd_on) f += (unsigned)(C3D_GetCmdBufUsage() * (float)pm_cmd_bytes());
-    if (nb.gring && (uintptr_t)nb.gring - PM_QTM_VADDR < PM_QTM_BYTES) f += (nb.gring_n + gstat_n) * 16u;
+    if (qtm_cmd_on) f += (unsigned)(C3D_GetCmdBufUsage() * (float)pm_cmd_bytes()); /* the framebuffers are added by pm_gpu_qtm_fb_bytes */
     qtm_fill_last = f;
     if (f > qtm_fill_peak) qtm_fill_peak = f;
 }
 void pm_gpu_qtm_fill_get(unsigned* last, unsigned* peak) { *last = qtm_fill_last; *peak = qtm_fill_peak; }
-static __attribute__((cold, noinline)) void* qtm_or_linear(const char* what, unsigned bytes) {
-    void* q = pm_qtm_alloc(bytes, 128);
-    void* p = q ? q : pm_linear_alloc(bytes);
-    pm_log_w("qtm: %s %u KB in %s", what, bytes >> 10, q ? "QTM" : p ? "linear" : "nothing (alloc failed)");
+static __attribute__((cold, noinline)) void* lin_buf(const char* what, unsigned bytes) {
+    void* p = pm_linear_alloc(bytes);
+    pm_log_w("linear: %s %u KB %s", what, bytes >> 10, p ? "ok" : "alloc failed");
     return p;
 }
+/* gfxInit with the bottom in RGB565: 153600 bytes per bottom block (the console sets the same format, so consoleInit does not reallocate). */
+static void pm_gfx_init(void) { gfxInit(GSP_BGR8_OES, GSP_RGB565_OES, false); }
 /* GV0 and KICK1: the GPU reads the vertex pool, the raw Vtx ring and the index ring when it runs the command list. Everything written since the last
  * flush goes out of the data cache before every C3D_FrameSplit and at the end of the frame (GSPGPU_FlushDataCache is one call to the GSP, so each
  * range is flushed once). gring_fl and gidx_fl mark what is flushed. They restart at pm_gpu_begin. */
@@ -2024,19 +2025,25 @@ static void pm_gpu_init_w(void) {
     pm_wide = pm_wide_cfg = (pm_debug_has("wide") || pm_opt.wide == 1) && !pm_debug_has("nowide"); /* nowide: 4:3 layout with wide set in options.ini */
     pm_stretch_cfg = pm_opt.wide == 2 || pm_debug_has("fullscr"); pm_stretch = pm_stretch_cfg && !pm_wide; pm_wout = pm_wide || pm_stretch; /* MENUGEN: Fullscreen = pm_wide 0 and stretch 1 */
     pm_log("gpu: wide=%d stretch=%d", pm_wide, pm_stretch);
-    extern unsigned pm_linear_qtm_want, pm_linear_qtm_fb_bytes, pm_qtm_used(void);
-    extern int pm_linear_qtm_fb_n;
-    qtmfb_t0 = svcGetSystemTick();
-    /* qtmfb: the two bottom buffers take the first two blocks of their size in QTM. The want ends with gfxInitDefault. */
-    if (qtmfb_sw()) { pm_linear_qtm_fb_bytes = PM_QTMFB_BYTES; pm_linear_qtm_fb_n = 2; }
-    gfxInitDefault();
-    pm_linear_qtm_fb_bytes = 0; pm_linear_qtm_fb_n = 0;
-    if (qtmfb_sw()) { qtmfb_in = qtmfb_bottom() != NULL; pm_log_w("qtmfb: bottom buffers in %s", qtmfb_in ? "QTM" : "linear"); }
+    extern unsigned pm_linear_qtm_want, pm_qtm_used(void);
+    extern unsigned pm_linear_qtm_fb_bytes[2];
+    extern int pm_linear_qtm_fb_n[2];
+    /* QTM order: the top blocks, the bottom blocks, then the command list. The sum is 1983488 of 2097152 (pm_linear.c). The sizes are set around gfxInit only. */
+    if (pm_qtm_available()) {
+        pm_linear_qtm_fb_bytes[0] = PM_TOPFB_BYTES; pm_linear_qtm_fb_n[0] = 2;
+        pm_linear_qtm_fb_bytes[1] = PM_BOTFB_BYTES; pm_linear_qtm_fb_n[1] = 2;
+    }
+    pm_gfx_init();
+    pm_linear_qtm_fb_bytes[0] = pm_linear_qtm_fb_bytes[1] = 0; pm_linear_qtm_fb_n[0] = pm_linear_qtm_fb_n[1] = 0;
+    fb_qtm_on = pm_linear_qtm_fb_took != 0;
+    pm_log_w("qtm: framebuffers %u KB in %s", pm_linear_qtm_fb_took >> 10, fb_qtm_on ? "QTM" : "linear");
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, gsp_adopt, NULL, true); /* LIBTHR: one shot, on the GSP event thread */
-    pm_linear_qtm_want = pm_cmd_bytes(); /* QTM: the command list is the largest per frame traffic, so it is placed first */
+    pm_linear_qtm_want = pm_qtm_available() ? pm_cmd_bytes() : 0; /* QTM: the command list is the largest per frame traffic, so it is placed after the framebuffers */
+    unsigned qtm_used0 = pm_qtm_used();
     int c3d_ok = C3D_Init(pm_cmd_bytes());
     pm_linear_qtm_want = 0; /* QTM: the want is used by the first block of that size only, on success and on failure */
-    if (!c3d_ok) { /* MEM1: 1.5 MB command buffer (worst fill seen 369 KB). With the 512 KB vertex area it fills the 2 MiB of QTM */
+    qtm_cmd_on = pm_qtm_used() != qtm_used0; /* the command list took the QTM block (the only QTM allocation of C3D_Init) */
+    if (!c3d_ok) { /* MEM1: 1.5 MB command buffer in linear (QTM: 512 KB). The vertex ring and the indices are linear, so the QTM holds only the framebuffers and this list */
         pm_con_lock();
         consoleInit(GFX_BOTTOM, &bottom_con);
         printf("C3D_Init failed. No graphics.");
@@ -2044,8 +2051,7 @@ static void pm_gpu_init_w(void) {
         pm_log_e("C3D_Init failed (command buffer 1.5MB), no graphics");
         return;
     }
-    pm_log_w("qtm: command buffer %u KB in %s", pm_cmd_bytes() >> 10, pm_qtm_used() ? "QTM" : "linear");
-    qtm_cmd_on = pm_qtm_used() != 0; /* the first QTM block is the command list (pm_linear.c) */
+    pm_log_w("qtm: command buffer %u KB in %s", pm_cmd_bytes() >> 10, qtm_cmd_on ? "QTM" : "linear");
     { gxCmdQueue_s* q_ = (gxCmdQueue_s*)&__C3D_Context; pres_prev = q_->callback; q_->callback = pres_cb; } /* PRES0 */
     /* Width 240, height 400: that is the top screen's rotated framebuffer.
      * A 320-tall target copied into it skews every scanline. */
@@ -2087,8 +2093,8 @@ static void pm_gpu_init_w(void) {
     AttrInfo_AddLoader(ai, 1, GPU_FLOAT, 2);
     AttrInfo_AddLoader(ai, 2, GPU_FLOAT, 4);
     { /* GV1: the raw Vtx path: a ring of the Vtx records of the frame and a u16 index ring */
-        nb.gring = (unsigned char*)qtm_or_linear("vertex ring and static vertices", (GRING_VTX + GSTAT_VTX) * 16);
-        nb.gidx = (unsigned short*)qtm_or_linear("ring indices", GRING_IDX * 2);
+        nb.gring = (unsigned char*)lin_buf("vertex ring and static vertices", (GRING_VTX + GSTAT_VTX) * 16); /* linear: not in QTM */
+        nb.gidx = (unsigned short*)lin_buf("ring indices", GRING_IDX * 2);
         nb.rchunk[0].vtx = nb.gring; nb.rchunk[0].idx = nb.gidx; nb.rchunk[0].used = 1;
         gs.gpu_vtx_on = nb.gring && nb.gidx;
         if (gs.gpu_vtx_on) { /* GV1c: the palette program */
@@ -2206,12 +2212,12 @@ void pm_gpu_menu_grey(void) {
     fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w, &h);
     top_note(fb);
     n = (size_t)w * h * 3;
-    GSPGPU_InvalidateDataCache(fb, (u32)n); /* HWFIX: the display transfer wrote fb by DMA: drop stale cache lines before the CPU read */
+    pm_fb_inv(fb, (u32)n); /* HWFIX: the display transfer wrote fb by DMA: drop stale cache lines before the CPU read */
     for (i = 0; i + 2 < n; i += 3) {
         unsigned y = (77u * fb[i + 2] + 150u * fb[i + 1] + 29u * fb[i]) >> 9; /* half brightness: the pause dims and greys */
         fb[i] = (u8)y; fb[i + 1] = (u8)y; fb[i + 2] = (u8)y;
     }
-    GSPGPU_FlushDataCache(fb, (u32)n);
+    pm_fb_store(fb, (u32)n); /* QTM: the grey writes are stored before the swap shows them */
     if (pm_debug_has("shotgrey")) { static char gn[24]; static unsigned gk; snprintf(gn, sizeof gn, "top_grey%04u", gk++); pm_gpu_shot_top(gn); }
     gfxScreenSwapBuffers(GFX_TOP, false);
     menu_grey_top = 1; /* MENUFL */
@@ -3546,7 +3552,7 @@ void pm_fatal_screen(const char* msg) {
     pm_log_e("FATAL: %s", msg);
     pm_con_lock();
     if (!bottom_con.consoleInitialised) {
-        gfxInitDefault();
+        pm_gfx_init(); /* the same formats as pm_gpu_init: a second gfxInit with other sizes would reallocate the framebuffers */
         consoleInit(GFX_BOTTOM, &bottom_con);
     } else {
         consoleSelect(&bottom_con);
@@ -3860,7 +3866,7 @@ enum { GSTAT_IDX = 131072 };
 static unsigned short* gidxs; static unsigned gidxs_n;
 unsigned short* pm_gpu_gidxs_alloc(unsigned n) {
     if (!gs.gpu_vtx_on || !gs.gpu_ok) return NULL;
-    if (!gidxs) gidxs = (unsigned short*)qtm_or_linear("static indices", GSTAT_IDX * 2);
+    if (!gidxs) gidxs = (unsigned short*)lin_buf("static indices", GSTAT_IDX * 2);
     if (!gidxs || gidxs_n + n > GSTAT_IDX) return NULL;
     unsigned short* p = gidxs + gidxs_n;
     gidxs_n += n;

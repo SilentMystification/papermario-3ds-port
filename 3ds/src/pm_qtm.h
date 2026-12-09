@@ -6,5 +6,8 @@
 #define PM_QTM_PADDR 0x1F000000u
 #define PM_QTM_BYTES 0x00200000u
 int pm_qtm_available(void);
+/* framebuffer data cache: store (CPU writes before the screen reads) and invalidate (CPU reads after the GPU wrote); QTM or GSP for linear */
+void pm_fb_store(const void* p, unsigned n);
+void pm_fb_inv(const void* p, unsigned n);
 void* pm_qtm_alloc(unsigned bytes, unsigned align);
 unsigned pm_qtm_used(void);
