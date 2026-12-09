@@ -60,3 +60,10 @@ Next session: read this page, then docs/handoff/kpa32_gpu_hang.md, then CLAUDE.m
 ## To verify on the console (user)
 Flame size and both eyes in isk_03, hammer spam, file select turn with 3D, isk_02 front bricks, no GPU hang in long 3D play, QTM row,
 first strike sound, pause dim, screens, Club 64 logo, whale cutscene.
+
+## Queue (orchestrator, 2026-12-09)
+Checked in the console tree fbe5d074be: none of the user list is implemented.
+- RUNNING (Haiku): ws_BANNER (transparent banner background, make_banner.py), ws_KPAFIX (kpa_32 option A: GPU copy of the flame mask to FCRAM).
+- QUEUED, needs a read first: HOME icon with the next chapter emblem (LaunchIcon.png, 3ds/CMakeLists.txt:533, ROM emblem asset not located);
+  HOME jingle (banner.wav is the kit placeholder chime, CMakeLists.txt:580; needs the SONG_CHAPTER_END/START audio rendered to wav);
+  widescreen for intro, title, demo, attract; intro audio desync; isk_03 crash; Dry Dry Ruins 3-spiny room; map walk; GPU-bound slow maps.
