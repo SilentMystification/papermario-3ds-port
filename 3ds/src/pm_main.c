@@ -1059,10 +1059,12 @@ static void pm_shutdown(void) {
     if (dev_up) { dev_up = 0; devupdate_stop(); } /* CTRDK: the server thread and its sockets end before the log's socket and the heap */
 #endif
     if (pm_crash_exit) pm_flash_crash_flush(); else pm_flash_flush("exit");
-    pm_cpu_limit_exit(); /* CPULIM-UI: core 1 limit back to 30 */
     pm_log("exit: audio job done, saving flushed, shutting down ndsp, citro3d, gfx, soc");
-    pm_audio_shutdown();
     if (pm_crash_exit) pm_log_crash_close(); else pm_log_stop(); /* CRASHEXIT: the crash flush holds the drain lock */ /* write what is left, then stop the writer thread. The last log line. */
+    pm_flash_stop(); /* EXITFIX: the flush thread ends before the core 1 limit drops */
+    pm_wd_quiet = 1; /* EXITFIX: no watchdog note is written after this */
+    pm_cpu_limit_exit(); /* CPULIM-UI: core 1 limit back to 30 */
+    pm_audio_shutdown();
     pm_wq_call(wq_fini, NULL, 0); /* CORE2-3a: the walker owns citro3d */
     gfxExit();
     pm_log_soc_exit();
