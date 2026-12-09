@@ -30,6 +30,7 @@
 - fps and stutter: `prof f<n> w<n> at` lines (prof profile only). Ingest: `python 3ds/tools/bench.py ingest build3ds/hw_live_log_<octet>.txt --bench <name> --host o3ds --build <N>`.
 
 ## Failure table
+- Build of main fails at link with `undefined reference to pm_dev_line`, or a dev build has no server: `libs/ctr-devkit` is empty. Run `git submodule update --init libs/ctr-devkit` in the checkout (main and every worktree). The CMake step now stops with a FATAL_ERROR when a dev build finds the kit empty.
 - `No route to host` / ARP INCOMPLETE / `Connection refused` on 5050: the user's word that the console works is fact. The fault is in the tool call or the command. Run `python3 3ds/tools/devlink.py <ip> <args>` (60 s retry), then read FTP port 5000 (`ftplib`, anonymous) for debug3ds.txt and log.txt. Refused = the console answers and the game listens on no port: read log.txt for `devupdate` and the `ctrdev` panel line. Never write a network cause.
 - `no answer to the netloader broadcast from this PC`: the probe, not the console. Use go.ps1 `push o|n` (it passes -ip). Retry at once.
 - `attempt 1: no response for 15s (console never answered)`: a 3dslink handshake timeout. The tool retries 3 times. Wait for attempt 2 and 3.
