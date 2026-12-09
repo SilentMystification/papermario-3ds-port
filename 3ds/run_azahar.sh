@@ -1,20 +1,23 @@
 #!/bin/sh
 # run_azahar.sh - Linux port of the core of 3ds/run_azahar.ps1 (flatpak Azahar).
-# Usage (repo root): PM_ROW=<row> sh 3ds/run_azahar.sh [-x 3dsx] [-d "switches"] [-t secs] [-u regex] [-o outlog] [-c n] [-F]
+# Usage (repo root): PM_ROW=<row> sh 3ds/run_azahar.sh [-x 3dsx] [-d "switches"] [-t secs] [-u regex] [-o outlog] [-c n] [-F] [-A raw] [-S pct]
 #   -x 3dsx or cxi to run (default build3ds/pm_3ds.3dsx)   -d game switches (debug3ds.txt)
 #   -t timeout in seconds (default 60)               -u stop when a log line matches this regex
 #   -o copy of the game log (default build3ds/last_log.txt)
 #   -c n  stop when -u matched n times (default 1)
 #   -F    fast: Azahar frame_limit=1000, vsync off. Saves qt-config.ini first and restores it at the end (also on Ctrl-C).
+#   -A raw  record Azahar's sound output to raw (s16le stereo 44.1 kHz, absolute path): the ttyd-3ds disk sink
+#           (docs/PORT_3DS_AUDIO.md). Sets output_type=4 and the SDL disk driver envs; emulation held at -S percent.
+#   -S pct  frame limit for -A (default 34)
 # Same rules as the .ps1: one Azahar user at a time (flock), 8 starts per row (3ds/logs/test_budget.csv,
 # PM_BUDGET overrides), kill only this run's Azahar (flatpak kill by app id), stop on [CRASH] or 10 s of log silence.
 # Not ported: -Turbo, -Capture, -Gdb, -Smoke, cached reruns, the tour size check.
 set -u
 cd "$(dirname "$0")/.."
-X=build3ds/pm_3ds.3dsx; D=""; T=60; U=""; O=build3ds/last_log.txt; C=1; FAST=0
+X=build3ds/pm_3ds.3dsx; D=""; T=60; U=""; O=build3ds/last_log.txt; C=1; FAST=0; A=""; S=34
 while [ $# -gt 0 ]; do case "$1" in
     -F) FAST=1; shift; continue ;;
-    -x) X=$2;; -d) D=$2;; -t) T=$2;; -u) U=$2;; -o) O=$2;; -c) C=$2;;
+    -x) X=$2;; -d) D=$2;; -t) T=$2;; -u) U=$2;; -o) O=$2;; -c) C=$2;; -A) A=$2;; -S) S=$2;;
     *) echo "bad arg $1"; exit 2;; esac; shift 2; done
 APP=org.azahar_emu.Azahar
 SD=$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario
@@ -44,13 +47,21 @@ sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-1}/" -e 's/^graphics_api\\
 sed -i -e 's/^async_shader_compilation=.*/async_shader_compilation=false/' -e 's/^async_shader_compilation\\default=.*/async_shader_compilation\\default=false/' "$QC"
 [ -n "${PM_N3DS:-}" ] && sed -i -e "s/^is_new_3ds=.*/is_new_3ds=$PM_N3DS/" -e 's/^is_new_3ds\\default=.*/is_new_3ds\\default=false/' "$QC"
 echo "config: $(grep -E '^(graphics_api|is_new_3ds)=' "$QC" | tr '\n' ' ')"
+ENVS=""
+if [ -n "$A" ]; then # ttyd-3ds disk sink: Azahar's SDL2 sink writes its output to $A; the disk driver runs at the speed of emulation
+    sed -i -e "s/^frame_limit=.*/frame_limit=$S/" -e 's/^frame_limit\\default=.*/frame_limit\\default=false/' \
+           -e 's/^output_type=.*/output_type=4/' -e 's/^output_type\\default=.*/output_type\\default=false/' \
+           -e 's/^output_device=.*/output_device=System audio playback device/' -e 's/^output_device\\default=.*/output_device\\default=false/' "$QC"
+    ENVS="--env=SDL_AUDIODRIVER=disk --env=SDL_AUDIO_DRIVER=disk --env=SDL_DISKAUDIOFILE=$A --env=SDL_AUDIO_DISK_OUTPUT_FILE=$A --env=SDL_AUDIO_DISK_TIMESCALE=$(awk "BEGIN{printf \"%.4f\", 100.0/$S}")"
+    echo "audio: $(grep -E '^(output_type|output_device|frame_limit)=' "$QC" | tr '\n' ' ') $ENVS"
+fi
 if [ "$FAST" -eq 1 ]; then
     sed -i -e "s/^frame_limit=.*/frame_limit=${PM_FL:-1000}/" -e 's/^frame_limit\\default=.*/frame_limit\\default=false/' \
            -e 's/^use_vsync=.*/use_vsync=false/' -e 's/^use_vsync\\default=.*/use_vsync\\default=false/' "$QC"
     echo "fast: $(grep -E '^(frame_limit|use_vsync|is_new_3ds)=' "$QC" | tr '\n' ' ')"
 fi
 # Hidden: Azahar draws on a private Xvfb display with no sound, so no window opens on the desktop.
-xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
+xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb $ENVS \
     $APP "$RUN" >/tmp/claude-1000/azahar_stdout.txt 2>&1 &
 start=$(date +%s); t0=$(date +%s%N); tl=0; reason="timeout ($T s)"; last=-1; lastgrow=$start
 while [ $(( $(date +%s) - start )) -lt "$T" ]; do

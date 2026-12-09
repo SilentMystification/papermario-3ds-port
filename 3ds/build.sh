@@ -62,6 +62,14 @@ if [ "${PM_DISC_ART:-1}" != 0 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/a
 fi
 $PYX 3ds/tools/make_banner.py --logo "$BANNER_LOGO" --fallback libs/ctr-devkit/cmake/art/banner.png --out $OUT/disc_art/banner.new.png >&2
 if cmp -s $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; then rm -f $OUT/disc_art/banner.new.png; else mv -f $OUT/disc_art/banner.new.png $OUT/disc_art/banner.png; fi
+# JINGLE: the HOME banner tune is the chapter song (SONG_CHAPTER_START 0x41, 76_310.bgm), recorded from Azahar's sound output
+# (3ds/run_azahar.sh -A) to build3ds/out/jingle_raw.raw. No recording: no banner.wav, the kit chime stays (CMakeLists PM_BANNER_WAV).
+if [ -f build3ds/out/jingle_raw.raw ]; then
+    $PYX 3ds/tools/make_jingle.py --raw build3ds/out/jingle_raw.raw --out $OUT/disc_art/banner.new.wav >&2
+    if cmp -s $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; then rm -f $OUT/disc_art/banner.new.wav; else mv -f $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; fi
+else
+    rm -f $OUT/disc_art/banner.wav
+fi
 # BN1: build number V0 + (commit count - C0) (3ds/build_base.txt); suffix -<lane> or -laneB. PM_BUILD_REV: the commit to build.
 read V0 C0 <<EOF2
 $(tr -d '\015' < 3ds/build_base.txt)

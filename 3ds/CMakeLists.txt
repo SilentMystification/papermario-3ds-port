@@ -576,9 +576,14 @@ if(PM_DEVKIT)
         if(EXISTS "/out/disc_art/banner.png")
             set(PM_BANNER_PNG "/out/disc_art/banner.png")
         endif()
+        # JINGLE: the tune is the chapter song when build.sh wrote /out/disc_art/banner.wav (the kit chime otherwise).
+        set(PM_BANNER_WAV "${PM_ART}/banner.wav")
+        if(EXISTS "/out/disc_art/banner.wav")
+            set(PM_BANNER_WAV "/out/disc_art/banner.wav")
+        endif()
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
-            COMMAND "${PM_BANNERTOOL}" makebanner -i "${PM_BANNER_PNG}" -a "${PM_ART}/banner.wav" -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
-            DEPENDS "${PM_BANNER_PNG}" "${PM_ART}/banner.wav" VERBATIM)
+            COMMAND "${PM_BANNERTOOL}" makebanner -i "${PM_BANNER_PNG}" -a "${PM_BANNER_WAV}" -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+            DEPENDS "${PM_BANNER_PNG}" "${PM_BANNER_WAV}" VERBATIM)
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia"
             COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia" -target t -exefslogo
                 -elf "$<TARGET_FILE:pm_3ds>" -rsf "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf"
