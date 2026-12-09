@@ -29,6 +29,7 @@ static shaderProgram_s prog;
 static NdFlameVtx* vmain;
 static NdFlameVtx* vrow0;
 static uint16_t* idx;
+static uint8_t* mask_lin; /* FCRAM copy of the mask of the step (GX_TextureCopy in step_draw): the attribute 0 buffer, not VRAM */
 static C3D_FVec unif[U_N];
 static int u_base = -1, cur, built, live, fresh = 1;
 static unsigned step_phase;
@@ -57,7 +58,8 @@ static int build(void) {
     if (u_base < 0) return 0;
     vmain = pm_linear_alloc((NDFL_VMAIN + NDFL_VROW0) * sizeof *vmain);
     idx = pm_linear_alloc((NDFL_IMAIN + NDFL_IROW0) * sizeof *idx);
-    if (!vmain || !idx) { pm_log_e("flame: no linear memory for the mesh"); pm_linear_free(vmain); pm_linear_free(idx); vmain = NULL; idx = NULL; return 0; }
+    mask_lin = pm_linear_memalign(NDFL_PIX * 4, 16);
+    if (!vmain || !idx || !mask_lin) { pm_log_e("flame: no linear memory for the mesh"); pm_linear_free(vmain); pm_linear_free(idx); pm_linear_free(mask_lin); vmain = NULL; idx = NULL; mask_lin = NULL; return 0; }
     vrow0 = vmain + NDFL_VMAIN;
     nd_flame_mesh(D_09000400_353FB0, vmain, vrow0, idx);
     GSPGPU_FlushDataCache(vmain, (NDFL_VMAIN + NDFL_VROW0) * sizeof *vmain);
@@ -76,7 +78,7 @@ static int build(void) {
 static void mesh_bind(const NdFlameVtx* v) {
     C3D_BufInfo bi;
     BufInfo_Init(&bi);
-    BufInfo_Add(&bi, mask_tex[cur].data, 1, 1, 0x0);
+    BufInfo_Add(&bi, mask_lin, 1, 1, 0x0); /* the copy of the mask in FCRAM (step_draw), stride 1 as before */
     BufInfo_Add(&bi, v, sizeof *v, 2, 0x21);
     C3D_SetBufInfo(&bi);
 }
@@ -107,6 +109,7 @@ static void regs_put(void) {
 static void step_draw(void) {
     const int dst = cur ^ 1;
     if (fresh) { C3D_RenderTargetClear(mask_rt[cur], C3D_CLEAR_COLOR, 0, 0); fresh = 0; } /* the N64 buffer starts as zeros */
+    GX_TextureCopy(mask_tex[cur].data, 0, (u32*)mask_lin, 0, NDFL_PIX * 4, 8); /* MECH: cast to the u32* of GX_TextureCopy (compile fault) */ /* the GPU copies the mask (VRAM) to FCRAM: the draws read it there, after the fill above */
     const C3D_AttrInfo sa = *C3D_GetAttrInfo();
     const C3D_BufInfo sb = *C3D_GetBufInfo();
     C3D_AttrInfo ai;
