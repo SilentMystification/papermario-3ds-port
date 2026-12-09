@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""LOCAL-ONLY: make the HOME icon (48x48) from a chapter emblem.
+"""LOCAL-ONLY: make the HOME icon (48x48) from one sprite frame of Twink.
 
-    make_icon.py --emblem assets/us/effects/gfx/world/ch1.png --out build3ds/disc_art/icon.png
+    make_icon.py --emblem assets/us/sprite/npc/Twink/rasters/Wink2.png --out build3ds/disc_art/icon.png
 
-The emblem is the chapter card's medallion: chapter_change.c draws D_0900BE40 (effects/gfx/D_0900BE40_3F7CA0.gfx.inc.c),
-which loads the texture D_09003D40_3EFBA0 = effects/gfx/world/ch1.png (src/effects/gfx/chapter_change.c line 29).
+The icon is Twink winking. The frame is raster Wink2.png (raster id 15 in assets/us/sprite/npc/Twink/SpriteSheet.xml):
+the animation "Wink" (line 789) loops SetRaster index 15 (Pos_2). Raster 32x32, mode P, transparent index 0.
 
-The emblem (64x64, LA, from the owner's own ROM extraction, assets/us, git-ignored) is scaled to fit a 40x40 box
+The frame (from the owner's own ROM extraction, assets/us, git-ignored) is scaled to fit a 40x40 box
 (a 4 px margin on each side) and centred on a plain light blue background. The output goes to the build folder
 only and is never committed or shipped: a release package holds no game assets. build.sh runs this only when
-PM_DISC_ICON=1. Needs Pillow. Without Pillow or the emblem no file is written and the message says why (exit 0).
+PM_DISC_ICON=1. Needs Pillow. Without Pillow or the frame no file is written and the message says why (exit 0).
 """
 import argparse
 import sys
@@ -18,11 +18,12 @@ from pathlib import Path
 SIZE = 48
 MARGIN = 4
 BACKGROUND = (0x64, 0xB5, 0xF6)  # light blue
+DEFAULT_EMBLEM = "assets/us/sprite/npc/Twink/rasters/Wink2.png"
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--emblem", required=True)
+    ap.add_argument("--emblem", default=DEFAULT_EMBLEM)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     out = Path(a.out)
