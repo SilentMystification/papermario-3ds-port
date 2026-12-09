@@ -526,7 +526,7 @@ ctr_create_3dsx(pm_3ds SMDH "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" ROMFS /wor
 if(NOT PM_BUILD_NUM)
     set(PM_BUILD_NUM "dev")
 endif()
-# ICON: LOCAL ONLY. build.sh writes /out/disc_art/icon.png (chapter 1 medallion) only with PM_DISC_ICON=1; else LaunchIcon.png.
+# ICON: LOCAL ONLY. build.sh writes /out/disc_art/icon.png (Twink wink frame) only with PM_DISC_ICON=1; else LaunchIcon.png.
 set(PM_ICON_PNG "${DECOMP}/LaunchIcon.png")
 if(EXISTS "/out/disc_art/icon.png")
     set(PM_ICON_PNG "/out/disc_art/icon.png")
