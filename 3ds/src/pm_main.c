@@ -1061,7 +1061,9 @@ static void game_thread(void* arg) {
 #ifdef PM_DEVKIT
     dev_start();
 #endif
+#ifdef PM_DEVKIT
     dev_note(); /* DEVSTATE: the ctrdev line once at boot */
+#endif
     pm_log_bench();
     pm_wd_start();
     pm_fpscr_setup("game");
