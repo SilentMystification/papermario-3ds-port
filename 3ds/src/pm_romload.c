@@ -81,8 +81,8 @@ static int rs_claim(unsigned c) {
     if (!__atomic_compare_exchange_n(&rs_st[c], &want, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
     int n = rs_read_chunk(c);
     if (n < 0) {
-        if (n == -1) rs_err = 1; /* -2: the process ends, no fatal screen */
-        __atomic_store_n(&rs_st[c], 3, __ATOMIC_RELEASE);
+        if (n == -1) rs_err = 1; /* -2: the stream is stopping, no fatal screen: the chunk goes back to 0 so a demand reader reads it itself */
+        __atomic_store_n(&rs_st[c], n == -2 ? 0 : 3, __ATOMIC_RELEASE);
     } else {
         __atomic_add_fetch(&rs_bytes, (u32)n, __ATOMIC_RELAXED);
         __atomic_store_n(&rs_st[c], 2, __ATOMIC_RELEASE);

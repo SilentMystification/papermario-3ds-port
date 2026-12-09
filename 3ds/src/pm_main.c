@@ -1053,12 +1053,12 @@ static void pm_shutdown(void) {
     static int done;
     if (done) return;
     done = 1;
+    pm_audio_join_at(0); /* EXITFIX: the audio job ends before the ROM stream stops */
     pm_rom_stream_stop(); /* BOOT: the loader ends before the services it reads through go away */
 #ifdef PM_DEVKIT
     if (dev_up) { dev_up = 0; devupdate_stop(); } /* CTRDK: the server thread and its sockets end before the log's socket and the heap */
 #endif
     if (pm_crash_exit) pm_flash_crash_flush(); else pm_flash_flush("exit");
-    pm_audio_join_at(0);
     pm_cpu_limit_exit(); /* CPULIM-UI: core 1 limit back to 30 */
     pm_log("exit: audio job done, saving flushed, shutting down ndsp, citro3d, gfx, soc");
     pm_audio_shutdown();
