@@ -315,18 +315,14 @@ unsigned pm_gpu_qtm_fb_bytes(void) { return fb_qtm_on ? pm_linear_qtm_fb_took : 
 /* HUD: the QTM bytes in real use. qtm_fill_snap runs before the main frame's C3D_FrameEnd, when the ring still holds this frame. */
 static unsigned qtm_cmd_on; /* the command list is in QTM (set after C3D_Init) */
 static unsigned qtm_fill_last, qtm_fill_peak; /* bytes at the last frame end, and the peak since boot */
-/* libctru's console flushes the bottom framebuffer on every print (gfxFlushBuffers, --wrap in CMakeLists.txt). The top screen is stored too
- * (both eyes): the pause grey writes it. Only the QTM blocks are stored here; the linear ones keep the GSP flush of their writers. */
+/* libctru's console flushes the bottom framebuffer on every print (gfxFlushBuffers, --wrap in CMakeLists.txt). A QTM block is stored here. The
+ * top screen is not: its two CPU writers (pause grey, crash page) store it themselves, and a store of both eyes on every print costs about 730 KB. */
 void __real_gfxFlushBuffers(void);
 void __wrap_gfxFlushBuffers(void) {
     if (fb_qtm_on) {
         u16 w = 0, h = 0;
         u8* fb = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &w, &h);
         if (in_qtm(fb)) pm_fb_store(fb, PM_BOTFB_BYTES);
-        fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w, &h);
-        if (in_qtm(fb)) pm_fb_store(fb, (unsigned)w * h * 3u);
-        fb = gfxGetFramebuffer(GFX_TOP, GFX_RIGHT, &w, &h);
-        if (in_qtm(fb)) pm_fb_store(fb, (unsigned)w * h * 3u);
     }
     __real_gfxFlushBuffers();
 }
