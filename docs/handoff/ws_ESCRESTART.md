@@ -1,0 +1,15 @@
+# ws_ESCRESTART: START+SELECT restarts the game by itself (Haiku)
+Worktree build3ds/wt/ESCRESTART, branch ESCRESTART (from PUSHBUILD 2196ddc16c, it holds DEVON). Read CLAUDE.md rules 1 to 7.
+## Fact (user request)
+If START+SELECT can be handled, the game must be able to restart itself, not only leave to a menu. After a crash or a stop of the game logic the user wants to recover the game without rebooting the console, and the PC reconnects at once (the devupdate server starts in the new process).
+## Code (read first)
+- 3ds/src/pm_options.c:78 (esc_mode 0 Homebrew Menu, 1 Quit to HOME, 2 HOME suspend), :178 (the `escmode` file key), :438, :789 (the row RW_ESC steps `(esc_mode + 1) % 3`), :895; the `esc_name[]` table.
+- 3ds/src/pm_wdog.c:102-130: pm_esc_req, pm_esc_take (the game thread runs the action the watchdog asked for), the START+SELECT detection in the watchdog thread.
+- 3ds/src/pm_main.c: dev_on_relaunch (about line 932: sets pm_exit_request = 1; the chainloader is already set by devupdate_prepare_relaunch), the main loop exit (about 599-656), pm_shutdown (about 1075: pm_cpu_limit_exit), dev_start (about 950).
+- The relaunch the `devupdate restart` command uses: libs/ctr-devkit/devupdate/devupdate.c (devupdate_prepare_relaunch and what it sets: the chainloader to this title through AM / APT), exitprims.c. libs/ctr-devkit is an empty submodule in a worktree: `git submodule update --init libs/ctr-devkit`.
+## Task
+1. Add a fourth escmode "Restart game" (value 3): START+SELECT closes the game the clean way (the same exit as mode 1) and relaunches this title (the same relaunch as devupdate restart: prepare the relaunch to this title, then pm_exit_request). Do not call the ctr-devkit network server for it: use only the library function that sets the chainloader (read what devupdate_prepare_relaunch needs; if it needs the server running, say so and use the AM/APT call it makes directly). The new process starts normally and starts the devupdate server by itself (DEVON).
+2. Make the % 3 cycle of the options row a % 4 cycle, add the name to esc_name[], accept `escmode=3` or the word the file uses for the other modes (read :178), keep modes 0 to 2 unchanged, keep the saved value valid. In a release build (PM_DEVKIT=0) the mode still works if the relaunch needs no server; if it needs the kit, the mode is not offered (state which).
+3. Decide the default for dev builds: mode 3 when PM_DEVKIT=1 and the user has not set a mode; release builds keep mode 0. Use the existing dev/release define; no new toggle.
+4. Host test (pure part: mode cycle and the action table) in nd_host if you can. Build (`PM_ROW=ESCRESTART PM_LANE=ESCRESTART sh 3ds/build.sh > build3ds/out/b.log`, python -> python3 on PATH), `PM_HOSTSEL=all sh 3ds/tools/nd_host_test.sh`, `python3 3ds/tools/c0gate.py build3ds/lane-ESCRESTART/pm_3ds.elf`. Read the last 20 lines of each. No console. Azahar cannot show a title relaunch: no run.
+5. Commit changed files. Hand back: commit hash, the file:line of each change, what the relaunch call is, the CIA path, gate values, and the limit (a hard freeze never reaches pm_esc_take: say what happens there by code).
