@@ -1492,6 +1492,7 @@ static void tour_step(void) {
     /* F01 nok_01: the tour skips the scripts that stop BGM player B (trd_05 plays SONG_KOOPA_BROS_INTERLUDE on it). nok_01 loads the radio MSEQ files
        into dataMSEQ[1], the same buffer as dataBGM[1] (decomp layout, engine.c), so a song left on B reads overwritten data. */
     bgm_set_song(1, AU_SONG_NONE, 0, 250, VOL_LEVEL_FULL);
+    play_ambient_sounds(-1, 0); /* EXITFIX: the ambient of the map that is left stops (warp_end_intro does the same) */
     gGameStatusPtr->areaID = areaID;
     gGameStatusPtr->mapID = mapID;
     gGameStatusPtr->entryID = (s16)entry;
