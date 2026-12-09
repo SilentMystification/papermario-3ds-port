@@ -25,9 +25,8 @@ def resample(data, frames, factor):
         return data, frames
     out_frames = max(1, round(frames * factor))
     out = array.array("h", bytes(4 * out_frames))
-    step = (frames - 1) / max(1, out_frames - 1)
     for i in range(out_frames):
-        p = i * step
+        p = min(i / factor, frames - 1)  # output frame i holds input time i / factor, so out time = in time * factor
         k = int(p)
         t = p - k
         k1 = min(k + 1, frames - 1)
@@ -43,7 +42,9 @@ def main():
     ap.add_argument("--raw", required=True, help="s16le stereo 44100 Hz recording (run_azahar.sh -A)")
     ap.add_argument("--out", required=True, help="banner.wav to write")
     ap.add_argument("--rate", type=int, default=44100)
-    ap.add_argument("--factor", type=float, default=1.0, help="time factor applied to the recording (out = in * factor)")
+    ap.add_argument("--factor", type=float, default=6.263 / 6.26,
+                    help="time factor applied to the recording (out = in * factor); default T / captured phrase, "
+                         "T = 6.263 s from bgm_len.py on 76_310.bgm, captured phrase 6.26 s (7.960 to 14.220 s)")
     ap.add_argument("--limit", type=float, default=3.0, help="longest tune in seconds (bannertool limit, see the docstring)")
     ap.add_argument("--gap", type=float, default=0.3, help="silence in seconds that ends the first phrase")
     ap.add_argument("--fade", type=float, default=0.3)
