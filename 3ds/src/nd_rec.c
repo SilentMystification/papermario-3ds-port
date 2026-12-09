@@ -265,14 +265,17 @@ typedef struct MmEnt {
 } MmEnt;
 static MmEnt* mm_t; static unsigned mm_tried, mm_tg, mm_tog, mm_models, mm_hits, mm_skip, mm_diffs, mm_wc[40], mm_sf;
 static NdDs mm_b; static uint32_t mm_h[2];
+static unsigned mm_tk[4], mm_tc[4], mm_tm[4];
 #define MM_BLK (2u + 2u * (G_PM_REC_WORDS + ND_REC_AUX_MAX) + 2u + 2u * ND_MSNAP_U)
 static uint32_t mm_scr[MM_BLK];
 void nd_mmemo_log(void) {
     unsigned used = 0, ok = 0, nds = 0, ndmax = 0, blkw = 0;
     if (mm_t) for (unsigned i = 0; i < MM_N; i++) { const MmEnt* e = &mm_t[i]; if (!e->blk) continue; used++; if (e->ok) { ok++; nds += e->nd; if (e->nd > ndmax) ndmax = e->nd; blkw += 2u + 2u * (G_PM_REC_WORDS + e->keep) + 2u + 2u * ND_MSNAP_U; } }
     pm_log_evt("mmemo f%u models %u hits %u", pm_frame_count(), mm_models, mm_hits);
+    pm_log_evt("mmemo ticks find %u/%u hit %u/%u miss %u/%u nomemo %u/%u words %u %u", mm_tk[0], mm_tc[0], mm_tk[1], mm_tc[1], mm_tk[2], mm_tc[2], mm_tk[3], mm_tc[3], mm_tm[2], mm_tm[3]);
     { char o[400]; int n = 0; for (unsigned i = 0; i < 34u; i++) if (mm_wc[i]) n += snprintf(o + n, sizeof o - (unsigned)n, " %u:%u", i, mm_wc[i]); pm_log_evt("mmemo why%s", o); }
     pm_log_evt("mmemo store fail delta %u", mm_sf);
+    pm_log_evt("mmemo hashwords rings %u snap %u lights %u rec %u", MM_RW, (unsigned)(sizeof(NdMSnap) / 4u), (unsigned)(sizeof(Lightsn) / 4u), 2u * G_PM_REC_WORDS);
     pm_log_evt("mmemo offsets tst1 %u td %u conv_k4 %u fog_fm %u lt %u lt_n %u lk %u vp_sx %u tm %u m1v %u size %u", (unsigned)offsetof(NdDs, w.tst1), (unsigned)offsetof(NdDs, w.td), (unsigned)offsetof(NdDs, conv_k4), (unsigned)offsetof(NdDs, fog_fm), (unsigned)offsetof(NdDs, lt), (unsigned)offsetof(NdDs, lt_n), (unsigned)offsetof(NdDs, lk), (unsigned)offsetof(NdDs, vp_sx), (unsigned)offsetof(NdDs, tm), (unsigned)offsetof(NdDs, m1v), (unsigned)sizeof(NdDs));
     pm_log_evt("mmemo slots used %u ok %u of %u, hits per ok slot %u, delta words mean %u max %u, block words mean %u, ent %u B, table %u B", used, ok, MM_N, ok ? mm_hits / ok : 0u, ok ? nds / ok : 0u, ndmax, ok ? blkw / ok : 0u, (unsigned)sizeof(MmEnt), (unsigned)(MM_N * sizeof(MmEnt)));
     pm_log_evt("mmemo mem %u ent %u skip %u diff %u", (unsigned)(MM_N * sizeof(MmEnt)), (unsigned)sizeof(MmEnt), mm_skip, mm_diffs);
@@ -283,7 +286,6 @@ void nd_mmemo_log(void) {
 #define MM_L1E ((unsigned)((offsetof(NdDs, w.tst1) + offsetof(NdTst, blk) + sizeof(((NdTst*)0)->blk)) / 4u))
 static inline int mm_ringw(unsigned i) { return i == MM_I0 || i == MM_I1 || (i >= MM_L0 && i < MM_L1E); } /* words of nd_ds the word delta leaves out: the rings and their counters */
 static void mm_ring_get(const NdDs* s, unsigned pl, unsigned pb, uint32_t* rw) { for (unsigned i = 0; i < 4u; i++) { memcpy(rw + i * MM_LW, &s->w.tst1.ldrec[(pl + i) & 3u], 4u * MM_LW); memcpy(rw + 4u * MM_LW + i * MM_BW, &s->w.tst1.blk[(pb + i) & 3u], 4u * MM_BW); } }
-static void mm_ring_put(NdDs* s, unsigned pl, unsigned pb, const uint32_t* rw) { for (unsigned i = 0; i < 4u; i++) { memcpy(&s->w.tst1.ldrec[(pl + i) & 3u], rw + i * MM_LW, 4u * MM_LW); memcpy(&s->w.tst1.blk[(pb + i) & 3u], rw + 4u * MM_LW + i * MM_BW, 4u * MM_BW); } }
 static inline void mm_mix(uint32_t* h, uint32_t v) { h[0] = (h[0] ^ v) * 16777619u; h[1] = (h[1] + v) * 2246822519u; h[1] ^= h[1] >> 15; }
 static void mm_mixn(uint32_t* h, const void* p, unsigned n) { const uint32_t* w = (const uint32_t*)p; for (unsigned i = 0; i < n; i++) mm_mix(h, w[i]); }
 static int mm_lights(const uint32_t* r) { return r[7] && r[4] <= 7u; }
@@ -291,7 +293,7 @@ static int mm_lights(const uint32_t* r) { return r[7] && r[4] <= 7u; }
 static void mm_hash(const uint32_t* r, unsigned words, unsigned keep) {
     uint32_t h[2] = { 2166136261u, 0x9e3779b9u }; static NdMSnap m;
     mm_mix(h, keep);
-    for (unsigned k = 0; k < 2u * G_PM_REC_WORDS; k++) { if (k == 5u || k == 26u) continue; mm_mix(h, (k == 16u || k == 17u) ? (uint32_t)(r[k] != 0u) : r[k]); } /* R2 w1 and R8 point into the display context */
+    for (unsigned k = 0; k < 2u * G_PM_REC_WORDS; k++) { if (k == 5u || k == 26u) continue; mm_mix(h, (k == 16u || k == 17u) ? (uint32_t)(r[k] != 0u) : k == 3u ? (r[3] & 0x100u) : r[k]); } /* R2 w1 and R8 point into the display context. DESYNC: R1 w1 (slot, matrix version) is matrix bookkeeping, as in nd_mkey_a: only the static flag (bit 8) is an input; a hit copies the new word (mm_fast), so a moving model hits */
     for (unsigned k = G_PM_REC_WORDS; k < words; k++) if (!IS_NOP(r[2 * k])) { mm_mix(h, r[2 * k]); mm_mix(h, r[2 * k + 1]); }
     nd_msnap_take(&nd_ds, &m); mm_mixn(h, &m, (unsigned)(sizeof m / 4u));
     { const uint32_t* d = (const uint32_t*)&nd_ds;
@@ -300,7 +302,9 @@ static void mm_hash(const uint32_t* r, unsigned words, unsigned keep) {
       mm_mixn(h, d + offsetof(NdDs, lt) / 4u, (unsigned)((offsetof(NdDs, lt_n) - offsetof(NdDs, lt)) / 4u)); }
     mm_mixn(h, (const uint32_t*)&nd_ds + offsetof(NdDs, m1v) / 4u, (unsigned)((sizeof(NdDs) - offsetof(NdDs, m1v)) / 4u)); /* m1v, m1w, m1h and the flag bytes (zslot, sc_lost, sc_dirty): the delta writes whole words */
     { uint32_t sv[4]; nd_snap_sv(sv); mm_mixn(h, sv, 4u); }
-    { uint32_t rw[MM_RW]; mm_ring_get(&nd_ds, nd_ds.tm.ldrec_n, nd_ds.tm.blk_n, rw); mm_mixn(h, rw, MM_RW); }
+    { const unsigned pl = nd_ds.tm.ldrec_n, pb = nd_ds.tm.blk_n; /* DESYNC: the rings in logical order, hashed in place (the order of mm_ring_get) */
+      for (unsigned i = 0; i < 4u; i++) mm_mixn(h, &nd_ds.w.tst1.ldrec[(pl + i) & 3u], MM_LW);
+      for (unsigned i = 0; i < 4u; i++) mm_mixn(h, &nd_ds.w.tst1.blk[(pb + i) & 3u], MM_BW); }
     if (mm_lights(r)) mm_mixn(h, (const void*)(uintptr_t)r[7], (unsigned)(sizeof(Lightsn) / 4u));
     if (r[9]) mm_mixn(h, (const void*)(uintptr_t)r[9], 2u);
     if (!keep && r[1]) { const uint32_t* u = (const uint32_t*)(uintptr_t)r[1]; unsigned n = 0; for (; (u[0] >> 24) != ND_FS_END; u += 2, n++) { mm_mix(h, u[0]); mm_mix(h, u[1]); } mm_mix(h, n); }
@@ -317,10 +321,14 @@ static __attribute__((cold, noinline)) void mm_store(MmEnt* e, const uint32_t* r
 }
 /* A hit: the after state of the model from the entry into s (s is equal to the state before of the entry in every input). */
 static void mm_apply(NdDs* s, const MmEnt* e) {
-    uint32_t rw[MM_RW]; uint32_t* d = (uint32_t*)s; const unsigned pl = s->tm.ldrec_n, pb = s->tm.blk_n;
-    mm_ring_get(s, pl, pb, rw);
-    for (unsigned i = 0; i < e->nd; i++) { const unsigned x = e->di[i]; if (x < MM_NDW) d[x] = e->dv[i]; else rw[x - MM_NDW] = e->dv[i]; }
-    mm_ring_put(s, pl, pb, rw); s->tm.ldrec_n = pl + (unsigned)(int)e->cl; s->tm.blk_n = pb + (unsigned)(int)e->cb;
+    uint32_t* d = (uint32_t*)s; const unsigned pl = s->tm.ldrec_n, pb = s->tm.blk_n;
+    for (unsigned i = 0; i < e->nd; i++) { /* DESYNC: a ring word is written in place (logical entry k of the ring is slot (counter + k) & 3), no copy of both rings */
+        const unsigned x = e->di[i];
+        if (x < MM_NDW) d[x] = e->dv[i];
+        else if (x - MM_NDW < 4u * MM_LW) { const unsigned r = x - MM_NDW; ((uint32_t*)&s->w.tst1.ldrec[(pl + r / MM_LW) & 3u])[r % MM_LW] = e->dv[i]; }
+        else { const unsigned r = x - MM_NDW - 4u * MM_LW; ((uint32_t*)&s->w.tst1.blk[(pb + r / MM_BW) & 3u])[r % MM_BW] = e->dv[i]; }
+    }
+    s->tm.ldrec_n = pl + (unsigned)(int)e->cl; s->tm.blk_n = pb + (unsigned)(int)e->cb;
 }
 static __attribute__((cold, noinline)) void mm_diff(const char* what, unsigned at) { if (mm_diffs++ < 16u) pm_log_evt("mmemo f%u diff %s %u", pm_frame_count(), what, at); }
 static MmEnt* mm_find(const uint32_t* r, unsigned words, unsigned keep, unsigned* hit) {
@@ -345,7 +353,7 @@ static MmEnt* mm_find(const uint32_t* r, unsigned words, unsigned keep, unsigned
 /* The census of a hit: the copy of the last block and the nd_ds delta against the real ones. */
 static __attribute__((cold, noinline)) void mm_census(MmEnt* e, const uint32_t* r, unsigned keep, const uint32_t* p) {
     const unsigned nw = 2u + 2u * (G_PM_REC_WORDS + keep) + 2u + 2u * ND_MSNAP_U;
-    memcpy(mm_scr, e->blk, nw * 4u); mm_scr[2 + 5] = r[5]; mm_scr[2 + 16] = r[16]; mm_scr[2 + 17] = r[17];
+    memcpy(mm_scr, e->blk, nw * 4u); mm_scr[2 + 3] = r[3]; mm_scr[2 + 5] = r[5]; mm_scr[2 + 16] = r[16]; mm_scr[2 + 17] = r[17];
     mm_scr[1] = nd_mkey_a(mm_scr + 2); mm_scr[2u + 2u * (G_PM_REC_WORDS + keep) + 1u] = (uint32_t)(uintptr_t)(p + nw);
     for (unsigned i = 0; i < nw; i++) if (mm_scr[i] != p[i]) { mm_diff("blk", i); break; }
     mm_apply(&mm_b, e);
@@ -355,7 +363,7 @@ void nd_snap_dec_only(void); int pm_drec_now(void);
 /* Step 2: the hit writes the copy of the last block (the record words R2 w1 and R8 from the new record) and the after state of nd_ds; the decision call stays. */
 static void mm_fast(const MmEnt* e, uint32_t* p, const uint32_t* r, unsigned keep) {
     const unsigned nw = 2u + 2u * (G_PM_REC_WORDS + keep) + 2u + 2u * ND_MSNAP_U;
-    memcpy(p, e->blk, nw * 4u); p[2 + 5] = r[5]; p[2 + 16] = r[16]; p[2 + 17] = r[17];
+    memcpy(p, e->blk, nw * 4u); p[2 + 3] = r[3]; p[2 + 5] = r[5]; p[2 + 16] = r[16]; p[2 + 17] = r[17];
     p[1] = nd_mkey_a(p + 2); p[2u + 2u * (G_PM_REC_WORDS + keep) + 1u] = (uint32_t)(uintptr_t)(p + nw);
     mm_apply(&nd_ds, e); nd_snap_dec_only();
 }
@@ -391,7 +399,11 @@ void nd_cg_draws(const uint32_t* rng) {
     nd_rec_end();
     br[1] = (uint32_t)(uintptr_t)nd_rec_mark();
 }
+/* DESYNC census (switch effcen): ticks and counts of the model record by path: 0 memo find (hash and probe), 1 hit copy, 2 full path of a miss, 3 full path with no memo. nd_mmemo_log prints them. */
+__attribute__((weak)) unsigned pm_ticks(void); __attribute__((weak)) int pm_effcen_on(void); /* weak: the host scripts link nd_rec.c without it */
 void nd_rec_model(const void* rec, unsigned words) {
+    static int ecen = -1; if (ecen < 0) ecen = pm_effcen_on ? pm_effcen_on() : 0;
+    unsigned T0 = ecen ? pm_ticks() : 0u;
     NDT_B(tq); /* PROF2: core 1 model record class */
     if (words > G_PM_REC_WORDS + ND_REC_AUX_MAX) model_bad(words);
     { const unsigned rmi = (((const uint32_t*)rec)[0] >> 16) & 0xffu; if (rmi < ND_RM_N && !rm_built[rmi]) nd_rm_build(rmi); } /* HC4b: W3 */
@@ -401,8 +413,10 @@ void nd_rec_model(const void* rec, unsigned words) {
     const int mmc = !r[22] && !r[23] && !nd_ds_lg_on(); MmEnt* me = NULL; unsigned mh = 0; /* DO1: a record with a custom gfx range has no memo; POND1: nor a record inside an open unit log (a hit writes nd_ds with no lg_put, so nd_ds_range misses its units) */
     if (mmc) {
         me = mm_find(r, words, keep, &mh);
+        if (ecen) { const unsigned t1 = pm_ticks(); mm_tk[0] += t1 - T0; mm_tc[0]++; T0 = t1; }
         if (me && mh && !(pm_drec_now() || (mm_hits & 63u) == 0u)) { /* a hit: the copy; the census (drec frames and 1 hit in 64) runs the full path and compares */
             mm_fast(me, p, r, keep); mm_models++; mm_hits++; me->blk = p; me->ctx = (uint8_t)rec_ctx; me->cg = mm_cg[rec_ctx];
+            if (ecen) { mm_tk[1] += pm_ticks() - T0; mm_tc[1]++; }
             NDT_E(tq, NDT_RMDL); return;
         }
         if (me) memcpy(&mm_b, &nd_ds, sizeof mm_b);
@@ -416,6 +430,7 @@ void nd_rec_model(const void* rec, unsigned words) {
     { const unsigned i = (q[0] >> 16) & 0xffu; nd_ds_model(&nd_ds, q, i < ND_RM_N ? nd_rm_tab[i] : NULL, i < ND_RM_N ? nd_rm_n[i] : 0u, nd_ds_unit); } /* NST2b: the model record feeds the core 1 state */ q[27] = cg_draw; /* DRAWFIX: R13 w1 */ nd_msnap_rec(p, G_PM_REC_WORDS + keep); /* NREC1A: the model snap before the post range */ if (q[23]) nd_ds_range(&nd_ds, (const uint32_t*)(uintptr_t)q[23], NULL); /* NREC1A: custom gfx post, moved from nd_ds_model */
     p[1] = nd_mkey_a(q); /* HC6 step 2: key A of the model cache (the record part), hashed here on core 1 */
     if (me) mm_done(me, r, keep, p, mh); /* DO1 */
+    if (ecen) { const unsigned k = me ? 2u : 3u; mm_tk[k] += pm_ticks() - T0; mm_tc[k]++; mm_tm[k] += words; }
     NDT_E(tq, NDT_RMDL);
 }
 void nd_snap_mesh(void); /* NDR4: strong in nd_snap.c */
