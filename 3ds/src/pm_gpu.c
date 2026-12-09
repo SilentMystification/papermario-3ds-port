@@ -349,6 +349,18 @@ static int dc_on;
 static unsigned dcs_gt, dcs_fl, dcs_cmd, dcs_smp, dcs_cl, dcs_us[DCU_N], dcs_n, dcs_c[DC_N];
 /* PERF2: submit counters (totals, the prof cls line takes them per window): program switches, native shadow resets, C3Di_UpdateContext calls, command list splits */
 static unsigned sc_prg, sc_shr, sc_upd, sc_spl; static unsigned sc_gd[2], sc_gw[2]; /* PERF0: draws and command words, 0 emitted, 1 cached block */
+enum { GXQ_N = 256 };
+static void gxq_grow(void) {
+    gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context;
+    gxCmdEntry_s* e = (gxCmdEntry_s*)malloc(GXQ_N * sizeof *e);
+    if (!e) return; /* the 32 entry queue stays: pm_gx_room waits earlier */
+    free(q->entries);
+    q->entries = e;
+    q->maxEntries = GXQ_N;
+}
+/* OFFCEN (switch offcen): per frame, the off-screen passes, the slot copies, the GX queue runs that wait for the GPU (room, drain) and the entries
+ * queued. One line per frame with an off-screen pass, 600 lines at most. */
+static struct { unsigned pass, snap, room, drain, ent, spl0, lines; } oc;
 static void gpu_flush_written(void) {
     unsigned g0 = dc_on ? pm_ticks() : 0;
     pm_tex_flush_pend_only();
@@ -467,6 +479,7 @@ static void off_snapshot(int i) {
         gs.offs[i].snap.data = dst;
         gs.offs[i].snap_ready = 1;
     }
+    oc.snap++;
     split_frame();
     pm_gx_room();
     if (dst == copy_blk) copy_guard();
@@ -2049,6 +2062,7 @@ static void pm_gpu_init_w(void) {
     }
     pm_log_w("qtm: command buffer %u KB in %s", pm_cmd_bytes() >> 10, qtm_cmd_on ? "QTM" : "linear");
     { gxCmdQueue_s* q_ = (gxCmdQueue_s*)&__C3D_Context; pres_prev = q_->callback; q_->callback = pres_cb; } /* PRES0 */
+    gxq_grow();
     /* Width 240, height 400: that is the top screen's rotated framebuffer.
      * A 320-tall target copied into it skews every scanline. */
     target = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
@@ -2430,6 +2444,7 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
         pm_tex_set_offscreen(i, NULL, 0, &gs.offs[i].tex, siz, gs.offs[i].w, gs.offs[i].h);
         i = OFF_ALL;
     }
+    oc.pass++;
     w = stride <= 64 ? 64 : PM_OFF_W; /* X02: the darkness stencil is 64 x 64: 16 KB of VRAM, not 512 KB */
     h = stride <= 64 ? 64 : PM_OFF_H;
     if (i < OFF_ALL && i >= OFF_P && gs.offs[i].last != pm_frame_count()) { /* FX2a: a kept 8 bit image, back in this frame with last frame's pixels */
@@ -2836,14 +2851,17 @@ static int grab_tex_init(void) {
     grab_tex.data = cb;
     return 1;
 }
-/* HANG1a: the GX queue of citro3d holds 32 entries (base.c maxEntries) and runs only at frame begin or end, so a splash frame (one texture
- * copy per particle) overflows it (svcBreak in gxCmdQueueAdd). Past 24 entries, wait for the queue to empty, as C3Di_WaitAndClearQueue does.
- * gxQueue is the first member of the citro3d context, so its address is the queue. */
+/* HANG1a: the GX queue of citro3d runs only at frame begin or end, so a frame with many splits and copies fills it (svcBreak in gxCmdQueueAdd).
+ * Near the end of the queue, wait for it to empty, as C3Di_WaitAndClearQueue does. gxQueue is the first member of the citro3d context, so its
+ * address is the queue. GXQ: that wait stalls the walker until the GPU is done, and citro3d's 32 entries were reached in normal frames: a 3D frame
+ * with flames (28 entries) and the file select box turn (88). gxq_grow gives the queue GXQ_N entries once, right after C3D_Init (the queue is
+ * empty then; C3D_Fini frees the block as it frees its own). */
 void pm_gx_room(void) {
     gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context;
     sr_take(); /* STEREO: the record holds every entry before the queue is cleared (here, or by a citro3d texture load after this call) */
-    if (q->numEntries < 24) return;
+    if (q->numEntries + 8u < q->maxEntries) return;
     pm_pipe_note(PP_ROOM); /* PIPE0 */
+    oc.room++; oc.ent += q->numEntries;
     sr_from = 0; ic_from = 0; kc_from = 0; /* INTERP2M: the take above read the entries before this clear */
     gxCmdQueueRun(q);
     gxCmdQueueWait(q, -1);
@@ -2864,6 +2882,7 @@ void pm_gx_drain(void) {
     if (sr_on) { if (sr_n < SR_MAX) { memset(&sr_ent[sr_n], 0, sizeof sr_ent[0]); sr_ent[sr_n++].data[0] = SR_DRAIN; } else sr_over = 1; } /* STEREO: the replay waits here too */
     if (kc_rec) { if (kc_n < KC_MAX) { memset(&kc_ent[kc_n], 0, sizeof kc_ent[0]); kc_ent[kc_n++].data[0] = SR_DRAIN; } else kc_over = 1; } /* INTERPB3: the K frame waits here too */
     sr_from = 0; ic_from = 0; kc_from = 0; /* INTERP2M */
+    oc.drain++; oc.ent += q->numEntries;
     gxCmdQueueRun(q);
     gxCmdQueueWait(q, -1);
     gxCmdQueueStop(q);
@@ -3523,6 +3542,12 @@ static void pm_gpu_end_w(void) {
     if (__builtin_expect(PMDL("icmp"), 0)) icmp_frame((gxCmdQueue_s*)&__C3D_Context); /* INTERP2M: after the frame-end take, before the queue is cleared */
     pres_arm_set(pm_icmp_kind == 1 ? 1u : pm_icmp_kind == 2 ? 2u : 0u); /* PRES0 */
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
+    if (__builtin_expect(PMDL("offcen"), 0) && oc.pass && oc.lines < 600u) { /* OFFCEN */
+        oc.lines++;
+        pm_log("offcen f%u eye2 %d pass %u copy %u room %u drain %u ent %u splits %u", pm_frame_count(), stereo_frame, oc.pass, oc.snap, oc.room, oc.drain,
+               oc.ent + ((const gxCmdQueue_s*)&__C3D_Context)->numEntries, sc_spl - oc.spl0);
+    }
+    oc.pass = oc.snap = oc.room = oc.drain = oc.ent = 0; oc.spl0 = sc_spl;
     ndunit_scan(); qtm_fill_snap(); rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
     if (__builtin_expect(pm_ff_on(), 0)) pm_ff_end(pm_frame_count(), pm_ticks(), off_used, off_sused, grab_split + kick_done, OFF_N); /* FLIPLOG: the counts of this frame */
     if (pm_ph_on) { gb_sub = pm_ticks(); gb_on = 1; } /* S0-6: submit tick of a sampled frame */
