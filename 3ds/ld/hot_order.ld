@@ -517,8 +517,6 @@
 		*(.text.wq_pm_gpu_drew)  /* 1.0 calls/frame, 96 B */
 		*(.text.wq_pm_gpu_end)  /* 1.0 calls/frame, 3012 B */
 		*(.text.kick_split)  /* 0.7 calls/frame, 324 B */
-		*(.text.nd_alt_scr_off)  /* 0.7 calls/frame, 24 B */
-		*(.text.nd_alt_scr_on)  /* 0.7 calls/frame, 48 B */
 		*(.text.nd_val_primz)  /* 0.7 calls/frame, 20 B */
 		*(.text.nr_call)  /* 0.7 calls/frame, 940 B */
 		*(.text.pm_gpu_gv5_ok)  /* 0.7 calls/frame, 16 B */
