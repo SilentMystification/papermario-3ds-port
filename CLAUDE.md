@@ -5,7 +5,10 @@ Orchestrator: read docs/handoff/orchestrator_rules.md at the start and after eve
 
 1. BUGS. A fault or a state the user reports (the game runs, the console is online, FTP or the netloader is open) is fact: never
    probe it to doubt it. When a tool cannot reach a reported state, read the tool and the game code for the cause. Read the code
-   (producer, state, draw call, pixel) to a file, line and value. Fix each path that can cause it. Azahar runs need no user
+   (producer, state, draw call, pixel) to a file, line and value. Fix each path that can cause it.
+   CONSOLE LINK: one failed connect is no state. Use `python3 3ds/tools/devlink.py <ip> <devupdate args>` (retries 60 s, then runs devupdate.py);
+   a 3DS in Wi-Fi power save misses a broadcast ARP. Probe TCP 5050 (game) and 5000 (FTP or FBI) on the /24, never ping. When the user
+   says the console is up, the next tool call hits the console: FTP on 5000 reads debug3ds.txt and log.txt even when 5050 refuses. Azahar runs need no user
    permission, but a run never replaces the code read (no guess and check). No cause found: hand back the trace.
 2. NO VISUAL CHECKS. No agent looks at a shot, describes a picture or counts pixels. Proof is the code read, the host unit tests
    (nd_host) and the mechanical byte compare (`bench.py base <bench>`, then `bench.py cmp <bench> --row <id>`).

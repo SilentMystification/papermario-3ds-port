@@ -42,3 +42,11 @@ EVERY TURN: 0 A user question is TOP PRIORITY: answer it first, in THIS reply. R
 
 ## Session
 - A scheduled wakeup may not fire: read `date` every turn. After about 150 turns write `docs/handoff/HANDOFF.md` and start a fresh session. On a stop request: launch nothing, let running agents finish, merge, update HANDOFF.md, report once.
+
+## User faults and lists (a missed list is a process fault)
+- A user list or fault report becomes goal pages and started coaches in the SAME turn. A handoff file or prose is never the queue. One
+  page per item, one coder per page, up to the quota of 5; the rest go to QUEUED in build3ds/out/dispatch_state.md with the page name.
+- build3ds/out/dispatch_state.md exists at all times: RUNNING (agent id), QUEUED, DONE-unmerged, CONSOLE (ip, ports, build). Update it in
+  every turn that starts or ends an agent. The hook line "0 coders" next to a non-empty QUEUED is a fault: start work at once.
+- A coder hand-back with no fix (blocked, open) is answered in the same turn: a decision to the coder, or AskUserQuestion to the user.
+- Console tasks: first `devlink.py`, then FTP (5000). Never spend a turn on network theory while a coder task is free to start.
