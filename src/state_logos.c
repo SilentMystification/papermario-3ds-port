@@ -8,6 +8,7 @@
 #include "game_modes.h"
 #include "nd_st.h"
 #include "nd_tx.h"
+#include "pm_vpwide.h" /* WIDEMARGIN */
 
 void appendGfx_intro_logos(void);
 
@@ -249,6 +250,25 @@ void state_drawUI_logos(void) {
     appendGfx_intro_logos();
 }
 
+/* WIDEMARGIN: wide margins (x -40..-1 and 320..359) of one logo band, filled with the band's sampled colour: the top-left pixel of each
+ * tile (RGBA16, big-endian in the ROM copy). Only with pm_wide; native keeps the grey fill of appendGfx_intro_logos. */
+static void logos_margin_bands(const u8* tiles, s32 count, s32 stride, s32 y0, s32 rowH) {
+    extern int pm_wide;
+    s32 i;
+    if (!pm_wide) return;
+    nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
+    nd_pso_cc(G_CC_DECALRGB, G_CC_DECALRGB);
+    nd_pso_cyc(G_CYC_FILL);
+    for (i = 0; i < count; i++) {
+        const u8* tile = tiles + i * stride;
+        unsigned px = ((unsigned)tile[0] << 8) | tile[1];
+        s32 yTop = y0 + i * rowH, yBot = yTop + rowH - 1;
+        nd_val_fill(pm_margin_fill(px, GPACK_RGBA5551(224, 224, 224, 1)));
+        nd_rect_fill(-40, yTop, -1, yBot);
+        nd_rect_fill(SCREEN_WIDTH, yTop, SCREEN_WIDTH + 39, yBot);
+    }
+}
+
 void appendGfx_intro_logos(void) {
     s32 i;
 
@@ -262,6 +282,7 @@ void appendGfx_intro_logos(void) {
         case LOGOS_STATE_N64_FADE_IN:
         case LOGOS_STATE_N64_HOLD:
         case LOGOS_STATE_N64_FADE_OUT:
+            logos_margin_bands(gLogosImage1, 7, 0x1000, 64, 16);
             nd_draw_list(NDN(D_80077908), ND_SELF);
             for (i = 0; i < 7; i++) {
                 nd_tex_load_tile(gLogosImage1 + i * 0x1000, G_IM_FMT_RGBA, G_IM_SIZ_16b, 128, 112, 0, 0, 127, 15, 0, G_TX_WRAP, G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
@@ -278,6 +299,7 @@ void appendGfx_intro_logos(void) {
         case LOGOS_STATE_IS_HOLD_2:
         case LOGOS_STATE_IS_FADE_OUT:
 #endif
+            logos_margin_bands(gLogosImage2, 6, 0x1000, LOGO_1_Y, 8);
             nd_draw_list(NDN(D_80077908), ND_SELF);
             for (i = 0; i < 6; i++) {
                 nd_tex_load_tile(gLogosImage2 + i * 0x1000, G_IM_FMT_RGBA, G_IM_SIZ_16b, 256, 48, 0, 0, 255, 7, 0, G_TX_WRAP, G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
@@ -289,6 +311,7 @@ void appendGfx_intro_logos(void) {
         case LOGOS_STATE_IS_HOLD_1:
         case LOGOS_STATE_IS_HOLD_2:
         case LOGOS_STATE_IS_FADE_OUT:
+            logos_margin_bands(gLogosImage3, 14, 0x1000, LOGO_2_Y, 8);
             nd_draw_list(NDN(D_80077908), ND_SELF);
 #endif
             for (i = 0; i < 14; i++) {
