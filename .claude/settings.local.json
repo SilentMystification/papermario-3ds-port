@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "PowerShell(\"go.ps1\")"
+      "PowerShell(\"go.ps1\")",
+      "Bash(git -C libs/ctr-devkit push:*)"
     ]
   }
 }
