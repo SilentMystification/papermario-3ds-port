@@ -561,7 +561,7 @@ if(PM_DEVKIT)
     add_library(ctrdk_devupdate STATIC
         "${PM_CTRDK}/devupdate/devupdate.c" "${PM_CTRDK}/devupdate/exitprims.c" "${PM_CTRDK}/devupdate/files.c"
         "${PM_CTRDK}/devupdate/proto.c" "${PM_CTRDK}/devupdate/queue.c" "${PM_CTRDK}/devupdate/view.c"
-        "${PM_CTRDK}/devupdate/screen.c" "${PM_CTRDK}/crash/fbtext.c"
+        "${PM_CTRDK}/devupdate/screen.c" "${PM_CTRDK}/devupdate/dump_cmd.c" "${PM_CTRDK}/crash/fbtext.c"
         "${PM_CTRDK}/dump/dump.c" "${PM_CTRDK}/dump/parts.c")
     # the kit's own include path only: the directory-wide decomp include folders and defines do not apply to it
     set_target_properties(ctrdk_devupdate PROPERTIES INCLUDE_DIRECTORIES "${PM_CTRDK}/include" COMPILE_DEFINITIONS "")
