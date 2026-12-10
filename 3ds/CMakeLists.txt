@@ -567,7 +567,12 @@ if(PM_DEVKIT)
     target_compile_options(ctrdk_devupdate PRIVATE -O2 -g1 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections)
     target_link_libraries(ctrdk_devupdate PUBLIC ctru m)
     target_include_directories(pm_3ds PRIVATE "${PM_CTRDK}/include")
-    target_link_libraries(pm_3ds ctrdk_devupdate)
+    # HANGDUMP: the dump directory writer (dump/dump.c) for pm_hangdump.c and the watchdog's GPU dump
+    add_library(ctrdk_dump STATIC "${PM_CTRDK}/dump/dump.c" "${PM_CTRDK}/dump/parts.c")
+    set_target_properties(ctrdk_dump PROPERTIES INCLUDE_DIRECTORIES "${PM_CTRDK}/include" COMPILE_DEFINITIONS "")
+    target_compile_options(ctrdk_dump PRIVATE -O2 -g1 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections)
+    target_link_libraries(ctrdk_dump PUBLIC ctru)
+    target_link_libraries(pm_3ds ctrdk_devupdate ctrdk_dump)
     target_compile_definitions(pm_3ds PRIVATE PM_DEVKIT=1)
 
     # The CIA (makerom + bannertool, in the build image): the same ELF and romfs as the 3dsx. Unique ID 0xFD960 (title

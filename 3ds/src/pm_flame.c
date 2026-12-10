@@ -13,6 +13,7 @@
 #include "pm_port.h"
 #include "pm_tex.h"
 #include "pm_shader_flame_shbin.h"
+#include "pm_hangdump.h"
 
 extern void C3Di_UpdateContext(void);
 void pm_gx_drain(void);
@@ -65,7 +66,9 @@ static int build(void) {
     if (!vmain || !idx || !mask_lin) { pm_log_e("flame: no linear memory for the mesh"); pm_linear_free(vmain); pm_linear_free(idx); pm_linear_free(mask_lin); vmain = NULL; idx = NULL; mask_lin = NULL; return 0; }
     vrow0 = vmain + NDFL_VMAIN;
     nd_flame_mesh(D_09000400_353FB0, vmain, vrow0, idx);
+    PM_FLUSH_NOTE(vmain, (NDFL_VMAIN + NDFL_VROW0) * sizeof *vmain);
     GSPGPU_FlushDataCache(vmain, (NDFL_VMAIN + NDFL_VROW0) * sizeof *vmain);
+    PM_FLUSH_NOTE(idx, (NDFL_IMAIN + NDFL_IROW0) * sizeof *idx);
     GSPGPU_FlushDataCache(idx, (NDFL_IMAIN + NDFL_IROW0) * sizeof *idx);
     float rows[NDFL_H][4];
     nd_flame_noise_pack(D_09000000_353BB0, rows);
@@ -166,6 +169,7 @@ static int flame_pass(void) {
         GX_TextureCopy(mask_tex[cur].data, 0, (u32*)mask_lin, 0, NDFL_PIX * 4, 8);
         pm_gx_drain(); /* the copy is in the GPU queue: the CPU reads it after the GPU has run it */
         for (unsigned n = 0; n < NDFL_PIX * 4; n++) mask_x4[4 * n] = fresh ? 0 : mask_lin[n]; /* fresh: the pass clears the target first */
+        PM_FLUSH_NOTE(mask_x4, NDFL_PIX * 16 + PAD_BYTES);
         GSPGPU_FlushDataCache(mask_x4, NDFL_PIX * 16 + PAD_BYTES);
         a0_ptr = mask_x4;
         a0_stride = 4;
@@ -200,6 +204,7 @@ static __attribute__((cold, noinline)) void vec_test(void) {
     if (!v || !buf || !f || !o || fread(v, 1, VEC, f) != VEC) { pm_log_e("flamevec: no vector file or memory"); goto out; }
     for (unsigned y = 0; y < NDFL_H; y++)
         for (unsigned x = 0; x < NDFL_W; x++) buf[nd_flame_tile(x, y)] = 0x01010101u * v[4 + y * NDFL_W + x];
+    PM_FLUSH_NOTE(buf, NDFL_PIX * 4);
     GSPGPU_FlushDataCache(buf, NDFL_PIX * 4);
     pm_gpu_begin_wait();
     GX_TextureCopy(buf, 0, mask_tex[cur].data, 0, NDFL_PIX * 4, 8);
@@ -255,3 +260,18 @@ void pm_flame_gpu_step(unsigned phase) {
     live = 1;
     pm_flame_gpu_frame();
 }
+
+#ifdef PM_DEVKIT
+#include "ctrdk/dump.h"
+/* HANGDUMP: the flame regions of the GPU hang dump (pm_hangdump.c): the mesh, the index and the mask buffers, the two mask
+ * targets (VRAM) and the flame shader binary. */
+void pm_flame_dump_regions(void) {
+    if (vmain) ctrdk_dump_region("vmain", vmain, (NDFL_VMAIN + NDFL_VROW0) * sizeof *vmain);
+    if (idx) ctrdk_dump_region("idx", idx, (NDFL_IMAIN + NDFL_IROW0) * sizeof *idx);
+    if (mask_lin) ctrdk_dump_region("mask_lin", mask_lin, NDFL_PIX * 4 + PAD_BYTES);
+    if (mask_x4) ctrdk_dump_note("mask_x4", mask_x4, NDFL_PIX * 16 + PAD_BYTES);
+    ctrdk_dump_note("mask_tex0", mask_tex[0].data, NDFL_PIX * 4);
+    ctrdk_dump_note("mask_tex1", mask_tex[1].data, NDFL_PIX * 4);
+    ctrdk_dump_note("shader_flame", pm_shader_flame_shbin, pm_shader_flame_shbin_size);
+}
+#endif

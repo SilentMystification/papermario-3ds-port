@@ -3,6 +3,7 @@
 #include "pm_membytes.h"
 #include "pm_qtm.h"
 #include "nd_srmap.h"
+#include "pm_hangdump.h"
 void pm_gx_room(void); /* HANG1a */
 #include <3ds/gpu/gpu.h>
 #include <3ds/gpu/registers.h>
@@ -305,7 +306,7 @@ static int in_qtm(const void* p) { return p && (uintptr_t)p - PM_QTM_VADDR < PM_
  * framebuffer keeps the GSP call it had. */
 void pm_fb_store(const void* p, unsigned n) {
     if (in_qtm(p)) svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n);
-    else GSPGPU_FlushDataCache(p, n);
+    else { PM_FLUSH_NOTE(p, n); GSPGPU_FlushDataCache(p, n); }
 }
 void pm_fb_inv(const void* p, unsigned n) {
     if (in_qtm(p)) svcInvalidateProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n);
@@ -2932,6 +2933,17 @@ int pm_gpu_hang_dump(char* b, int n) {
     return k;
 }
 #undef DUMP_ADD
+#ifdef PM_DEVKIT
+#include "ctrdk/dump.h"
+/* HANGDUMP: the main target's colour and depth buffers for the GPU hang dump (pm_hangdump.c). 4 bytes a pixel covers every
+ * format the target uses; the regions are listed without bytes. */
+void pm_gpu_hang_regions(void) {
+    if (!target) return;
+    const uint32_t n = (uint32_t)target->frameBuf.width * (uint32_t)target->frameBuf.height * 4u;
+    ctrdk_dump_note("main_color", target->frameBuf.colorBuf, n);
+    ctrdk_dump_note("main_depth", target->frameBuf.depthBuf, n);
+}
+#endif
 /* queue the copy of the colour buffer strips (all 400 screen columns with wide, else the 320 game columns) into grab_tex */
 static void grab_queue_copy(void) {
     const int mo = pm_wide || pm_stretch ? 0 : 40, x1 = pm_wide || pm_stretch ? 400 : 320; /* MENUGEN: Fullscreen copies the 400 columns like wide */
@@ -3407,6 +3419,7 @@ static __attribute__((noinline)) void kc_build(void) {
     }
     kc_cb = (u32)cb; kc_tail_w = (unsigned)(tb - cb); kc_tail_n = toff;
     kc_fl = (*(volatile unsigned*)(__C3D_Context + 32) & 2u) != 0u; /* FPS60FL */
+    PM_FLUSH_NOTE(kc_buf, coff * 4u);
     GSPGPU_FlushDataCache(kc_buf, coff * 4u);
     kc_valid = 1; kc_ok_gen = kc_gen;
     if (pm_pf_on) { pm_ik[4]++; pm_ik[1] += np; if (np > pm_ik[2]) pm_ik[2] = np; if (!np) pm_ik[3]++; } /* IK0 */
@@ -3910,7 +3923,7 @@ void pm_fl_dc(const void* p, unsigned n) {
     PH_ADD(C_FLB, n); /* DPCEN1: data-cache flush bytes */
     /* QTM: a store (write-back). The GSP call below is for the linear heap, so a QTM range never depends on it. */
     if ((uintptr_t)p - PM_QTM_VADDR < PM_QTM_BYTES && R_SUCCEEDED(svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)(uintptr_t)p, n))) return;
-    if (R_FAILED(svcFlushProcessDataCache(CUR_PROCESS_HANDLE, (Handle)(uintptr_t)p, n))) { pm_fl_gsp_n++; GSPGPU_FlushDataCache(p, n); }
+    if (R_FAILED(svcFlushProcessDataCache(CUR_PROCESS_HANDLE, (Handle)(uintptr_t)p, n))) { pm_fl_gsp_n++; PM_FLUSH_NOTE(p, n); GSPGPU_FlushDataCache(p, n); }
 }
 /* S3-1: the static index area. A compiled object (nd_dlc) keeps its triangle indices here for the whole map: the native draws read them in place. Reset with the vertex area. */
 enum { GSTAT_IDX = 131072 };

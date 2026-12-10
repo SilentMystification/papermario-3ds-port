@@ -9,6 +9,9 @@
 #include "pm_thread.h"
 #include "pm_build.h"
 #include "pm_escmode.h"
+#ifdef PM_DEVKIT
+#include "pm_hangdump.h"
+#endif
 
 extern volatile int pm_io_quiet; /* pm_log.c: set while the app is suspended or asleep */
 extern volatile unsigned pm_wd_quiet;
@@ -239,6 +242,9 @@ static void wd_main(void* arg) {
         { char hb[320]; int hn = snprintf(hb, sizeof hb, "watchdog: "); /* ESCAPE: the GX queue in flight */
           hn += pm_gpu_hang_dump(hb + hn, (int)sizeof hb - hn - 2); hb[hn++] = '\n'; hb[hn] = 0; pm_crash_line(hb, hn); }
         if (pm_gx_stuck()) {
+#ifdef PM_DEVKIT
+            pm_hangdump_write(); /* HANGDUMP: the GPU dump on the SD card (hang/), before the process stays */
+#endif
             wd_gpu_noted = 1;
             n = snprintf(buf, sizeof(buf), "watchdog: GPU stuck, the process stays; hold START+SELECT 1 s to reboot\n");
             pm_crash_line(buf, n);
