@@ -561,18 +561,15 @@ if(PM_DEVKIT)
     add_library(ctrdk_devupdate STATIC
         "${PM_CTRDK}/devupdate/devupdate.c" "${PM_CTRDK}/devupdate/exitprims.c" "${PM_CTRDK}/devupdate/files.c"
         "${PM_CTRDK}/devupdate/proto.c" "${PM_CTRDK}/devupdate/queue.c" "${PM_CTRDK}/devupdate/view.c"
-        "${PM_CTRDK}/devupdate/screen.c" "${PM_CTRDK}/crash/fbtext.c")
+        "${PM_CTRDK}/devupdate/screen.c" "${PM_CTRDK}/crash/fbtext.c"
+        "${PM_CTRDK}/dump/dump.c" "${PM_CTRDK}/dump/parts.c")
     # the kit's own include path only: the directory-wide decomp include folders and defines do not apply to it
     set_target_properties(ctrdk_devupdate PROPERTIES INCLUDE_DIRECTORIES "${PM_CTRDK}/include" COMPILE_DEFINITIONS "")
     target_compile_options(ctrdk_devupdate PRIVATE -O2 -g1 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections)
     target_link_libraries(ctrdk_devupdate PUBLIC ctru m)
     target_include_directories(pm_3ds PRIVATE "${PM_CTRDK}/include")
-    # HANGDUMP: the dump directory writer (dump/dump.c) for pm_hangdump.c and the watchdog's GPU dump
-    add_library(ctrdk_dump STATIC "${PM_CTRDK}/dump/dump.c" "${PM_CTRDK}/dump/parts.c")
-    set_target_properties(ctrdk_dump PROPERTIES INCLUDE_DIRECTORIES "${PM_CTRDK}/include" COMPILE_DEFINITIONS "")
-    target_compile_options(ctrdk_dump PRIVATE -O2 -g1 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections)
-    target_link_libraries(ctrdk_dump PUBLIC ctru)
-    target_link_libraries(pm_3ds ctrdk_devupdate ctrdk_dump)
+    # HANGDUMP: dump/dump.c and dump/parts.c are in ctrdk_devupdate (the one library: no second copy of the dump module)
+    target_link_libraries(pm_3ds ctrdk_devupdate)
     target_compile_definitions(pm_3ds PRIVATE PM_DEVKIT=1)
 
     # The CIA (makerom + bannertool, in the build image): the same ELF and romfs as the 3dsx. Unique ID 0xFD960 (title
