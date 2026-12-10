@@ -55,3 +55,17 @@ KIT (new module `dump/dump.c`, header `include/ctrdk/dump.h`, linked into ctrdk_
 - Kit host tool `tools/ctrdk_dump.py`: the PICA decoder and address checker of the page above, plus a CPU part (symbolise pc, lr and the stack words with `arm-none-eabi-addr2line` and the ELF). Kit host tests for both.
 PM64 side: pm_wdog.c and the flame regions call only the kit API. 3ds/tools/hangdump.py becomes a thin wrapper of the kit tool. Keep the console proof and test rules of the page.
 Also hand back a 5-line note for the ttyd-3ds session: the API names and how to link (the user decides when TTYD takes the kit commit).
+
+## CHANGE 2 (user word): any relevant memory, register or cache data
+Add to the kit dump. FACT: ARM11 user mode cannot read CP15 (cache, MMU, TTBR) or the cache lines. What user mode can read is listed here. Each item is a kit API plus a file; a failed read writes its result code, never aborts.
+1. Cache view check (the cache data): for each registered region, read it twice. View A: the CPU view (cached). View B: the RAM view, read by a GSP DMA copy
+   (GX_RequestDma or GX_TextureCopy) into a scratch linear buffer, with no cache flush before it. Write both and a diff list (offset, length) to `cachecheck.txt`.
+   Any difference is data the CPU wrote and did not flush (the GPU reads View B). If the GX queue is stuck and the DMA does not finish within 200 ms, write
+   `cachecheck: queue stuck, no RAM view` and go on. Also write each region's flush state: the last GSPGPU_FlushDataCache call that covered it (the app adds a call to `ctrdk_dump_note_flush(ptr, size)` in pm_flame.c and pm_gpu.c at its flush sites; the kit keeps a ring of 64 entries).
+2. GPU registers: GSPGPU_ReadHWRegs over 0x1EF00000..0x1EF02000 and the LCD and DMA ranges the call allows (0x1EB00000.., 0x1ED02000..) in chunks, with each chunk's result code in `hwregs.txt`. Decode known bits by name in the host tool (GPU busy, command processor state, the command list address and size the processor holds).
+3. GSP shared memory: the GSP shared-memory block of the process (command queue, framebuffer info, interrupt queue): raw copy, `gspshared.bin`.
+4. Kernel and system info: svcGetSystemTick, svcGetProcessInfo, svcGetSystemInfo (memory usage types), all handles' type counts if available, thread list with priority and core, the app memory region used and free, linear heap largest free block.
+5. Raw memory: `ctrdk_dump_region` for any app region; the kit also dumps by default the 4 KB around every register that looks like a pointer (r0 to r12, lr) at a CPU fault, if the address is in a mapped, readable region (svcQueryMemory says so).
+6. Triggers: a fatal, a watchdog hang, a GPU stuck, and on demand through `devupdate.py dump now` (a command that runs the same dump in a live game, so a dump can be taken before a crash).
+7. Host tool: `ctrdk_dump.py report <dir>` prints one report: CPU part (faulting thread, registers, symbolised stack), GPU part (list decode, address checks), cache part (any View A and View B difference), hwregs by name.
+Hand-back adds: the list of registers and ranges the console accepted (from the Azahar run, where reads may fail: state that Azahar does not model them) and one sample dump folder from Azahar in build3ds/out/hangdump_sample/.
