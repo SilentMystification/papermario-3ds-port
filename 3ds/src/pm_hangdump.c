@@ -1,5 +1,5 @@
 /* HANGDUMP: the PM64 part of the GPU hang dump. The kit (ctrdk/dump.h) writes the directory; this file is the provider that
- * adds the GX queue in flight, the command lists it names, the flame and main target regions, the GPU registers and the state.
+ * adds the GX queue in flight, the command lists it names, the main target regions, the GPU registers and the state.
  * Devkit builds only (PM_DEVKIT): the kit's dump module is built with the devkit libraries. */
 #include "pm_hangdump.h"
 
@@ -25,7 +25,6 @@ const char* pm_wd_phase_name(unsigned p);
 int pm_gpu_hang_dump(char* b, int n);
 const char* pm_debug_text(void);
 void pm_gpu_hang_regions(void);
-void pm_flame_dump_regions(void);
 
 static int s_added;
 static void* s_scratch;
@@ -34,7 +33,6 @@ static void* s_scratch;
 static void provider(void* user) {
     (void)user;
     /* the lists and the queue are the kit's GPU part, written before the providers (a second queue dump would repeat them) */
-    pm_flame_dump_regions();
     pm_gpu_hang_regions();
     { /* the frame list: the linear command buffer of citro3d (the lists of the frame live there) */
         u32* adr = NULL;

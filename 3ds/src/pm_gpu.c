@@ -22,7 +22,6 @@ void pm_gx_room(void); /* HANG1a */
 #include "nd_drec.h"
 #include "nd_sci.h" /* WCLIP1 */
 #include "pm_shader4_shbin.h"
-#include "nd_flame.h"
 #include "pm_gpu.h"
 #include "pm_tex.h"
 #include "pm_port.h"
@@ -2091,7 +2090,6 @@ static void pm_gpu_init_w(void) {
             GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) |
             GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
     } else pm_log_w("stereo: right eye target failed, mono only");
-    pm_flame_gpu_init(); /* FLAMEGPU */
     full_reserve(); /* VRAM2: the copy block and the full images, after all targets and before the texture cache takes the rest (pm_tex_init) */
     dvlb_all = DVLB_ParseFile((u32*)pm_shader4_shbin, pm_shader4_shbin_size); /* the pm4 program (raw Vtx, matrix palette); pm5 has its own DVLB below */
     raw_dvlb_ok = dvlb_all && dvlb_all->numDVLE >= 1;
@@ -2823,46 +2821,6 @@ void pm_gpu_off_end(void) {
     if (!sr_on || sr_over) { sh.has &= ~SH_SC; pm_tex_bind_reset(); C3D_FrameDrawOn(target); if (eye_gpu != eye_e) eye_put(eye_e); } else bind_main(); /* FSELLAG1 */
 }
 
-/* FLAMEGPU: a GPU pass that runs once and is in no replay record (not the right eye, not the 60 FPS key copy). The commands so far go out as
- * their own list, then the pass as a list of its own, then every shadow of GPU state is dropped so the next list writes all state it uses.
- * Two command list splits, no wait for the GPU. draw() binds its own render target and changes no state of citro3d that sr_force_all and the
- * rebind below do not write again. Host test: 3ds/tests/host.d/flamesize_replay.sh. */
-u32* pm_gpu_side_cmd; /* FLAMELIN: linear buffer for the next side pass list, NULL = the frame list */
-u32 pm_gpu_side_cmd_words;
-int pm_gpu_side_pass(void (*draw)(void)) {
-    pm_gpu_begin_wait();
-    if (!gs.gpu_ok || !(gs.gpu_vtx_on && gs.gv4_on)) return 0;
-    oc.pass++;
-    flush();
-    pm_gx_room();
-    split_frame();
-    sr_take(); /* the records hold the draws before the pass */
-    /* FLAMELIN: the pass list is written into the given linear buffer, not the frame command list (QTM). The split below submits it. */
-    u32 *sv_adr = NULL, sv_size = 0, sv_off = 0;
-    const int lin = pm_gpu_side_cmd != NULL;
-    if (lin) { GPUCMD_GetBuffer(&sv_adr, &sv_size, &sv_off); GPUCMD_SetBuffer(pm_gpu_side_cmd, pm_gpu_side_cmd_words, 0); }
-    draw();
-    gpu_flush_written(); rd_sync(); C3D_FrameSplit(GX_CMDLIST_FLUSH); sc_spl++;
-    if (lin) GPUCMD_SetBuffer(sv_adr, sv_size, sv_off); /* the frame list continues where it stood */
-    sr_from = ic_from = kc_from = ((gxCmdQueue_s*)&__C3D_Context)->numEntries; /* the pass list is in no record */
-    sr_force_all();
-    if (gs.off_active) C3D_FrameDrawOn(gs.offs[gs.off_cur].rt);
-    else if (!sr_on || sr_over) { C3D_FrameDrawOn(target); eye_put(eye_e); } /* mono: sr_force_all leaves the eye row out */
-    else bind_main(); /* stereo: the bind lists carry the eye; a write in a recorded list would give the right eye the left shift */
-    return 1;
-}
-
-/* FLAMESPLIT: a command list split inside the draw() of a side pass (frame list only: pm_gpu_side_cmd NULL). The split
- * submits the words so far. libctru GPUCMD_Split (gpu.o, disassembled) moves the buffer base past them (gpuCmdBuf += offset,
- * offset = 0), so the words after it do not overwrite them. The room check comes first, as in pm_gx_room. */
-void pm_gpu_side_split(void) {
-    gpu_flush_written(); /* GV0b: the GPU runs the part before the split now, its vertices must be in memory */
-    pm_gx_room();
-    rd_sync();
-    C3D_FrameSplit(GX_CMDLIST_FLUSH);
-    sc_spl++;
-}
-
 int pm_gpu_stereo_flag(void) { return stereo_frame; } /* read only (the prof line) */
 
 void pm_gpu_set_replace(int on) { if (on != r_replace) flush(); r_replace = on; } /* DR1: a queued rectangle batch keeps the blender it was queued with */
@@ -3240,7 +3198,7 @@ void pm_gpu_begin_wait(void) {
     off_dump();
     /* FLAMESIZE, replay rule: no off-screen image keeps its pixels into the next frame. The right eye (sr_replay) and the 60 FPS key copy run the
      * frame's passes a second time, so a pass that started from last frame's pixels would step twice. Each slot is cleared at its first use.
-     * An effect that feeds on its own last frame keeps its own images and runs outside the records (pm_gpu_side_pass, pm_flame.c).
+     * The flame (nd_flame.c) is a record of the stream: one step per frame whatever the walk count.
      * Host test: 3ds/tests/host.d/flamesize_replay.sh. */
     for (int k = 0; k < OFF_ALL; k++) gs.offs[k].base = NULL;
     off_used = off_sused = 0;
@@ -3252,7 +3210,6 @@ void pm_gpu_begin_wait(void) {
     copy_used = 0; /* TEXF1 */
     grab_dy0 = grab_dy1 = grab_n = grab_split = 0;
     pm_tex_clear_offscreen();
-    pm_flame_gpu_frame(); /* FLAMEGPU */
     dv_draw = 0;
     draws_frame = 0;
     drew = 0;
