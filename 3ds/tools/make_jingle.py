@@ -2,6 +2,12 @@
 """LOCAL-ONLY: make the CIA banner tune (banner.wav) from a recording of the chapter song.
 
     make_jingle.py --raw build3ds/out/jingle_raw.raw --out build3ds/lane-<LANE>/disc_art/banner.wav
+    make_jingle.py --wav build3ds/out/song.wav --out build3ds/lane-<LANE>/disc_art/banner.wav
+
+--wav: the tune is the 16-bit PCM wav as given (any rate and channel count, converted to stereo 44100 Hz). No onset search and
+no cut: the whole file is the tune. The last --fade seconds are faded out. bannertool's usage text and its binary name no
+audio length limit (FACT, bannertool v1.2.0 in pm3ds-build:1); the 3DS banner length limit is OPEN (no source in the repo),
+so the full length is kept.
 
 The raw file is Azahar's sound output (3ds/run_azahar.sh -A): s16le, stereo, 44100 Hz. The song is
 SONG_CHAPTER_START (0x41, the chapter screen map kmr_22). The tune starts at the first 10 ms block whose
@@ -37,9 +43,61 @@ def resample(data, frames, factor):
     return out, out_frames
 
 
+def load_wav(path, rate):
+    """A 16-bit PCM wav as interleaved stereo s16 at rate Hz. Mono is copied to both channels; more than two channels keep the first two."""
+    with wave.open(path, "rb") as w:
+        if w.getsampwidth() != 2:
+            raise SystemExit(f"make_jingle: {path}: 16-bit PCM needed, got {8 * w.getsampwidth()} bit")
+        ch = w.getnchannels()
+        src_rate = w.getframerate()
+        raw = w.readframes(w.getnframes())
+    data = array.array("h")
+    data.frombytes(raw)
+    if sys.byteorder != "little":
+        data.byteswap()
+    frames = len(data) // ch
+    if ch == 1:
+        st = array.array("h", bytes(4 * frames))
+        st[0::2] = data
+        st[1::2] = data
+    else:
+        st = array.array("h", bytes(4 * frames))
+        st[0::2] = data[0::ch]
+        st[1::2] = data[1::ch]
+    if src_rate != rate:
+        st, frames = resample(st, frames, rate / src_rate)
+    return st, frames
+
+
+def write_wav(path, clip, rate):
+    if sys.byteorder != "little":
+        clip.byteswap()
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(clip.tobytes())
+
+
+def main_wav(a):
+    clip, n = load_wav(a.wav, a.rate)
+    if n <= 0:
+        raise SystemExit(f"make_jingle: {a.wav}: no samples")
+    fade_n = min(int(a.fade * a.rate), n)
+    for i in range(fade_n):
+        g = (fade_n - i) / fade_n
+        j = 2 * (n - fade_n + i)
+        clip[j] = int(clip[j] * g)
+        clip[j + 1] = int(clip[j + 1] * g)
+    write_wav(a.out, clip, a.rate)
+    peak = max(abs(v) for v in clip)
+    print(f"make_jingle: wrote {n / a.rate:.3f} s from {a.wav} (fade {fade_n / a.rate:.2f} s, peak {peak / 32768:.3f}) -> {a.out}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--raw", required=True, help="s16le stereo 44100 Hz recording (run_azahar.sh -A)")
+    ap.add_argument("--raw", help="s16le stereo 44100 Hz recording (run_azahar.sh -A)")
+    ap.add_argument("--wav", help="16-bit PCM wav used as the tune as given (no onset search, no cut)")
     ap.add_argument("--out", required=True, help="banner.wav to write")
     ap.add_argument("--rate", type=int, default=44100)
     ap.add_argument("--factor", type=float, default=6.263 / 6.26,
@@ -50,6 +108,10 @@ def main():
     ap.add_argument("--fade", type=float, default=0.3)
     ap.add_argument("--threshold", type=float, default=0.02, help="block peak / RMS as a fraction of full scale")
     a = ap.parse_args()
+    if a.wav:
+        return main_wav(a)
+    if not a.raw:
+        raise SystemExit("make_jingle: --raw or --wav needed")
 
     data = array.array("h")
     with open(a.raw, "rb") as f:

@@ -80,7 +80,11 @@ else
 fi
 # JINGLE: the HOME banner tune is the chapter song (SONG_CHAPTER_START 0x41, 76_310.bgm), recorded from Azahar's sound output
 # (3ds/run_azahar.sh -A) to build3ds/out/jingle_raw.raw. No recording: no banner.wav, the kit chime stays (CMakeLists PM_BANNER_WAV).
-if [ -f build3ds/out/jingle_raw.raw ]; then
+# build3ds/out/song.wav (a 16-bit PCM wav, the tune as given, no cut) wins over the recording.
+if [ -f build3ds/out/song.wav ]; then
+    $PYX 3ds/tools/make_jingle.py --wav build3ds/out/song.wav --out $OUT/disc_art/banner.new.wav >&2
+    if cmp -s $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; then rm -f $OUT/disc_art/banner.new.wav; else mv -f $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; fi
+elif [ -f build3ds/out/jingle_raw.raw ]; then
     $PYX 3ds/tools/make_jingle.py --raw build3ds/out/jingle_raw.raw --out $OUT/disc_art/banner.new.wav >&2
     if cmp -s $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; then rm -f $OUT/disc_art/banner.new.wav; else mv -f $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; fi
 else
