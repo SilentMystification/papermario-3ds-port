@@ -1,68 +1,95 @@
-/* FLAMEGPU: the record of the flame step and the static data of its GPU pass (pm_flame.c, 3ds/shaders/flame.v.pica). Nothing here runs
- * per texel after the first step: the mask is computed by the GPU. */
+/* FLAMESIZE: the flame mask D_800B32E0 as the RDP makes it, on the CPU. The mask feeds back into itself and its two passes need the 9 bit
+ * combiner (values past 1.0 stay, a multiplier past 1.0 is negative) and the magic square dither, which the PICA does not have. 32 x 64
+ * texels, once per game frame: 8192 combiner pixels. The GPU only samples the result, so both eyes and a repeated walk read one buffer.
+ * Checked byte for byte against N64 RAM (3ds/tools/nd_flame_test.c). */
 #include <string.h>
 #include "nd_api.h"
 #include "nd_flame.h"
+
+#define FW 32
+#define FH 64
+
+/* magic square: the colour and alpha dither of D_09000918 (G_CD_MAGICSQ, G_AD_PATTERN) */
+static const uint8_t magic[16] = { 0, 6, 1, 7, 4, 2, 5, 3, 3, 5, 2, 4, 7, 1, 6, 0 };
+
+/* the 9 bit inputs: a, b and d read 0x180..0x1ff as negative, the multiplier c reads 0x100..0x1ff as negative */
+static inline int ext(int v) { v &= 0x1ff; return (v & 0x180) == 0x180 ? v - 0x200 : v; }
+static inline int sgn(int v) { return ((v & 0x1ff) ^ 0x100) - 0x100; }
+static inline int comb(int a, int b, int c, int d) { return (((ext(a) - ext(b)) * sgn(c) + ext(d) * 256 + 0x80) >> 8) & 0x1ff; }
+static inline int clamp9(int v) { return v <= 0xff ? v : v < 0x180 ? 0xff : 0; }
+static inline int dither(int c, int m) { return (c & 7) > m ? (c > 247 ? 255 : (c & 0xf8) + 8) : c; }
+
+/* The shape pass: D_800B3AE0 = (shape, noise) blended over black (PM_CC_36, PM_CC_37, G_RM_CLD_SURF2). Tile 1 is the noise: s shift 1,
+ * s wraps at 32, t mirrors at 64, three point filter. */
+static void shape_pass(const uint8_t* noise, const uint8_t* shape, int uls, int ult, uint8_t* mask) {
+    for (int y = 0; y < FH; y++) {
+        const int t = y * 32 - ult * 8, ti = t >> 5, tf = t & 31;
+        const int r0 = ((ti & 64) ? ~ti : ti) & 63, r1 = (((ti + 1) & 64) ? ~(ti + 1) : ti + 1) & 63;
+        for (int x = 0; x < FW; x++) {
+            const int s = x * 16 - uls * 8, si = s >> 5, sf = s & 31;
+            const int n00 = noise[r0 * FW + (si & 31)], n10 = noise[r0 * FW + ((si + 1) & 31)];
+            const int n01 = noise[r1 * FW + (si & 31)], n11 = noise[r1 * FW + ((si + 1) & 31)];
+            const int t1 = sf + tf >= 32 ? n11 + (((32 - sf) * (n01 - n11) + (32 - tf) * (n10 - n11) + 16) >> 5)
+                                         : n00 + ((sf * (n10 - n00) + tf * (n01 - n00) + 16) >> 5);
+            const int t0 = shape[y * FW + x], m = magic[(y & 3) << 2 | (x & 3)];
+            const int col = clamp9(comb(t0, t1, t0, t1));
+            const int a1 = comb(0x100, t0, t1, 0x100);
+            int a = clamp9(comb(a1, t0, t0, t0)) + m;
+            if (a > 255) a = 255;
+            mask[y * FW + x] = (uint8_t)dither(a == 255 ? col : (col * (a >> 3)) >> 5, m);
+        }
+    }
+}
+
+/* One of the three blur rectangles: flame = mask + the flame shifted by (dx, dy) texels (PM_CC_38, PM_CC_39, K4 92, prim alpha 120,
+ * env alpha 164). The shifted image wraps in s and clamps in t. src is the image as loaded before the rectangle. */
+static void blur_pass(const uint8_t* mask, const uint8_t* src, int dx, int dy, uint8_t* out) {
+    for (int y = 0; y < FH; y++) {
+        const uint8_t* row = src + (y >= dy ? y - dy : 0) * FW;
+        for (int x = 0; x < FW; x++) {
+            const int t0 = mask[y * FW + x], t1 = row[(x - dx) & 31];
+            const int c1 = comb(t1, 92, 120, t0), a1 = comb(t0, t1, 164, 164);
+            out[y * FW + x] = (uint8_t)dither(clamp9(comb(t0, 92, a1, c1)), magic[(y & 3) << 2 | (x & 3)]);
+        }
+    }
+}
+
+void nd_flame_step(const uint8_t* noise, const uint8_t* shape, int uls, int ult, uint8_t* mask, uint8_t* flame) {
+    uint8_t tmp[FW * FH];
+    shape_pass(noise, shape, uls, ult, mask);
+    blur_pass(mask, flame, 1, 0, tmp);
+    blur_pass(mask, tmp, 31, 0, flame);
+    memcpy(tmp, flame, sizeof tmp);
+    blur_pass(mask, tmp, 0, 1, flame);
+}
+
 #include "pm_port.h"
+#include "pm_tex.h"
+
+extern unsigned char D_800B32E0[], D_800B3AE0[];
+extern unsigned char D_09000000_353BB0[], D_09000400_353FB0[]; /* each 32 x 64 I4: the 32 x 32 images 0000 + 0200 and 0400 + 0600 */
 
 static uint32_t rec_n, run_n;
 
 void nd_flame_rec(uint32_t uls, uint32_t ult) {
-    /* flame_new sets the s speed to 0 and nothing changes it, and the t speed is one row: the shader reads whole rows at s = 0 */
-    static int once;
-    if ((uls || (ult & 3u)) && !once++) pm_log_e("flame: noise tile %u %u is not a whole row at s 0", (unsigned)uls, (unsigned)ult);
-    const uint32_t rec[2] = { ++rec_n, ult >> 2 };
+    const uint32_t rec[2] = { ++rec_n, (uls & 0xffffu) | ult << 16 };
     nd_rec_napi(nd_flame_run, rec, 1u);
 }
 
+static void expand(const unsigned char* i4, uint8_t* o) {
+    for (int i = 0; i < FW * FH / 2; i++) {
+        o[2 * i] = (uint8_t)((i4[i] >> 4) * 17);
+        o[2 * i + 1] = (uint8_t)((i4[i] & 15) * 17);
+    }
+}
+
 void nd_flame_run(const uint32_t* rec) {
+    static uint8_t noise[FW * FH], shape[FW * FH];
     if ((int32_t)(rec[0] - run_n) <= 0) return; /* this step has run: a second walk of the stream (60 FPS key frame) */
+    if (!run_n) { expand(D_09000000_353BB0, noise); expand(D_09000400_353FB0, shape); }
     run_n = rec[0];
-    pm_flame_gpu_step(rec[1]);
-}
-
-unsigned nd_flame_tile(unsigned x, unsigned y) {
-    const unsigned r = NDFL_H - 1u - y, mx = x & 7u, my = r & 7u;
-    const unsigned morton = (mx & 1u) | (my & 1u) << 1 | (mx & 2u) << 1 | (my & 2u) << 2 | (mx & 4u) << 2 | (my & 4u) << 3;
-    return (r >> 3) * (NDFL_W * 8u) + (x >> 3) * 64u + morton;
-}
-
-static unsigned i4(const uint8_t* img, unsigned x, unsigned y) {
-    const unsigned b = img[y * (NDFL_W / 2) + x / 2];
-    return x & 1u ? b & 15u : b >> 4;
-}
-
-/* Row r in one register: component i = columns 4i..4i+3 as nibbles, plus 65536 when bit i of column 16 is set. The shader reads columns 0..16
- * (x / 2 and (x + 1) / 2 of the 32 output columns). Each value is below 2^17: exact in the 24 bit float. */
-void nd_flame_noise_pack(const uint8_t* noise_i4, float out[NDFL_H][4]) {
-    for (unsigned r = 0; r < NDFL_H; r++) {
-        const unsigned c16 = i4(noise_i4, 16, r);
-        for (unsigned i = 0; i < 4; i++) {
-            unsigned v = ((c16 >> i) & 1u) << 16;
-            for (unsigned k = 0; k < 4; k++) v |= i4(noise_i4, 4 * i + k, r) << (4 * k);
-            out[r][i] = (float)v;
-        }
-    }
-}
-
-/* Vertex 4k + corner belongs to the input texel with memory index k (the last mask is read as a vertex array, one byte per vertex: the 4
- * bytes of a texel are equal). The input of output texel (x, y) is (x, max(y - 1, 0)), so rows 0 and 1 share an input: row 0 has its own
- * vertex array and draw. */
-void nd_flame_mesh(const uint8_t* shape_i4, NdFlameVtx* vmain, NdFlameVtx* vrow0, uint16_t* idx) {
-    static const uint8_t magic[16] = { 0, 6, 1, 7, 4, 2, 5, 3, 3, 5, 2, 4, 7, 1, 6, 0 };
-    memset(vmain, 0, NDFL_VMAIN * sizeof *vmain);
-    for (unsigned y = 0; y < NDFL_H; y++) {
-        const unsigned ym = y ? y - 1 : 0;
-        for (unsigned x = 0; x < NDFL_W; x++) {
-            const unsigned k = nd_flame_tile(x, ym), x1 = (x + 1) & (NDFL_W - 1u);
-            NdFlameVtx* v = y ? &vmain[4 * k] : &vrow0[4 * (k - NDFL_ROW0)];
-            uint16_t* ix = &idx[y ? 3 * ((y - 1) * NDFL_W + x) : NDFL_IMAIN + 3 * x];
-            for (unsigned c = 0; c < 3; c++) {
-                v[c] = (NdFlameVtx){ (uint8_t)(i4(shape_i4, x, y) * 17), (uint8_t)(i4(shape_i4, x, ym) * 17), (uint8_t)(i4(shape_i4, x1, ym) * 17),
-                    magic[(y & 3) << 2 | (x & 3)], (uint8_t)x, (uint8_t)y, (uint8_t)(magic[(ym & 3) << 2 | (x & 3)] + 8 * c),
-                    magic[(ym & 3) << 2 | (x1 & 3)] };
-                ix[c] = (uint16_t)(4 * k + c);
-            }
-        }
-    }
+    const unsigned t0 = pm_ticks();
+    nd_flame_step(noise, shape, (int)(rec[1] & 0xffffu), (int)(rec[1] >> 16), D_800B3AE0, D_800B32E0);
+    if (PMDL("offcen") && (run_n & 63u) == 1u) pm_log("flamecpu step %u ticks %u", (unsigned)run_n, pm_ticks() - t0);
+    pm_tex_invalidate(D_800B32E0, FW * FH);
 }
