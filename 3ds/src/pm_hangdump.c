@@ -33,7 +33,7 @@ static void* s_scratch;
 /* The GPU part of the dump: the queue and its lists are the kit's (ctrdk_dump_gpu_queue). */
 static void provider(void* user) {
     (void)user;
-    ctrdk_dump_gpu_queue();
+    /* the lists and the queue are the kit's GPU part, written before the providers (a second queue dump would repeat them) */
     pm_flame_dump_regions();
     pm_gpu_hang_regions();
     { /* the frame list: the linear command buffer of citro3d (the lists of the frame live there) */
@@ -42,8 +42,6 @@ static void provider(void* user) {
         GPUCMD_GetBuffer(&adr, &size, &off);
         ctrdk_dump_note("frame_list", adr, size * 4u);
     }
-    ctrdk_dump_hwregs(0x1EF00000u, 0x2000u);
-    ctrdk_dump_hwregs(0x1EB00000u, 0x100u);
     { /* state.txt: the GX queue line, the game phase, the build, the frame and the switch words */
         char st[HANG_STATE_BYTES];
         int n = pm_gpu_hang_dump(st, 400);
@@ -55,12 +53,20 @@ static void provider(void* user) {
     }
 }
 
+/* The kit's step lines ("hangdump: step ... start/done", "file X: rc N") go to the crash log ring. */
+static void hang_log(const char* text, void* user) {
+    (void)user;
+    pm_log_w("%s", text);
+}
+
 void pm_hangdump_write(void) {
     if (!s_added) {
         s_added = 1;
         ctrdk_dump_add_provider(provider, NULL);
     }
+    ctrdk_dump_set_log(hang_log, NULL);
     if (!s_scratch) s_scratch = pm_linear_memalign(HANG_SCRATCH_BYTES, 16);
+    if (!s_scratch) pm_log_w("hangdump: scratch: no linear memory (%u bytes), GPU lists only", HANG_SCRATCH_BYTES);
     ctrdk_dump_set_gpu((void*)__C3D_Context, s_scratch, s_scratch ? HANG_SCRATCH_BYTES : 0);
     pm_log_w("hangdump: GPU stuck, writing %s", PM_HANG_DIR);
     if (PMDL("dumpfull")) ctrdk_dump_full(PM_HANG_DIR, NULL); /* the switch word dumpfull: every part (CHANGE 4) */

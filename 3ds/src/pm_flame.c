@@ -16,6 +16,7 @@
 #include "pm_hangdump.h"
 
 extern void C3Di_UpdateContext(void);
+extern unsigned char __C3D_Context[]; /* citro3d context: the dirty flags of the texture units (pm_gpu.c reads it the same way) */
 void pm_gx_drain(void);
 extern unsigned char D_800B32E0[];
 extern unsigned char D_09000000_353BB0[], D_09000400_353FB0[]; /* each 32 x 64 I4: the 32 x 32 images 0000 + 0200 and 0400 + 0600 */
@@ -123,6 +124,7 @@ static void regs_put(void) {
     GPUCMD_AddWrite(GPUREG_COLORBUFFER_WRITE, 0xF);
     GPUCMD_AddWrite(GPUREG_DEPTHBUFFER_READ, 0);
     GPUCMD_AddWrite(GPUREG_DEPTHBUFFER_WRITE, 0);
+    GPUCMD_AddMaskedWrite(GPUREG_TEXUNIT_CONFIG, 0xB, 0x00001000); /* no texture unit in the flame pass (the flame shader writes no texture coordinates) */
 }
 
 static void step_draw(void) {
@@ -148,6 +150,10 @@ static void step_draw(void) {
     C3D_DrawElements(GPU_TRIANGLES, NDFL_IMAIN, C3D_UNSIGNED_SHORT, idx);
     mesh_bind(vrow0 - 4 * NDFL_ROW0);
     C3D_DrawElements(GPU_TRIANGLES, NDFL_IROW0, C3D_UNSIGNED_SHORT, idx + NDFL_IMAIN);
+    /* the texture units 0 to 2 go out again: citro3d writes their enable bits (0x080) with the next update, so the pass list
+     * ends with the texture state of the port (the native draws depend on it) */
+    *(volatile unsigned*)(__C3D_Context + 32) |= 0x3800000u;
+    C3Di_UpdateContext();
     C3D_SetAttrInfo((C3D_AttrInfo*)&sa);
     C3D_SetBufInfo((C3D_BufInfo*)&sb);
     cur = dst;
