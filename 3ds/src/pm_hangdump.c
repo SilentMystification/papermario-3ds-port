@@ -68,6 +68,7 @@ void pm_hangdump_write(void) {
     if (!s_scratch) s_scratch = pm_linear_memalign(HANG_SCRATCH_BYTES, 16);
     if (!s_scratch) pm_log_w("hangdump: scratch: no linear memory (%u bytes), GPU lists only", HANG_SCRATCH_BYTES);
     ctrdk_dump_set_gpu((void*)__C3D_Context, s_scratch, s_scratch ? HANG_SCRATCH_BYTES : 0);
+    ctrdk_dump_set_gpu_stuck(1); /* this is the hang path: the GPU is stuck, so no RAM view waits on its queue */
     pm_log_w("hangdump: GPU stuck, writing %s", PM_HANG_DIR);
     if (PMDL("dumpfull")) ctrdk_dump_full(PM_HANG_DIR, NULL); /* the switch word dumpfull: every part (CHANGE 4) */
     else ctrdk_dump_run(PM_HANG_DIR, NULL);

@@ -147,7 +147,21 @@ static void step_draw(void) {
     unif[U_PHASE] = FVec4_New((float)step_phase, 0.f, 0.f, 0.f);
     GPUCMD_AddWrite(GPUREG_VSH_FLOATUNIFORM_CONFIG, 0x80000000u | (u32)u_base);
     GPUCMD_AddWrites(GPUREG_VSH_FLOATUNIFORM_DATA, (const u32*)unif, U_N * 4);
+    /* FLAMESPLIT (debug word): the pass list is cut after the state and after the first draw, so a stop shows the part that
+     * stops the GPU (the watchdog names the last entry). Frame list only: with flamelin the word does nothing. */
+    int split = PMDL("flamesplit");
+    if (split && PMDL("flamelin")) {
+        static int once_refused;
+        if (!once_refused++) pm_log("flame: split needs the frame list");
+        split = 0;
+    }
+    if (split) {
+        static int once_on;
+        if (!once_on++) pm_log("flame: split pass");
+        pm_gpu_side_split();
+    }
     C3D_DrawElements(GPU_TRIANGLES, NDFL_IMAIN, C3D_UNSIGNED_SHORT, idx);
+    if (split) pm_gpu_side_split();
     mesh_bind(vrow0 - 4 * NDFL_ROW0);
     C3D_DrawElements(GPU_TRIANGLES, NDFL_IROW0, C3D_UNSIGNED_SHORT, idx + NDFL_IMAIN);
     /* the texture units 0 to 2 go out again: citro3d writes their enable bits (0x080) with the next update, so the pass list

@@ -2852,6 +2852,17 @@ int pm_gpu_side_pass(void (*draw)(void)) {
     return 1;
 }
 
+/* FLAMESPLIT: a command list split inside the draw() of a side pass (frame list only: pm_gpu_side_cmd NULL). The split
+ * submits the words so far. libctru GPUCMD_Split (gpu.o, disassembled) moves the buffer base past them (gpuCmdBuf += offset,
+ * offset = 0), so the words after it do not overwrite them. The room check comes first, as in pm_gx_room. */
+void pm_gpu_side_split(void) {
+    gpu_flush_written(); /* GV0b: the GPU runs the part before the split now, its vertices must be in memory */
+    pm_gx_room();
+    rd_sync();
+    C3D_FrameSplit(GX_CMDLIST_FLUSH);
+    sc_spl++;
+}
+
 int pm_gpu_stereo_flag(void) { return stereo_frame; } /* read only (the prof line) */
 
 void pm_gpu_set_replace(int on) { if (on != r_replace) flush(); r_replace = on; } /* DR1: a queued rectangle batch keeps the blender it was queued with */

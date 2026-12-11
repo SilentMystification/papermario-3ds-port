@@ -105,6 +105,7 @@ const int* pm_gpu_sci_raw(void); /* NC0S: the raw words of the last scissor unit
 
 /* V05: draws go to an off-screen RGBA image for the colour image at base (width stride pixels) until pm_gpu_off_end. */
 int pm_gpu_side_pass(void (*draw)(void)); /* FLAMEGPU: a pass outside the replay records */
+void pm_gpu_side_split(void); /* FLAMESPLIT: a command list split inside the draw of a side pass (frame list only) */
 #include <stdint.h>
 extern uint32_t* pm_gpu_side_cmd; /* FLAMELIN: the linear list buffer of the next pass (NULL: the frame list); fault fix: uint32_t for u32 */
 extern uint32_t pm_gpu_side_cmd_words;
