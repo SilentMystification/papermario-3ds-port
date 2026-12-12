@@ -1,0 +1,21 @@
+{
+  "benches": [
+    {
+      "name": "sbk0_det",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK0: super block beam census. shimcen lines per draw call of EFFECT_RADIAL_SHIMMER type 4 on sbk_56 (cold det start).",
+      "scenario": "sbk0_det",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
+    }
+  ]
+}
