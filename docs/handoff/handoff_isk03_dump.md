@@ -17,6 +17,5 @@ Read CLAUDE.md and docs/handoff/orchestrator_rules.md first. Delete this page wh
 
 ## Open
 - User check on the console: banner centering, banner tune, HOME icon.
-- Plain boot into isk_03 (user report): the build 8190 plain start (devupdate only) is the test. Candidate cause if it recurs: devupdate_launch_args() in libs/ctr-devkit/devupdate/devupdate.c takes the APT deliver argument with no age check.
 - DESYNC (Star Sanctum lag), unmerged branches lane-c, ATTRACT, CARD, SCREEN, SFXLOSS, SHADE: ask the user.
 - memcheck o3ds_xl margin 146-154 KB against the 256 KB safety (OVER since before this work).
