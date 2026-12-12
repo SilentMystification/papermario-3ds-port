@@ -26,6 +26,10 @@ Thread threadCreate(void (*fn)(void*), void* arg, size_t stack, int prio, int co
     pthread_create(&t->t, 0, tramp, t);
     return t;
 }
+Thread pm_thread_create(ThreadFunc fn, void* arg, size_t stack, int prio, int core, const char* name) { (void)name; return threadCreate(fn, arg, stack, prio, core, 0); }
+int LightEvent_WaitTimeout(LightEvent* e, s64 ns) { (void)ns; LightEvent_Wait(e); return 0; }
+u64 svcGetSystemTick(void) { return 0; }
+int pm_wd_slept; int pm_pf_on;
 Thread threadGetCurrent(void) { return cur; }
 int threadJoin(Thread t, u64 timeout) { (void)timeout; pthread_join(t->t, 0); return 0; }
 void threadFree(Thread t) { free(t); }
@@ -79,6 +83,11 @@ int main(void) {
             pm_au2_commit();
         }
     }
+    /* FSDRAIN: syncs with nothing new commit nothing and wait for nothing */
+    pm_au2_sync(AU2_SYNC_BANK);
+    { uint32_t c0 = pm_au2_committed(); unsigned k;
+      for (k = 0; k < 50; k++) pm_au2_sync(AU2_SYNC_BANK);
+      if (pm_au2_committed() != c0) { fprintf(stderr, "FAIL idle sync committed a job\n"); fails++; } }
     pm_au2_stop();
     if (next_expect != seq) { fprintf(stderr, "FAIL end: executed %u of %u\n", next_expect, seq); fails++; }
     printf("au2 queue test: %u commands, %s\n", seq, fails ? "FAIL" : "ok (no loss, no reorder, drain exact)");
