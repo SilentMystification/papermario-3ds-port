@@ -65,6 +65,7 @@ HeapNode* __wrap__heap_create(HeapNode* addr, u32 size) {
 }
 
 void pm_heaphi_line(unsigned frame) {
+    if (pm_log_level() < 3) return; /* LOADGAP: the walks only feed the debug line below and the static maxima that nothing reads; at warn level they cost game thread time every 60 steps */
     for (unsigned i = 0; i < 4; i++) {
         PmHeapHi* h = &hh[i];
         if (!h->head->capacity) continue; /* not created in this scene */

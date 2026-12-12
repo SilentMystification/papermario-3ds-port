@@ -510,6 +510,9 @@ void pm_fxtest_tick(unsigned);
 static unsigned long long hitch_acc[HT_N];
 void pm_hitch_add(int k, unsigned ticks) { if ((unsigned)k < HT_N) hitch_acc[k] += ticks; }
 extern unsigned pm_rom_lg_n, pm_rom_lg_b;
+/* LOADGAP: the main thread's share of a late step: the time of the last pm_lg_show (the walk of the step before) and the time from its end to the hand of
+ * this step (hud copy, pad scan, idle wait). A step that starts late with a large value here was held by the main thread, not by the logic thread. */
+static volatile unsigned hm_show, hm_post, hm_end; /* ticks (32 bit deltas) */
 static void hitch_step(unsigned long long t0, unsigned frame) {
     static unsigned long long last0;
     static unsigned rn0, rb0, lines[32];
@@ -521,15 +524,17 @@ static void hitch_step(unsigned long long t0, unsigned frame) {
         pm_ph_scene_get(&mode, &area, &map);
         if ((unsigned)mode > 31u || lines[mode] >= 60u) goto done; /* at most 60 reports per game mode: a slow mode cannot use up the reports of another */
         lines[mode]++;
-        pm_log_w("hitch: f%u mode %d map %d:%d work %u ms, since last step %u ms; ms in map %u mode %u walkwait %u drain %u overlay %u yay0 %u; rom reads %u (%u KB)", frame, mode, area, map, work, iv,
+        pm_log_w("hitch: f%u mode %d map %d:%d work %u ms, since last step %u ms; ms in map %u mode %u walkwait %u drain %u overlay %u yay0 %u; rom reads %u (%u KB); main thread: walk of the step before %u ms, rest of the pass before this step %u ms (hud, pad, idle wait)", frame, mode, area, map, work, iv,
                (unsigned)(hitch_acc[HT_MAP] / ms), (unsigned)(hitch_acc[HT_MODE] / ms), (unsigned)(hitch_acc[HT_WALK] / ms), (unsigned)(hitch_acc[HT_DRAIN] / ms),
-               (unsigned)(hitch_acc[HT_OVL] / ms), (unsigned)(hitch_acc[HT_YAY0] / ms), pm_rom_lg_n - rn0, (pm_rom_lg_b - rb0) >> 10);
+               (unsigned)(hitch_acc[HT_OVL] / ms), (unsigned)(hitch_acc[HT_YAY0] / ms), pm_rom_lg_n - rn0, (pm_rom_lg_b - rb0) >> 10,
+               hm_show / (unsigned)ms, hm_post / (unsigned)ms);
     }
 done:
     for (int i = 0; i < HT_N; i++) hitch_acc[i] = 0;
     rn0 = pm_rom_lg_n; rb0 = pm_rom_lg_b;
 }
 static void pm_step_run_body(const LgCmd* c);
+void pm_mem_hud_get(char out[4][40]); void pm_mem_hud_start(void); void pm_mem_hud_stop(void); /* LOADGAP: pm_mem.c */
 void pm_step_run(const LgCmd* c) {
     if (c->kind == LG_IDLE) { pm_gfx_retrace(); return; }
     const unsigned long long t0 = svcGetSystemTick();
@@ -598,6 +603,7 @@ void pm_frame_loop(void) {
     { extern unsigned gRandSeed; pm_log("rng start seed %08x%s", gRandSeed, pm_debug_has("fixedseed") ? " (fixedseed)" : ""); } /* R-SEED */
     nuGfxCfb = cfb_list;
     { void nd_tab_init(void); nd_tab_init(); } /* GKEY2: sort the list indices before core 1 and core 0 both look up */
+    pm_mem_hud_start(); /* LOADGAP */
     pm_lg_start(); /* CORE2C-3: the logic thread (core 1 on the O3DS, core 2 on the N3DS) */
     unsigned presents = 0, drawn = 0; /* PT24: presents = logic steps, drawn = steps with a draw */
     int have_fps = 0;
@@ -615,7 +621,6 @@ void pm_frame_loop(void) {
     u64 fps_mark = 0;
     float fps = 0.f, fps_draw = 0.f; /* PT24: steps/s (internal) and drawn frames/s (external) */
     /* HUD2: bottom screen memory rows, refreshed at pm_opt.hud_ms (pm_mem_hud). */
-    extern void pm_mem_hud(char out[4][40]);
     char mem[4][40] = {{0}};
     float frame_ms = 0.f;
     const u64 tick_hz = SYSCLOCK_ARM11;
@@ -794,9 +799,12 @@ void pm_frame_loop(void) {
             step_vb_ok = 1;
         }
         PM_WD_PHASE(5);
+        hm_post = hm_end ? (unsigned)svcGetSystemTick() - hm_end : 0u;
         pm_lg_hand(&lc, lp_serial()); /* CORE2C-3: the step (logic thread, or inline in the serial mode) */
         PM_WD_PHASE(7);
+        { const unsigned ts = (unsigned)svcGetSystemTick();
         pm_lg_show(); /* walk and present every finished step: the one before (logic thread) or this one (serial) */
+        hm_end = (unsigned)svcGetSystemTick(); hm_show = hm_end - ts; }
         pm_log_frame_tick();
         pm_boot_title_check(); /* BOOT-1 */
         pm_ph_frame_end();
@@ -845,13 +853,8 @@ void pm_frame_loop(void) {
                 have_fps = 1;
             }
         }
-        { /* HUDINT: the bottom memory rows refresh every pm_opt.hud_ms (options.ini hudint, default 1 s). The step is in ticks, set once per refresh. */
-            static u64 mem_mark, mem_step;
-            if (!mem_mark || now - mem_mark >= mem_step) {
-                pm_mem_hud(mem);
-                mem_mark = now;
-                mem_step = (u64)pm_opt.hud_ms * tick_hz / 1000u;
-            }
+        { /* HUDINT: the bottom memory rows refresh every pm_opt.hud_ms (options.ini hudint, default 1 s), on their own thread. */
+            pm_mem_hud_get(mem); /* LOADGAP: the rows come from the memory row thread (pm_mem.c) */
         }
         pm_log_lvtest(frame);
         if (frame % 300 == 0) pm_rom_drop_stat(); /* ROMKEEP: count of ROM reads in a dropped range, per 300 frames */
@@ -919,6 +922,7 @@ void pm_frame_loop(void) {
             }
         }
     }
+    pm_mem_hud_stop();
     pm_lg_stop(); /* CORE2C-3: the logic thread ends at a step boundary, the queue is run */
 }
 
