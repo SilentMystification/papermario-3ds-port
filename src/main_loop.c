@@ -224,6 +224,7 @@ void gfx_draw_frame(void) {
     FI_CLOSE();
 
     FI_OPEN("gfx_window_root");
+    draw_box_win_frame(); /* WINREUSE: once per drawn frame, before the windows */
     if (!(gOverrideFlags & GLOBAL_OVERRIDES_WINDOWS_OVER_CURTAINS)) {
         { NDT_B(t_wr1); render_window_root(); NDT_E(t_wr1, NDT_GWIN); } /* GD0B */
     }

@@ -1,6 +1,7 @@
 #include "common.h"
 #include "nd_gtab.h"
 #include "filemenu.h"
+#include "winreuse.h"
 #include "hud_element.h"
 #include "fio.h"
 #include "ld_addrs.h"
@@ -638,11 +639,12 @@ void filemenu_update_show_with_rotation(
 
     if (updateCounter == 0) {
         window->flags &= ~WINDOW_FLAG_HIDDEN;
+        winreuse_rot_start();
     }
 
     if (updateCounter < ARRAY_COUNT(D_80249CF4)) {
         *rotY += D_80249CF4[updateCounter];
-        *flags = DRAW_FLAG_CULL_BACK | DRAW_FLAG_ROTSCALE;
+        *flags = DRAW_FLAG_CULL_BACK | DRAW_FLAG_ROTSCALE | DRAW_FLAG_WINREUSE;
     } else {
         *flags = 0;
         window->flags &= ~WINDOW_FLAG_INITIAL_ANIMATION;
@@ -661,9 +663,13 @@ void filemenu_update_hidden_with_rotation(
     Window* window = &gWindows[windowIdx];
     s32 updateCounter = window->updateCounter;
 
+    if (updateCounter == 0) {
+        winreuse_rot_start();
+    }
+
     if (updateCounter < 10) { // TODO: array count?
         *rotY += -D_80249D14[updateCounter];
-        *flags = DRAW_FLAG_CULL_BACK | DRAW_FLAG_ROTSCALE;
+        *flags = DRAW_FLAG_CULL_BACK | DRAW_FLAG_ROTSCALE | DRAW_FLAG_WINREUSE;
     } else {
         *flags = 0;
         window->flags &= ~WINDOW_FLAG_INITIAL_ANIMATION;

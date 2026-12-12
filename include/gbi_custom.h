@@ -54,6 +54,9 @@
 /* FSUI3: G_PM_ND_SCENE2D (arg 1 opens, 0 closes) brackets the scene background of gfx_draw_background in Fullscreen. Inside, the walker places
  * rectangles and fills at 1.25 x like the 3D picture (pm_gpu_rect.c px, pm_gpu_fill_rect). */
 #define G_PM_ND_SCENE2D 5
+/* WINREUSE: G_PM_ND_WINPIN (arg 1: the colour image of the next G_SETCIMG is the window atlas, kept between frames, slot OFF_N - 1 is reserved; arg 2: the same
+ * after a release, so the image is cleared; arg 0: release). draw_box.c emits it, nd_target.c reads it, pm_gpu.c pm_gpu_win_pin and pm_gpu_win_unpin. */
+#define G_PM_ND_WINPIN 6
 
 /* DIRECT D11a: G_PM_LST, the start of a static state list recorded in line (nd_rec.c rec_inline). The replay runs it as the list start of the
  * G_DL it replaces (nd_walk.c: the state epoch, the entity skip mark consumed). w1 unused. */

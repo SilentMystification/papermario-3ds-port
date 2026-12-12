@@ -5019,6 +5019,7 @@ enum DrawFlags {
     DRAW_FLAG_ANIMATED_BACKGROUND       = 0x00000002,
     DRAW_FLAG_NO_CLIP                   = 0x00000004,
     DRAW_FLAG_CULL_BACK                 = 0x00000008,
+    DRAW_FLAG_WINREUSE                  = 0x00000010, ///< the contents of this rotating window are the same on every frame of the rotation (winreuse.h)
 };
 
 enum EntityModelFlags {
