@@ -484,6 +484,8 @@ if [ -f $OUT/pm_3ds.elf ]; then
     ls -t 3ds/logs/builds/pm_3ds_*.map 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
 fi
 publish_3dsx
+# CIAVER: the title version is the build number (makerom -ver cannot set the minor part); AM refuses a lower version than the installed one.
+[ -f $OUT/pm_3ds.cia ] && $PYX 3ds/tools/cia_ver.py $OUT/pm_3ds.cia "${BN%%[!0-9]*}" >&2
 memcheck_line
 [ "$FNV" = OFF ] && [ "$FPV" = OFF ] && hotset_line
 stage tail
