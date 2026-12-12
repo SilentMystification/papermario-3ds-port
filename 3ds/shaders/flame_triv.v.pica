@@ -1,0 +1,38 @@
+; FLAMETRIVIAL (debug word, pm_flame.c): the flame pass with no shape arithmetic, to tell whether the flame shader code or the draw setup
+; stops the GPU. Same inputs (v0, v1, v2) and outputs (position, color) as flame.v.pica. No call, no mova, no indexed uniform.
+; outpos: the corner position of fmain (the last block of flame.v.pica); outclr = v0.x / 255 in all components.
+; v2 = x, y, m(x,ym) + 8 * corner, m(x+1,ym)
+
+.constf k0(0.0, 1.0, 8.0, 0.125)
+.constf k4(0.25, 16.0, 0.0625, 4.0)
+.constf k5(0.0000152587890625, 32.0, 0.03125, 1.2)
+.constf k6(1.0, 2.0, 4.0, 8.0)
+.constf k7(64.0, 127.0, 0.0078125, 0.0039215686)
+.constf k8(-0.5, -1.0, 2.0, 0.0)
+
+.out outpos position
+.out outclr color
+
+.entry fmain
+.proc fmain
+	mov r0.xy, v2.xy
+	; corner = floor(v2.z / 8)
+	mul r3.x, k0.wwww, v2.z
+	flr r0.w, r3.x
+	; colour = v0.x / 255
+	mul r3.x, k7.wwww, v0.xxxx
+	mov outclr, r3.xxxx
+	; the corner position of fmain
+	sge r4.y, r0.wwww, k6.yyyy
+	sge r4.x, r0.wwww, k0.yyyy
+	add r4.x, r4.x, -r4.y
+	mul r4.xy, k5.wwww, r4.xy
+	add r4.xy, r0.xy, r4.xy
+	mul r5.x, k4.zzzz, r4.x
+	mul r5.y, k5.zzzz, r4.y
+	add outpos.x, -k0.yyyy, r5.x
+	add outpos.y, -k0.yyyy, r5.y
+	mov outpos.z, k8.xxxx
+	mov outpos.w, k0.yyyy
+	end
+.end
