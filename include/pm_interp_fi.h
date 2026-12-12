@@ -5,6 +5,7 @@ extern void pm_interp_open(unsigned a, unsigned b);
 extern void pm_interp_close(void);
 #define FI_OPEN(n, t) pm_interp_open((unsigned)(n), (unsigned)(t))
 #define FI_CLOSE() pm_interp_close()
+extern void pm_interp_copy(void* dst, const void* src); /* IMOV1: Mtx copy with interp leaf */
 /* PaperBoat TAG_ENTRY: object index and id packed in the key */
 #define FI_ENTRY(id, idx) (((((unsigned)(idx)) << 16) & 0x0FFF0000u) | ((((unsigned)(id)) << 8) & 0x0000FF00u))
 #define FI_TAG(kind, id, idx) ((unsigned)(kind) | FI_ENTRY(id, idx))
