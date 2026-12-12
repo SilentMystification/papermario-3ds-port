@@ -12714,7 +12714,7 @@
       "reason": "WINBG1: a battle that starts in a room keeps the room shroud after it ends. Seeded fault on the unfixed tree: exit line shows left 0 now 0.",
       "subject": "kmr_20 room (preset yard), walk to the battle start (pos_300:30:-76, go_240_-76_100), battle with the spmove switch: the shroud amount (model.c ShroudTintAmt) at battle start and at the first world frame after the battle.",
       "proves": "WINBG1: the room shroud (255 in the room) is restored at the battle end (btl_restore_world_cameras saves and restores it).",
-      "debug": "preset=yard padscript=wait140,pos_300:30:-76,go_240_-76_100,A,wait260 battle battlef=560 spmove=0 spmend shroudlog loglevel=debug",
+      "debug": "preset=yard padscript=wait140,pos_300:30:-76,go_240_-76_100,A,wait260 battle battlef=560 spmove=0 spmend shroudlog profdisk=1 loglevel=debug",
       "until": "btlshroud exit f\\d+",
       "cap": 45,
       "deadline": 30,
