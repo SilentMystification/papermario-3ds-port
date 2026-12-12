@@ -251,8 +251,17 @@ API_CALLABLE(ShowMerleeRanOutMessage) {
     }
 }
 
+static u8 MerleeSavedTint[MAX_MODELS], MerleeSavedBgTint, MerleeSavedShroud[4]; /* WINBG1 */
+
 API_CALLABLE(FadeBackgroundDarken) {
     if (isInitialCall) {
+        s32 i;
+        for (i = 0; i < MAX_MODELS; i++) {
+            Model* m = (*gCurrentModels)[i];
+            MerleeSavedTint[i] = m ? m->customGfxIndex : 0;
+        }
+        MerleeSavedBgTint = *gBackgroundTintModePtr;
+        mdl_get_shroud_tint_params(&MerleeSavedShroud[0], &MerleeSavedShroud[1], &MerleeSavedShroud[2], &MerleeSavedShroud[3]);
         mdl_set_all_tint_type(ENV_TINT_SHROUD);
         *gBackgroundTintModePtr = ENV_TINT_SHROUD;
         mdl_set_shroud_tint_params(0, 0, 0, 0);
@@ -278,7 +287,15 @@ API_CALLABLE(FadeBackgroundLighten) {
     script->functionTemp[0] -= 5;
 
     if (script->functionTemp[0] == 0) {
-        mdl_set_shroud_tint_params(0, 0, 0, 0);
+        s32 i;
+        for (i = 0; i < MAX_MODELS; i++) {
+            Model* m = (*gCurrentModels)[i];
+            if (m != NULL) {
+                set_mdl_custom_gfx_set(m, MerleeSavedTint[i] & 0xF, MerleeSavedTint[i] >> 4);
+            }
+        }
+        *gBackgroundTintModePtr = MerleeSavedBgTint;
+        mdl_set_shroud_tint_params(MerleeSavedShroud[0], MerleeSavedShroud[1], MerleeSavedShroud[2], MerleeSavedShroud[3]);
         return ApiStatus_DONE2;
     } else {
         return ApiStatus_BLOCK;
