@@ -1325,6 +1325,9 @@ def scratch_build(commit, gitdir, scratch, lane, row):
     subprocess.run(["git", "-c", "checkout.workers=8", "checkout-index", "-a", "-f", "--prefix=%s/" % scratch.as_posix()], cwd=REPO, env=genv,
                    capture_output=True, check=True)
     idx.unlink()
+    # MODEWAIT: checkout-index leaves a submodule folder empty (libs/ctr-devkit); build.sh needs its files (CMakeLists.txt check, banner fallback)
+    dk = REPO / "libs" / "ctr-devkit"
+    if (dk / "CMakeLists.txt").exists(): shutil.copytree(dk, scratch / "libs" / "ctr-devkit", dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
     # BASEBIN: no asset copy. assets/us, ver/us/build and the ROM are untracked (git ls-files: 0 files), so the archive has no
     # assets/us and build.sh reads all three from the main folder (build.sh ASSET_BASE: the parent of the git common dir = GIT_DIR).
     # build.sh writes its sync lists under build3ds/lane-<lane> of the scratch folder; create it first.
