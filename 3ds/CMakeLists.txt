@@ -589,8 +589,13 @@ if(PM_DEVKIT)
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
             COMMAND "${PM_BANNERTOOL}" makebanner -i "${PM_BANNER_PNG}" -a "${PM_BANNER_WAV}" -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
             DEPENDS "${PM_BANNER_PNG}" "${PM_BANNER_WAV}" VERBATIM)
+        # The title version is the leading number of the build number: HOME reads a new icon and banner only when the version rises.
+        string(REGEX MATCH "^[0-9]+" PM_TITLE_VER "${PM_BUILD_NUM}")
+        if(NOT PM_TITLE_VER)
+            set(PM_TITLE_VER 0)
+        endif()
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia"
-            COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia" -target t -exefslogo
+            COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia" -target t -exefslogo -ver ${PM_TITLE_VER}
                 -elf "$<TARGET_FILE:pm_3ds>" -rsf "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf"
                 -icon "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh" -banner "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
                 "-DAPP_TITLE=PM64" "-DAPP_PRODUCT_CODE=CTR-P-PM64" "-DAPP_UNIQUE_ID=0xFD960"

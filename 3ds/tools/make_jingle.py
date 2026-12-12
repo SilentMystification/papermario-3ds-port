@@ -83,6 +83,9 @@ def main_wav(a):
     clip, n = load_wav(a.wav, a.rate)
     if n <= 0:
         raise SystemExit(f"make_jingle: {a.wav}: no samples")
+    if n > int(a.limit * a.rate):  # the banner audio stays at the size HOME accepted (3 s); a longer file removed the banner
+        n = int(a.limit * a.rate)
+        del clip[2 * n:]
     fade_n = min(int(a.fade * a.rate), n)
     for i in range(fade_n):
         g = (fade_n - i) / fade_n
