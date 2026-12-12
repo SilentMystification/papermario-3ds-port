@@ -49,7 +49,7 @@ unsigned hold_grab_f = ~0u;     /* SBLK2 B1: the frame whose one copy the hold r
 int nd_scene2d; unsigned nd_scene2d_n; /* FSUI3: the G_PM_ND_SCENE2D bracket (background_gfx.c, nd_native_rec); opens since boot */
 extern unsigned pm_gpu_seq; /* GRABSEQ: keys both grabs on the drawn frame, not on pm_frame_count() */
 /* WINREUSE: the G_PM_ND_WINPIN mark arms the pin: the colour image of the next G_SETCIMG is the window atlas (pm_gpu.c pm_gpu_win_pin) */
-void pm_gpu_win_pin(const void* base);
+void pm_gpu_win_pin(const void* base, int j);
 void pm_gpu_win_unpin(void);
 static int winpin_arm;
 /* LS-4: the G_PM_ND payload kinds (gbi_custom.h), called by the walker (nd_walk.c, HC4d2: the ND_FS_MISC_ND fields). */
@@ -59,9 +59,9 @@ void nd_native_rec(unsigned kind, unsigned on) {
     if (kind == G_PM_ND_SPRSHADE) { extern int nd_spr_walk; extern unsigned shc[16]; nd_spr_walk = (int)on; if (on && PMDL("shadecen")) shc[14]++; } /* SHADEIMG: the imgfx shaded sprite, the walker's KZN04 multiply on inside */
     if (kind == G_PM_ND_GUTTER) { extern void pm_gpu_pause_gutters(unsigned fade); pm_gpu_pause_gutters(on); } /* PAUSEOPEN: the pause gutters; PAUSEFADE: on is the fade (0..128), the gutter mix colour */
     if (kind == G_PM_ND_SCENE2D) { nd_scene2d = (int)on; if (on) nd_scene2d_n++; } /* FSUI3 */
-    if (kind == G_PM_ND_WINPIN) { /* WINREUSE: 0 releases, 2 releases and arms (a cleared image), 1 arms */
-        if (on != 1) pm_gpu_win_unpin();
-        winpin_arm = on != 0;
+    if (kind == G_PM_ND_WINPIN) { /* WINREUSE: 0 releases all; bit 4 releases all first (cleared images); the low bits (1, 2) arm the atlas 0 or 1 */
+        if (on == 0 || (on & 16u)) pm_gpu_win_unpin();
+        winpin_arm = (int)(on & 7u);
     }
 }
 void grab_cur(const void* src, int w, int h) {
@@ -101,7 +101,7 @@ static __attribute__((noinline)) void set_cimg(u32 addr, int ns, int stride) {
     void* nc = ptr_of(addr);
     if (nc != nd_tgt.img || ns != nd_tgt.siz) pm_gpu_off_end(); /* V05 */
     nd_tgt.img = nc;
-    if (winpin_arm) { winpin_arm = 0; pm_gpu_win_pin(nc); } /* WINREUSE */
+    if (winpin_arm) { pm_gpu_win_pin(nc, winpin_arm - 1); winpin_arm = 0; } /* WINREUSE */
     zcol = 0;
     nd_tgt.siz = (uint8_t)ns;
     nd_tgt.stride = (uint16_t)stride;

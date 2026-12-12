@@ -1,5 +1,5 @@
 #!/bin/sh
-# WINREUSE: the decision of the rotating windows (src/winreuse.c): window to rectangle of the atlas, render on the first frame of a rotation, keep on the others,
+# WINREUSE: the decision of the rotating windows (src/winreuse.c): window to band of rows of an atlas, render on the first frame of a rotation, keep on the others,
 # release one frame after the last, capacity of the 14 windows of the file select in any order (3ds/tools/winreuse_test.c). The wiring is read as text: the two rotation
 # update functions set the flag and start a generation, render_windows sets the key, draw_box skips the pass for a kept window, the backend keeps the replay rule.
 # Seeded fault: the frame test of a kept rectangle removed must print winreuse FAIL.
@@ -20,7 +20,7 @@ grep -q "} else if (wrMode == WR_RENDER) {" src/draw_box.c || { echo "winreuse F
 grep -q "draw_box_win_frame();" src/main_loop.c || { echo "winreuse FAIL: no frame hook"; exit 1; }
 # the replay rule of flamesize_replay.sh stays: the loop is the only reset, the pinned image is put back after it
 grep -q '^    for (int k = 0; k < OFF_ALL; k++) gs.offs\[k\].base = NULL;' 3ds/src/pm_gpu.c || { echo "winreuse FAIL: replay rule line changed"; exit 1; }
-grep -q 'if (win_pin_live) gs.offs\[WIN_PIN_I\].base = win_pin_base;' 3ds/src/pm_gpu.c || { echo "winreuse FAIL: pinned image not kept"; exit 1; }
+grep -q 'if (win_pin_live\[j\]) gs.offs\[WIN_PIN_I(j)\].base = win_pin_base\[j\];' 3ds/src/pm_gpu.c || { echo "winreuse FAIL: pinned image not kept"; exit 1; }
 ws=$(sed -n 's/^#define WR_ATLAS_W \([0-9]*\) .*/\1/p' include/winreuse.h); ps=$(sed -n 's/^#define WIN_PIN_STRIDE \([0-9]*\) .*/\1/p' 3ds/src/pm_gpu.c)
 [ -n "$ws" ] && [ "$ws" = "$ps" ] && [ "$ws" -gt 64 ] && [ "$ws" -lt 320 ] || { echo "winreuse FAIL: atlas stride $ws, backend $ps (65 to 319 and equal)"; exit 1; }
 echo "winreuse wiring ok"
