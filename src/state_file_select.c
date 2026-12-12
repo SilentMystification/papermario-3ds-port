@@ -427,7 +427,7 @@ void state_step_exit_language_select(void) {
                     load_map_bg(mapConfig->bgName);
 
                     bgHeader = mapSettings->background;
-                    if (bgHeader != nullptr) {
+                    if (bgHeader != nullptr && gGameStatusPtr->areaID != AREA_ISK) {
                         set_background(bgHeader);
                     } else {
                         set_background_size(SCREEN_XMAX - SCREEN_XMIN, SCREEN_YMAX - SCREEN_YMIN,
