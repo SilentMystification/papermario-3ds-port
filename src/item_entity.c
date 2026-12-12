@@ -930,7 +930,7 @@ void appendGfx_item_entity(void* data) {
     guMtxCatF(mtxRotY, mtxTranslate, mtxTranslate);
     guMtxF2L(mtxTranslate, &mtxTransform);
 
-    gDisplayContext->matrixStack[gMatrixListPos] = mtxTransform;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &mtxTransform);
 
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
@@ -1124,7 +1124,7 @@ void render_item_entities(void) {
                         }
                         guMtxCatF(sp98, sp58, sp58);
                         guMtxF2L(sp58, &sp18);
-                        gDisplayContext->matrixStack[gMatrixListPos] = sp18;
+                        pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &sp18);
                         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
                         if (gSpriteShadingProfile->flags != 0) {
