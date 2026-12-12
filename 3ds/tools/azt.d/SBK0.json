@@ -5,7 +5,7 @@
       "status": "unverified",
       "subject": "SBK0: super block beam (EFFECT_RADIAL_SHIMMER type 4, SuperBlock.inc.c:235) on sbk_56 at pos -50 0 275, cold det start with the shimcen census switch, no shots.",
       "proves": "SBK0: the shimcen census lines (per draw call of the beam) and the superblock hit frame H.",
-      "debug": "warp=sbk_56:0 story=ch0_toad_town pos=-50:0:275 padscript=wait300,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,wait120,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,wait120,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A,wait30,A det shimcen loglevel=debug",
+      "debug": "warp=sbk_56:0 story=ch0_toad_town pos=-50:0:275 padscript=@pad_sbk56.txt det shimcen loglevel=debug",
       "until": "superblock: effects done",
       "cap": 45,
       "deadline": 40,
