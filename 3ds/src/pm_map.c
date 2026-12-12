@@ -115,7 +115,9 @@ static int yay0_decode(const u8* src, u32 src_len, u8* dst, u32 dst_len) {
     int r;
     PH_PUSH(PH_YAY0);
     pm_audio_pump(); /* AUHITCH */
-    r = yay0_decode_raw(src, src_len, dst, dst_len);
+    { const unsigned ht0 = pm_ticks(); /* HITCH */
+      r = yay0_decode_raw(src, src_len, dst, dst_len);
+      pm_hitch_add(HT_YAY0, pm_ticks() - ht0); }
     pm_audio_pump();
     PH_ADD(C_YAYN, 1);
     PH_ADD(C_YAYB, dst_len >> 10);
@@ -406,7 +408,9 @@ void __wrap_set_game_mode(s16 mode) {
         extern unsigned pm_frame_count(void);
         pm_warp_world_mode(pm_frame_count());
     }
-    __real_set_game_mode(mode);
+    { const unsigned ht0 = pm_ticks(); /* HITCH */
+      __real_set_game_mode(mode);
+      pm_hitch_add(HT_MODE, pm_ticks() - ht0); }
 }
 
 void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
@@ -432,7 +436,9 @@ void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
         }
         pm_mapdata_probe(gAreas[pa].maps[pmap].id); /* slice MS01 debug switch dataprobe */
     }
-    __real_load_map_by_IDs(areaID, mapID, loadType);
+    { const unsigned ht0 = pm_ticks(); /* HITCH */
+      __real_load_map_by_IDs(areaID, mapID, loadType);
+      pm_hitch_add(HT_MAP, pm_ticks() - ht0); }
     pm_maplag_hold = PM_MAPLAG_HOLD; /* MAPLAG (a): the fade-in of a map change keeps full cover PM_MAPLAG_HOLD more steps */
     if (pm_xf.on) pm_xf.load_t += pm_ticks() - xt0;
     pm_xfer_map_load(loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID, loadType == LOAD_FROM_MAP ? mapID : gGameStatusPtr->mapID);
@@ -474,5 +480,7 @@ u32 __wrap_dma_copy(u8* romStart, u8* romEnd, void* vramDest) {
 extern void __real_nuPiReadRomOverlay(NUPiOverlaySegment* segment);
 void __wrap_nuPiReadRomOverlay(NUPiOverlaySegment* segment) {
     pm_ovl_load(segment->romStart, segment->romEnd);
-    __real_nuPiReadRomOverlay(segment);
+    { const unsigned ht0 = pm_ticks(); /* HITCH */
+      __real_nuPiReadRomOverlay(segment);
+      pm_hitch_add(HT_OVL, pm_ticks() - ht0); }
 }

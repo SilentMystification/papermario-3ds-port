@@ -274,6 +274,8 @@ void pm_dspa_rearm(void); /* after sleep: channels set up again (pm_dspaud.c) */
 #define PM_STEP_EXIT 1
 int pm_step_timed(int slot, void (*fn)(void*), void* arg, unsigned ms);
 void pm_audio_step(void); /* AU1b: once per drawn step */
+enum { HT_MAP, HT_MODE, HT_WALK, HT_DRAIN, HT_OVL, HT_YAY0, HT_N }; /* HITCH: the stage that a slow step spent its time in (pm_main.c pm_hitch_add) */
+void pm_hitch_add(int k, unsigned ticks);
 void pm_audio_pump(void); /* AUHITCH: the ticks that are due, inside a long load. Never call it from code an snd_* function reaches */
 /* B7-0: swirl capture (pm_cfb_capture_prev) and F03 depth query timing, read and cleared by the b7 line in the former pm_gbi.c. ticks of the ARM11 clock */
 typedef struct PmB7 { unsigned cap_n, cap_ticks, cap_max, dq_n, dq_ticks, dq_max; } PmB7;

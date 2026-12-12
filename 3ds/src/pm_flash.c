@@ -216,7 +216,7 @@ static void flash_kick(void) {
 
 /* Marks the whole image dirty (new file, or a copy from the atomic path is due). */
 void pm_flash_mark_all(void) {
-    pm_audio_drain(2); /* AU2: a save drains the mixer queue */
+    { const unsigned ht0 = pm_ticks(); pm_audio_drain(2); pm_hitch_add(HT_DRAIN, pm_ticks() - ht0); } /* AU2: a save drains the mixer queue; HITCH: timed */
     LightLock_Lock(&flash_lock);
     flash_dirty = 1;
     flash_stamp++;
@@ -245,7 +245,7 @@ static int savecrash_armed;
 /* A page write from the osFlash calls: copy and mark in one lock, so the flush copy never sees a half page. */
 void pm_flash_put(unsigned off, const void* src, unsigned len) {
     if (len == 0) return;
-    pm_audio_drain(2); /* AU2: a save drains the mixer queue */
+    { const unsigned ht0 = pm_ticks(); pm_audio_drain(2); pm_hitch_add(HT_DRAIN, pm_ticks() - ht0); } /* AU2: a save drains the mixer queue; HITCH: timed */
     LightLock_Lock(&flash_lock);
     memcpy(flash_mem + off, src, len);
     flash_dirty = 1;
@@ -262,7 +262,7 @@ void pm_flash_put(unsigned off, const void* src, unsigned len) {
 /* A sector erase from the osFlash calls: same lock as pm_flash_put. */
 void pm_flash_fill(unsigned off, unsigned len) {
     if (len == 0) return;
-    pm_audio_drain(2); /* AU2: a save drains the mixer queue */
+    { const unsigned ht0 = pm_ticks(); pm_audio_drain(2); pm_hitch_add(HT_DRAIN, pm_ticks() - ht0); } /* AU2: a save drains the mixer queue; HITCH: timed */
     LightLock_Lock(&flash_lock);
     memset(flash_mem + off, 0xFF, len);
     flash_dirty = 1;
