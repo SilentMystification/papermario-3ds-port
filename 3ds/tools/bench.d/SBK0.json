@@ -16,6 +16,23 @@
         "census"
       ],
       "gates": []
+    },
+    {
+      "name": "sbk0_drec",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK0: super block beam draw records (drec=538:4:22).",
+      "scenario": "sbk0_drec",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
     }
   ]
 }
