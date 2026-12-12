@@ -78,9 +78,10 @@ static void slot_log(const char* tag, const u32* hv, const char* why) {
     pm_log("%s (%s): slot hashes %08x %08x %08x %08x %08x %08x", tag, why, hv[0], hv[1], hv[2], hv[3], hv[4], hv[5]);
 }
 /* SAVETITLE log: the RAM image (what the game reads) at a named point. */
+int pm_log_logging(void); /* pm_log.c: the logging gate */
 void pm_flash_slots_line(const char* why) {
     u32 hv[6];
-    if (!flash_lock_ready) return;
+    if (!flash_lock_ready || !pm_log_logging()) return; /* the hash of 30 KB is only for the line: skip it when no log is written */
     LightLock_Lock(&flash_lock);
     slot_hash(flash_mem, hv);
     LightLock_Unlock(&flash_lock);
