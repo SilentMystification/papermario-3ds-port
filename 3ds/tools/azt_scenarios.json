@@ -4989,6 +4989,54 @@
       "reason": "THUNDER-BOX run 6: shotwin=241:10 writes shots at frames 241, 245 and 249 (every 4 frames). Frame 249 shows the four Shy Guys and the lightning. Until is the shot at frame 249."
     },
     {
+      "name": "attract_isk04_shade",
+      "status": "unverified",
+      "subject": "Attract-loop demo scene 2 (DemoScenes index 2): shaded census of the attract sprite path (shadecen per frame).",
+      "proves": "Shade count, fallback and sprite-native fields per frame of the attract demo scene 2.",
+      "debug": "warp=kmr_03:0 story=ch0_toad_town demoscene=2 shadecen loglevel=debug",
+      "until": "seamfix map tik_03_shape",
+      "cap": 45,
+      "deadline": 45,
+      "first_marker": "debug demo: enter GAME_MODE_DEMO at demo scene 2",
+      "expects": "none",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "demo scene",
+          "regex": "debug demo: enter GAME_MODE_DEMO at demo scene 2"
+        },
+        {
+          "name": "until",
+          "regex": "seamfix map tik_03_shape"
+        }
+      ],
+      "reason": "ATTRACT census: demoscene=2, until is the map load line. Records only, no picture."
+    },
+    {
+      "name": "attract_kkj11_shade",
+      "status": "unverified",
+      "subject": "Attract-loop demo scene 13 (DemoScenes index 13): shaded census of the attract sprite path (shadecen per frame).",
+      "proves": "Shade count, fallback and sprite-native fields per frame of the attract demo scene 13.",
+      "debug": "warp=kmr_03:0 story=ch0_toad_town demoscene=13 shadecen loglevel=debug",
+      "until": "seamfix map arn_08_shape",
+      "cap": 45,
+      "deadline": 45,
+      "first_marker": "debug demo: enter GAME_MODE_DEMO at demo scene 13",
+      "expects": "none",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "demo scene",
+          "regex": "debug demo: enter GAME_MODE_DEMO at demo scene 13"
+        },
+        {
+          "name": "until",
+          "regex": "seamfix map arn_08_shape"
+        }
+      ],
+      "reason": "ATTRACT census: demoscene=13, until is the map load line. Records only, no picture."
+    },
+    {
       "name": "sewer",
       "status": "unverified",
       "subject": "Mario in Toad Town Tunnels (tik_03, entry 0), scene frame 200 to 205.",
