@@ -512,18 +512,20 @@ void pm_hitch_add(int k, unsigned ticks) { if ((unsigned)k < HT_N) hitch_acc[k] 
 extern unsigned pm_rom_lg_n, pm_rom_lg_b;
 static void hitch_step(unsigned long long t0, unsigned frame) {
     static unsigned long long last0;
-    static unsigned rn0, rb0, lines;
+    static unsigned rn0, rb0, lines[32];
     const unsigned long long t1 = svcGetSystemTick(), ms = CPU_TICKS_PER_MSEC;
     const unsigned work = (unsigned)((t1 - t0) / ms), iv = last0 ? (unsigned)((t0 - last0) / ms) : 0u;
     last0 = t0;
-    if ((work > 40u || iv > 40u) && lines < 300u) {
+    if (work > 40u || iv > 70u) {
         int mode, area, map;
         pm_ph_scene_get(&mode, &area, &map);
-        lines++;
+        if ((unsigned)mode > 31u || lines[mode] >= 60u) goto done; /* at most 60 reports per game mode: a slow mode cannot use up the reports of another */
+        lines[mode]++;
         pm_log_w("hitch: f%u mode %d map %d:%d work %u ms, since last step %u ms; ms in map %u mode %u walkwait %u drain %u overlay %u yay0 %u; rom reads %u (%u KB)", frame, mode, area, map, work, iv,
                (unsigned)(hitch_acc[HT_MAP] / ms), (unsigned)(hitch_acc[HT_MODE] / ms), (unsigned)(hitch_acc[HT_WALK] / ms), (unsigned)(hitch_acc[HT_DRAIN] / ms),
                (unsigned)(hitch_acc[HT_OVL] / ms), (unsigned)(hitch_acc[HT_YAY0] / ms), pm_rom_lg_n - rn0, (pm_rom_lg_b - rb0) >> 10);
     }
+done:
     for (int i = 0; i < HT_N; i++) hitch_acc[i] = 0;
     rn0 = pm_rom_lg_n; rb0 = pm_rom_lg_b;
 }
