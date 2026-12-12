@@ -274,7 +274,6 @@ int pm_debug_has(const char* word);
 extern void* __real_load_asset_by_name(const char* name, u32* decompressedSize);
 void* __wrap_load_asset_by_name(const char* name, u32* decompressedSize) {
     void* ret;
-    if (pm_debug_has("assets")) pm_log_d("load_asset_by_name %s", name);
     ret = __real_load_asset_by_name(name, decompressedSize);
     last_asset_src = ret;
     strncpy(last_asset_name, name, sizeof(last_asset_name) - 1);

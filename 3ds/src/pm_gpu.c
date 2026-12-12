@@ -1306,26 +1306,9 @@ static __attribute__((cold, noinline)) void rp_draw(const char* path, int tex) {
     rp_n++; rp_lines++;
     u32* cb; u32 sz, off; GPUCMD_GetBuffer(&cb, &sz, &off);
     rd_upto(cb, off);
-    const int uv = u4_uvso, up = u4_pal;
     pm_log_d("rpD w%u n%u %s f%u rect %d d3 %d comb %d tex %d cur %d rtex %d | 80 %08x 81 %08x 82 %08x 83 %08x 84 %08x 85 %08x 8e %08x c0 %08x c1 %08x c2 %08x",
         rp_win, rp_n, path, pm_frame_count(), nb.rect_2d, nb.draw_3d, gs.combine, tex, pm_tex_cur_idx(), nb.rect_tex,
         rd_reg[0x80], rd_reg[0x81], rd_reg[0x82], rd_reg[0x83], rd_reg[0x84], rd_reg[0x85], rd_reg[0x8E], rd_reg[0xC0], rd_reg[0xC1], rd_reg[0xC2]);
-    pm_log_d("rpE %u %u %s c3 %08x c4 %08x c8 %08x d0 %08x 100 %08x 101 %08x 102 %08x 103 %08x 104 %08x 200 %08x 201 %08x 202 %08x",
-        rp_win, rp_n, path, rd_reg[0xC3], rd_reg[0xC4], rd_reg[0xC8], rd_reg[0xD0], rd_reg[0x100], rd_reg[0x101], rd_reg[0x102], rd_reg[0x103], rd_reg[0x104], rd_reg[0x200], rd_reg[0x201], rd_reg[0x202]);
-    pm_log_d("rpF %u %u %s 2bb %08x e0 %08x fd %08x uvso %08x %08x %08x %08x pal0 %08x %08x %08x %08x",
-        rp_win, rp_n, path, rd_reg[0x2BB], rd_reg[0xE0], rd_reg[0xFD],
-        uv >= 0 ? rd_uf[uv & 0xFF][0] : 0u, uv >= 0 ? rd_uf[uv & 0xFF][1] : 0u, uv >= 0 ? rd_uf[uv & 0xFF][2] : 0u, uv >= 0 ? rd_uf[uv & 0xFF][3] : 0u,
-        up >= 0 ? rd_uf[up & 0xFF][0] : 0u, up >= 0 ? rd_uf[up & 0xFF][1] : 0u, up >= 0 ? rd_uf[up & 0xFF][2] : 0u, up >= 0 ? rd_uf[up & 0xFF][3] : 0u);
-    { int kt_ = -1, kc_ = -1, kd_ = -1, kr_ = -1; int kok_ = nd_tmpl_dbg_key(rp_tmpl_, &kt_, &kc_, &kd_, &kr_);
-      pm_log_d("rpK %u %u %s src %d tmpl %d key %d tex %d comb %d d3 %d r2 %d u0 %d cur %d tex_arg %d", rp_win, rp_n, path, rp_src_, rp_tmpl_, kok_, kt_, kc_, kd_, kr_, rp_u0_, pm_tex_cur_idx(), tex); }
-    { const NdTmplWord* tw_ = NULL; unsigned tn_ = rp_tmpl_ >= 0 ? nd_tmpl_words(rp_tmpl_, &tw_) : 0;
-      pm_log_d("rpT %u %u %s tmpl %d n %u c0 %08x c1 %08x c2 %08x c3 %08x fd %08x cstage %08x %08x", rp_win, rp_n, path, rp_tmpl_, tn_,
-          0u, 0u, 0u, 0u, 0u, 0u, 0u);
-      for (unsigned q_ = 0; tw_ && q_ < tn_ && q_ < 40u; q_++) if (tw_[q_].reg >= 0xC0u && tw_[q_].reg <= 0xFDu) pm_log_d("rpT %u %u i %u reg %02x val %08x", rp_win, rp_n, q_, (unsigned)tw_[q_].reg, (unsigned)tw_[q_].val); }
-    { void pm_gbi_sticky(unsigned* tss, unsigned* geo, unsigned* cw0, unsigned* cw1); unsigned st_tss, st_geo, st_cw0, st_cw1; int tw_ = 1, th_ = 1;
-      pm_gbi_sticky(&st_tss, &st_geo, &st_cw0, &st_cw1); pm_tex_size(&tw_, &th_);
-      pm_log_d("rpG %u %u %s env %08x cconst %08x mix %08x sticky tss %08x geo %08x cw %08x %08x tex %dx%d plan_gen %u comb %d", rp_win, rp_n, path,
-          gs.env_col, cconst, r_mixcol, st_tss, st_geo, st_cw0, st_cw1, tw_, th_, plan_gen, gs.combine); }
 }
 
 /* WCLIP1: the old x pair (the rule before nd_sci_x) next to the new one. Cold, drec frames only, at most 4 lines per frame. */
@@ -2610,9 +2593,7 @@ static __attribute__((cold, noinline)) void ic_cmp(IcC* c, const u32* k, unsigne
     c->wl += nl; c->wk += nk;
     unsigned nm = nk < nl ? nk : nl; /* INTERPB3: a length mismatch counts, then the common prefix is compared */
     if (nl != nk) {
-        static unsigned nlm;
         c->lenmis++;
-        if (nlm++ < 8u) { unsigned fd = 0; while (fd < nm && k[2u * fd] == l[2u * fd] && k[2u * fd + 1u] == l[2u * fd + 1u]) fd++; pm_log_hw("icmpl f%u wl %u wk %u first %u r%03x l %08x k %08x", pm_frame_count(), nl, nk, fd, fd < nm ? k[2u * fd] : 0u, fd < nm ? l[2u * fd + 1u] : 0u, fd < nm ? k[2u * fd + 1u] : 0u); }
     }
     unsigned lb = 0, dn = 0;
     for (unsigned i = 0; i < nm; i++) {
@@ -4345,10 +4326,7 @@ static void ndn_log(unsigned f) { /* PROF2-3: census lines, from cen_lines_frame
         char wb[160]; unsigned wn = 0; wb[0] = 0; /* S3L-1: the codes of the window, nonzero only */
         for (unsigned c = 0; c < 16u; c++) if (ndn_why[c]) { if (!wn) wn += (unsigned)snprintf(wb, sizeof wb, " why"); wn += (unsigned)snprintf(wb + wn, sizeof wb - wn, " %u:%u", c, ndn_why[c]); }
         pm_log_w("ndm f%u native %u fb %u wref %u hit %u miss %u clears %u win %u%s", f, ndn_rec, ndn_fb, ndn_draws, ndn_hit, ndn_miss, clr - ndn_clr0, ndn_win, wb); ndn_win = 0;
-        pm_log_w("ndmhit f%u nokey %u rng %u tex %u empty %u", f, ndn_nokey, ndn_rng, ndn_texf, ndn_empty);
-        { static int szd; if (!szd) { szd = 1; pm_log_w("ndmsz entry %u draw %u", (unsigned)sizeof(NdMEnt), (unsigned)sizeof(NdNat)); } }
         { unsigned dg[15]; nd_mc_diag_take(dg);
-          pm_log_w("ndmmiss f%u new %u clr %u rec %u st %u hd %u gv %u same %u rcap %u ncap %u ins %u ent %u pool %u ehi %u phi %u cap %u", f, dg[0], dg[1], dg[2], dg[3], dg[4], dg[5], dg[6], dg[7], dg[8], dg[9], dg[10], dg[11], dg[12], dg[13], dg[14]);
           { void nd_mc_rw_take(char* b, unsigned n); char rb[200]; nd_mc_rw_take(rb, sizeof rb); pm_log_w("ndmrw f%u %s", f, rb); } }
         { unsigned dr[16]; pm_gbi_dnr_take(dr, 16u); /* S4-1: the refusal classes of the native ranges (code 12 = any of them) */
           pm_log_w("ndmr f%u c1 %u c2 %u c3 %u c4 %u c5 %u c6 %u c7 %u c8 %u c9 %u c10 %u", f, dr[1], dr[2], dr[3], dr[4], dr[5], dr[6], dr[7], dr[8], dr[9], dr[10]);
@@ -4865,7 +4843,6 @@ static int spr_tex_unit(const NdTexDesc* ds, uint32_t raster, uint32_t pal, uint
 static void spr_nat_log(unsigned f) { /* PROF2-3: census lines, from cen_lines_frame (frame end) */
     if (f % 300u) return;
     { void pm_tex_rehash_counts(unsigned* same, unsigned* diff); unsigned rs, rd; pm_tex_rehash_counts(&rs, &rd);
-      pm_log_w("sprcost f%u spr %u texget %u rehash same %u diff %u (spr total, the rest per 300 frames)", f, spr_nat_n, spc_texget, rs - spc_rh0[0], rd - spc_rh0[1]);
       spc_rh0[0] = rs; spc_rh0[1] = rd; spc_texget = 0; }
     pm_log_w("sprnat f%u native %u fb %u why 2 %u why 3 %u why 4 %u why 5 %u other %u", f, spr_nat_n, spr_nat_fb[1] + spr_nat_fb[2] + spr_nat_fb[3] + spr_nat_fb[4] + spr_nat_fb[5] + spr_nat_fb[20] + spr_nat_fb[11] + spr_nat_fb[12],
         spr_nat_fb[2], spr_nat_fb[3], spr_nat_fb[4], spr_nat_fb[5], spr_nat_fb[1] + spr_nat_fb[20] + spr_nat_fb[11] + spr_nat_fb[12]);
