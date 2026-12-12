@@ -4,6 +4,7 @@
 #include "nd_val.h"
 #include "nd_xf.h"
 #include "nd_geo.h"
+#include "pm_interp_fi.h"
 
 extern Vtx_t D_09001400_333AA0[];
 NDN_DECL(D_09001530_333BD0);
@@ -252,7 +253,7 @@ void star_appendGfx(void* effect) {
 
         for (i = 0; i < 5; i++) {
             idx = (baseIdx - i + ARRAY_COUNT(data->trailMatrices)) % ARRAY_COUNT(data->trailMatrices);
-            gDisplayContext->matrixStack[gMatrixListPos] = data->trailMatrices[idx];
+            pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->trailMatrices[idx]);
 
             nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
             nd_mesh_vtx(&D_09001400_333AA0[i * 2], 2, i * 2);
