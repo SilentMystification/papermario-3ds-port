@@ -520,7 +520,7 @@ static void hitch_step(unsigned long long t0, unsigned frame) {
         int mode, area, map;
         pm_ph_scene_get(&mode, &area, &map);
         lines++;
-        pm_log("hitch: f%u mode %d map %d:%d work %u ms, since last step %u ms; ms in map %u mode %u walkwait %u drain %u overlay %u yay0 %u; rom reads %u (%u KB)", frame, mode, area, map, work, iv,
+        pm_log_w("hitch: f%u mode %d map %d:%d work %u ms, since last step %u ms; ms in map %u mode %u walkwait %u drain %u overlay %u yay0 %u; rom reads %u (%u KB)", frame, mode, area, map, work, iv,
                (unsigned)(hitch_acc[HT_MAP] / ms), (unsigned)(hitch_acc[HT_MODE] / ms), (unsigned)(hitch_acc[HT_WALK] / ms), (unsigned)(hitch_acc[HT_DRAIN] / ms),
                (unsigned)(hitch_acc[HT_OVL] / ms), (unsigned)(hitch_acc[HT_YAY0] / ms), pm_rom_lg_n - rn0, (pm_rom_lg_b - rb0) >> 10);
     }
