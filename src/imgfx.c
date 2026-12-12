@@ -1786,6 +1786,7 @@ void imgfx_appendGfx_mesh_anim(ImgFXState* state, Matrix4f mtx) {
     nd_xf_push(VIRTUAL_TO_PHYSICAL(&gDisplayContext->matrixStack[gMatrixListPos++]), G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     FI_CLOSE();
 
+    int shaded = 0; /* BOX0: 1 when the shaded branch runs */
     if (!(state->flags & IMGFX_FLAG_SKIP_TEX_SETUP)) {
         nd_pso_lut(G_TT_RGBA16);
         nd_tex_load_tlut16(0, ImgFXCurrentTexturePtr->tex.palette);
@@ -1797,6 +1798,7 @@ void imgfx_appendGfx_mesh_anim(ImgFXState* state, Matrix4f mtx) {
                 || state->renderType == IMGFX_RENDER_ANIM)
         ) {
             s32 alpha = 255;
+            shaded = 1;
             nd_tex_scroll_mtile2_4b(ImgFXCurrentTexturePtr->tex.raster, G_IM_FMT_CI, ImgFXCurrentTexturePtr->tex.width, ImgFXCurrentTexturePtr->tex.height, 0, 0, ImgFXCurrentTexturePtr->tex.width - 1, ImgFXCurrentTexturePtr->tex.height - 1, 0, G_TX_CLAMP, G_TX_CLAMP, 8, 8, G_TX_NOLOD, G_TX_NOLOD, 256, 256);
             nd_tex_tile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 4, 0x0100, 2, 0, G_TX_WRAP, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP, G_TX_NOMASK, G_TX_NOLOD);
             nd_val_tile_size(2, 0, 0, 252, 0);
@@ -1820,6 +1822,7 @@ void imgfx_appendGfx_mesh_anim(ImgFXState* state, Matrix4f mtx) {
         }
     }
     { static int s_log; if (!s_log) { s_log = 1; pm_log_evt("imgfx anim f%u", pm_frame_count()); } }
+    { static int s_shc; if (s_shc < 12) { s_shc++; pm_log_evt("shivcen f%u shaded %d rt %d fl %08x w %d h %d", pm_frame_count(), shaded, (int)state->renderType, (unsigned)state->flags, (int)ImgFXCurrentTexturePtr->tex.width, (int)ImgFXCurrentTexturePtr->tex.height); } } /* BOX0 census, 12 lines per boot */
     nd_rec_ndev(&state->gfxDev[gCurrentDisplayContextIndex]);
     nd_xf_pop(G_MTX_MODELVIEW);
 }
