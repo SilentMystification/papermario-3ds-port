@@ -265,16 +265,23 @@ typedef struct MmEnt {
 } MmEnt;
 static MmEnt* mm_t; static unsigned mm_tried, mm_tg, mm_tog, mm_models, mm_hits, mm_skip, mm_diffs, mm_wc[40], mm_sf;
 static NdDs mm_b; static uint32_t mm_h[2];
-static unsigned mm_tk[4], mm_tc[4], mm_tm[4];
+static unsigned mm_tk[4], mm_tc[4], mm_tm[4], mm_tp[4]; /* mm_tp: miss path parts: 0 copy and header, 1 nd_ds_model, 2 snap and key, 3 mm_done */
 #define MM_BLK (2u + 2u * (G_PM_REC_WORDS + ND_REC_AUX_MAX) + 2u + 2u * ND_MSNAP_U)
 static uint32_t mm_scr[MM_BLK];
+#define MM_NS 12u
+static uint32_t mm_sp[MM_NS], mm_sk[MM_N][MM_NS]; static uint8_t mm_sk_ok[MM_N]; static unsigned mm_ws[MM_NS + 1u], mm_wn; static int mm_cen;
+#define MM_SW 70u
+static uint32_t mm_snw[MM_SW], mm_skw[MM_N][MM_SW], mm_rcw[28], mm_rkw[MM_N][28]; static unsigned mm_wsn[MM_SW], mm_wrc[28]; /* census: the snap words and the record words of the probe and of the stored entry */
 void nd_mmemo_log(void) {
     unsigned used = 0, ok = 0, nds = 0, ndmax = 0, blkw = 0;
     if (mm_t) for (unsigned i = 0; i < MM_N; i++) { const MmEnt* e = &mm_t[i]; if (!e->blk) continue; used++; if (e->ok) { ok++; nds += e->nd; if (e->nd > ndmax) ndmax = e->nd; blkw += 2u + 2u * (G_PM_REC_WORDS + e->keep) + 2u + 2u * ND_MSNAP_U; } }
     pm_log_evt("mmemo f%u models %u hits %u", pm_frame_count(), mm_models, mm_hits);
+    pm_log_evt("mmemo miss parts hdr %u nd_ds_model %u snap_key %u done %u", mm_tp[0], mm_tp[1], mm_tp[2], mm_tp[3]);
     pm_log_evt("mmemo ticks find %u/%u hit %u/%u miss %u/%u nomemo %u/%u words %u %u", mm_tk[0], mm_tc[0], mm_tk[1], mm_tc[1], mm_tk[2], mm_tc[2], mm_tk[3], mm_tc[3], mm_tm[2], mm_tm[3]);
     { char o[400]; int n = 0; for (unsigned i = 0; i < 34u; i++) if (mm_wc[i]) n += snprintf(o + n, sizeof o - (unsigned)n, " %u:%u", i, mm_wc[i]); pm_log_evt("mmemo why%s", o); }
     pm_log_evt("mmemo store fail delta %u", mm_sf);
+    { char o[700]; int n = 0; for (unsigned i = 0; i < MM_SW; i++) if (mm_wsn[i]) n += snprintf(o + n, sizeof o - (unsigned)n, " %u:%u", i, mm_wsn[i]); pm_log_evt("mmemo snapw%s", o); n = 0; for (unsigned i = 0; i < 28u; i++) if (mm_wrc[i]) n += snprintf(o + n, sizeof o - (unsigned)n, " %u:%u", i, mm_wrc[i]); pm_log_evt("mmemo recw%s", o); }
+    { char o[200]; int n = 0; for (unsigned i = 0; i <= MM_NS; i++) n += snprintf(o + n, sizeof o - (unsigned)n, " %u", mm_ws[i]); pm_log_evt("mmemo sect n %u differ (rec r13 snap conv ltn ltd m1v sv rings lights comb list none)%s", mm_wn, o); }
     pm_log_evt("mmemo hashwords rings %u snap %u lights %u rec %u", MM_RW, (unsigned)(sizeof(NdMSnap) / 4u), (unsigned)(sizeof(Lightsn) / 4u), 2u * G_PM_REC_WORDS);
     pm_log_evt("mmemo offsets tst1 %u td %u conv_k4 %u fog_fm %u lt %u lt_n %u lk %u vp_sx %u tm %u m1v %u size %u", (unsigned)offsetof(NdDs, w.tst1), (unsigned)offsetof(NdDs, w.td), (unsigned)offsetof(NdDs, conv_k4), (unsigned)offsetof(NdDs, fog_fm), (unsigned)offsetof(NdDs, lt), (unsigned)offsetof(NdDs, lt_n), (unsigned)offsetof(NdDs, lk), (unsigned)offsetof(NdDs, vp_sx), (unsigned)offsetof(NdDs, tm), (unsigned)offsetof(NdDs, m1v), (unsigned)sizeof(NdDs));
     pm_log_evt("mmemo slots used %u ok %u of %u, hits per ok slot %u, delta words mean %u max %u, block words mean %u, ent %u B, table %u B", used, ok, MM_N, ok ? mm_hits / ok : 0u, ok ? nds / ok : 0u, ndmax, ok ? blkw / ok : 0u, (unsigned)sizeof(MmEnt), (unsigned)(MM_N * sizeof(MmEnt)));
@@ -289,13 +296,35 @@ static void mm_ring_get(const NdDs* s, unsigned pl, unsigned pb, uint32_t* rw) {
 static inline void mm_mix(uint32_t* h, uint32_t v) { h[0] = (h[0] ^ v) * 16777619u; h[1] = (h[1] + v) * 2246822519u; h[1] ^= h[1] >> 15; }
 static void mm_mixn(uint32_t* h, const void* p, unsigned n) { const uint32_t* w = (const uint32_t*)p; for (unsigned i = 0; i < n; i++) mm_mix(h, w[i]); }
 static int mm_lights(const uint32_t* r) { return r[7] && r[4] <= 7u; }
+/* DESYNC census (effcen): one hash per input section, to name the section that differs between a probe and the stored entry of the same model. Sections: 0 record words, 1 R13 units,
+ * 2 model snap, 3 nd_ds conv..lt, 4 prim_z tex_on fill lt_n, 5 lights of nd_ds, 6 m1v tail, 7 snap_sv, 8 rings, 9 lights of the record, 10 combine word, 11 bind list. */
+static __attribute__((cold, noinline)) void mm_sections(const uint32_t* r, unsigned words, unsigned keep) {
+    uint32_t h[MM_NS][2]; static NdMSnap m; const uint32_t* d = (const uint32_t*)&nd_ds;
+    for (unsigned i = 0; i < MM_NS; i++) { h[i][0] = 2166136261u; h[i][1] = 0x9e3779b9u; }
+    mm_mix(h[0], keep);
+    for (unsigned k = 0; k < 2u * G_PM_REC_WORDS; k++) { if (k == 5u || k == 26u) continue; mm_mix(h[0], (k == 16u || k == 17u) ? (uint32_t)(r[k] != 0u) : k == 3u ? (r[3] & 0x100u) : ((k == 12u && (r[6] & 4u)) || (k == 13u && (r[6] & 8u))) ? 0u : r[k]); }
+    for (unsigned k = G_PM_REC_WORDS; k < words; k++) if (!IS_NOP(r[2 * k])) { mm_mix(h[1], r[2 * k]); mm_mix(h[1], r[2 * k + 1]); }
+    nd_msnap_take(&nd_ds, &m); { const uint32_t* mw = (const uint32_t*)&m; for (unsigned k = 0; k < (unsigned)(sizeof m / 4u); k++) mm_mix(h[2], ((k == 1u && (r[6] & 4u)) || (k == 13u && (r[6] & 8u))) ? 0u : mw[k]); } memcpy(mm_snw, &m, sizeof(m) < sizeof mm_snw ? sizeof m : sizeof mm_snw); for (unsigned k = 0; k < 28u; k++) mm_rcw[k] = r[k];
+    mm_mixn(h[3], d + offsetof(NdDs, conv_k4) / 4u, (unsigned)((offsetof(NdDs, lt) - offsetof(NdDs, conv_k4)) / 4u));
+    mm_mix(h[4], nd_ds.w.prim_z); mm_mix(h[4], (uint32_t)nd_ds.w.tex_on); mm_mix(h[4], nd_ds.w.fill); mm_mix(h[4], nd_ds.lt_n);
+    mm_mixn(h[5], d + offsetof(NdDs, lt) / 4u, (unsigned)((offsetof(NdDs, lt_n) - offsetof(NdDs, lt)) / 4u));
+    mm_mixn(h[6], d + offsetof(NdDs, m1v) / 4u, (unsigned)((sizeof(NdDs) - offsetof(NdDs, m1v)) / 4u));
+    { uint32_t sv[4]; nd_snap_sv(sv); mm_mixn(h[7], sv, 4u); }
+    { const unsigned pl = nd_ds.tm.ldrec_n, pb = nd_ds.tm.blk_n;
+      for (unsigned i = 0; i < 4u; i++) mm_mixn(h[8], &nd_ds.w.tst1.ldrec[(pl + i) & 3u], MM_LW);
+      for (unsigned i = 0; i < 4u; i++) mm_mixn(h[8], &nd_ds.w.tst1.blk[(pb + i) & 3u], MM_BW); }
+    if (mm_lights(r)) mm_mixn(h[9], (const void*)(uintptr_t)r[7], (unsigned)(sizeof(Lightsn) / 4u));
+    if (r[9]) mm_mixn(h[10], (const void*)(uintptr_t)r[9], 2u);
+    if (!keep && r[1]) { const uint32_t* u = (const uint32_t*)(uintptr_t)r[1]; unsigned n = 0; for (; (u[0] >> 24) != ND_FS_END; u += 2, n++) { mm_mix(h[11], u[0]); mm_mix(h[11], u[1]); } mm_mix(h[11], n); }
+    for (unsigned i = 0; i < MM_NS; i++) mm_sp[i] = h[i][0] ^ h[i][1];
+}
 /* The 64 bit hash of every input of the record (mm_h). */
 static void mm_hash(const uint32_t* r, unsigned words, unsigned keep) {
     uint32_t h[2] = { 2166136261u, 0x9e3779b9u }; static NdMSnap m;
     mm_mix(h, keep);
-    for (unsigned k = 0; k < 2u * G_PM_REC_WORDS; k++) { if (k == 5u || k == 26u) continue; mm_mix(h, (k == 16u || k == 17u) ? (uint32_t)(r[k] != 0u) : k == 3u ? (r[3] & 0x100u) : r[k]); } /* R2 w1 and R8 point into the display context. DESYNC: R1 w1 (slot, matrix version) is matrix bookkeeping, as in nd_mkey_a: only the static flag (bit 8) is an input; a hit copies the new word (mm_fast), so a moving model hits */
+    for (unsigned k = 0; k < 2u * G_PM_REC_WORDS; k++) { if (k == 5u || k == 26u) continue; mm_mix(h, (k == 16u || k == 17u) ? (uint32_t)(r[k] != 0u) : k == 3u ? (r[3] & 0x100u) : ((k == 12u && (r[6] & 4u)) || (k == 13u && (r[6] & 8u))) ? 0u : r[k]); } /* DESYNC: the prim and env words are no input when the record sets that colour (a hit sets it again, mm_fast). R2 w1 and R8 point into the display context. DESYNC: R1 w1 (slot, matrix version) is matrix bookkeeping, as in nd_mkey_a: only the static flag (bit 8) is an input; a hit copies the new word (mm_fast), so a moving model hits */
     for (unsigned k = G_PM_REC_WORDS; k < words; k++) if (!IS_NOP(r[2 * k])) { mm_mix(h, r[2 * k]); mm_mix(h, r[2 * k + 1]); }
-    nd_msnap_take(&nd_ds, &m); mm_mixn(h, &m, (unsigned)(sizeof m / 4u));
+    nd_msnap_take(&nd_ds, &m); { const uint32_t* mw = (const uint32_t*)&m; for (unsigned k = 0; k < (unsigned)(sizeof m / 4u); k++) mm_mix(h, ((k == 1u && (r[6] & 4u)) || (k == 13u && (r[6] & 8u))) ? 0u : mw[k]); } /* DESYNC: snap words 1 (prim) and 13 (env colour) are overwritten by the record's colour units */
     { const uint32_t* d = (const uint32_t*)&nd_ds;
       mm_mixn(h, d + offsetof(NdDs, conv_k4) / 4u, (unsigned)((offsetof(NdDs, lt) - offsetof(NdDs, conv_k4)) / 4u));
       mm_mix(h, nd_ds.w.prim_z); mm_mix(h, (uint32_t)nd_ds.w.tex_on); mm_mix(h, nd_ds.w.fill); mm_mix(h, nd_ds.lt_n);
@@ -333,9 +362,10 @@ static void mm_apply(NdDs* s, const MmEnt* e) {
 static __attribute__((cold, noinline)) void mm_diff(const char* what, unsigned at) { if (mm_diffs++ < 16u) pm_log_evt("mmemo f%u diff %s %u", pm_frame_count(), what, at); }
 static MmEnt* mm_find(const uint32_t* r, unsigned words, unsigned keep, unsigned* hit) {
     *hit = 0;
-    if (mm_tg != nd_tex_gen()) { mm_tg = nd_tex_gen(); if (mm_t) memset(mm_t, 0, MM_N * sizeof *mm_t); }
+    if (mm_tg != nd_tex_gen()) { mm_tg = nd_tex_gen(); if (mm_t) memset(mm_t, 0, MM_N * sizeof *mm_t); memset(mm_sk_ok, 0, sizeof mm_sk_ok); }
     if (!mm_t) { if (mm_tried) return NULL; mm_tried = 1; mm_t = (MmEnt*)calloc(MM_N, sizeof *mm_t); if (!mm_t) return NULL; }
     mm_hash(r, words, keep);
+    if (mm_cen) mm_sections(r, words, keep);
     const unsigned h0 = (((r[24] * 2654435761u) ^ (r[0] * 2246822519u)) >> 24) & (MM_N - 1u); MmEnt* v = NULL; unsigned wk = 0;
     for (unsigned k = 0; k < MM_PROBE; k++) {
         MmEnt* const e = &mm_t[(h0 + k) & (MM_N - 1u)];
@@ -343,7 +373,8 @@ static MmEnt* mm_find(const uint32_t* r, unsigned words, unsigned keep, unsigned
         if (e->ok && e->kg == r[24] && e->k0 == r[0]) {
             if (e->cg != mm_cg[e->ctx]) { mm_wc[0]++; wk = 1; } /* a block of this step stays intact in its context: it is a valid source too */
             else if (e->h0 == mm_h[0] && e->h1 == mm_h[1] && e->keep == keep) { *hit = 1; return e; }
-            else { mm_wc[e->keep != keep ? 1u : 32u]++; wk = 1; }
+            else { mm_wc[e->keep != keep ? 1u : 32u]++; wk = 1;
+                   if (mm_cen && e->keep == keep) { const unsigned ix = (unsigned)(e - mm_t); if (mm_sk_ok[ix]) { unsigned dn = 0; mm_wn++; for (unsigned q = 0; q < MM_NS; q++) if (mm_sk[ix][q] != mm_sp[q]) { mm_ws[q]++; dn++; } for (unsigned q = 0; q < MM_SW; q++) if (mm_skw[ix][q] != mm_snw[q]) mm_wsn[q]++; for (unsigned q = 0; q < 28u; q++) if (mm_rkw[ix][q] != mm_rcw[q]) mm_wrc[q]++; if (!dn) mm_ws[MM_NS]++; } } }
         }
         if (!v && (!e->ok || e->cg != mm_cg[e->ctx])) v = e; /* an entry whose block is gone (its context was built again) or that failed to store */
     }
@@ -353,24 +384,34 @@ static MmEnt* mm_find(const uint32_t* r, unsigned words, unsigned keep, unsigned
 /* The census of a hit: the copy of the last block and the nd_ds delta against the real ones. */
 static __attribute__((cold, noinline)) void mm_census(MmEnt* e, const uint32_t* r, unsigned keep, const uint32_t* p) {
     const unsigned nw = 2u + 2u * (G_PM_REC_WORDS + keep) + 2u + 2u * ND_MSNAP_U;
-    memcpy(mm_scr, e->blk, nw * 4u); mm_scr[2 + 3] = r[3]; mm_scr[2 + 5] = r[5]; mm_scr[2 + 16] = r[16]; mm_scr[2 + 17] = r[17];
+    memcpy(mm_scr, e->blk, nw * 4u); mm_scr[2 + 3] = r[3]; mm_scr[2 + 12] = r[12]; mm_scr[2 + 13] = r[13]; mm_scr[2 + 5] = r[5]; mm_scr[2 + 16] = r[16]; mm_scr[2 + 17] = r[17];
     mm_scr[1] = nd_mkey_a(mm_scr + 2); mm_scr[2u + 2u * (G_PM_REC_WORDS + keep) + 1u] = (uint32_t)(uintptr_t)(p + nw);
+    if (r[6] & 12u) { const unsigned o = 2u + 2u * (G_PM_REC_WORDS + keep) + 2u; mm_scr[o + 1] = p[o + 1]; mm_scr[o + 13] = p[o + 13]; for (unsigned i = 20; i < 28u; i++) mm_scr[o + i] = p[o + i]; } /* DESYNC: the snap words a hit refreshes from the state (prim, env, the decision words) are not compared here */
     for (unsigned i = 0; i < nw; i++) if (mm_scr[i] != p[i]) { mm_diff("blk", i); break; }
     mm_apply(&mm_b, e);
+    if (r[6] & 4u) { mm_b.w.prim = r[12]; mm_b.w.prim_lod = 0; }
+    if (r[6] & 8u) mm_b.w.envc = r[13];
     const uint32_t* a = (const uint32_t*)&nd_ds; const uint32_t* b = (const uint32_t*)&mm_b; unsigned nb = 0; for (unsigned i = 0; i < MM_NDW && nb < 4u; i++) if (a[i] != b[i]) { mm_diff("ds", i * 4u); nb++; }
 }
 void nd_snap_dec_only(void); int pm_drec_now(void);
 /* Step 2: the hit writes the copy of the last block (the record words R2 w1 and R8 from the new record) and the after state of nd_ds; the decision call stays. */
 static void mm_fast(const MmEnt* e, uint32_t* p, const uint32_t* r, unsigned keep) {
     const unsigned nw = 2u + 2u * (G_PM_REC_WORDS + keep) + 2u + 2u * ND_MSNAP_U;
-    memcpy(p, e->blk, nw * 4u); p[2 + 3] = r[3]; p[2 + 5] = r[5]; p[2 + 16] = r[16]; p[2 + 17] = r[17];
+    nd_msnap_pre(&nd_ds); /* DESYNC: the state before, for the key words of the refreshed snap */
+    memcpy(p, e->blk, nw * 4u); p[2 + 3] = r[3]; p[2 + 5] = r[5]; p[2 + 16] = r[16]; p[2 + 17] = r[17]; p[2 + 12] = r[12]; p[2 + 13] = r[13];
     p[1] = nd_mkey_a(p + 2); p[2u + 2u * (G_PM_REC_WORDS + keep) + 1u] = (uint32_t)(uintptr_t)(p + nw);
-    mm_apply(&nd_ds, e); nd_snap_dec_only();
+    mm_apply(&nd_ds, e);
+    if (r[6] & 12u) { /* DESYNC: the colour units of the record again (the entry may hold the colours of another frame), then the snap after the record from the state */
+        if (r[6] & 4u) { nd_ds.w.prim = r[12]; nd_ds.w.prim_lod = 0; } /* the value part of ds_apply; its sync flags are in the delta (the model ends with sc_lost set) */
+        if (r[6] & 8u) nd_ds.w.envc = r[13];
+        nd_snap_dec_only(); nd_msnap_rec(p, G_PM_REC_WORDS + keep); return;
+    }
+    nd_snap_dec_only();
 }
 static void mm_done(MmEnt* e, const uint32_t* r, unsigned keep, uint32_t* p, unsigned hit) {
     mm_models++;
     if (hit) { mm_hits++; mm_census(e, r, keep, p); e->blk = p; e->ctx = (uint8_t)rec_ctx; e->cg = mm_cg[rec_ctx]; }
-    else mm_store(e, r, keep, p);
+    else { mm_store(e, r, keep, p); if (mm_cen) { const unsigned ix = (unsigned)(e - mm_t); memcpy(mm_sk[ix], mm_sp, sizeof mm_sp); memcpy(mm_skw[ix], mm_snw, sizeof mm_snw); memcpy(mm_rkw[ix], mm_rcw, sizeof mm_rcw); mm_sk_ok[ix] = 1; } }
 }
 void nd_rec_ndev(const NdNDev* e) { /* NTABFIND: a copy (nd_gtab.h); NAT5T: its units as a raw alt range at rec[10], rec[11] */
     uint32_t rec[2u * ND_NDEV_REC_UNITS]; nd_ndev_pack(rec, e, (uint32_t)(uintptr_t)__builtin_return_address(0)); nd_rec_ew(&nd_ds); /* NC0B */ nd_rec_napi(nd_ndev_rec, rec, ND_NDEV_REC_UNITS);
@@ -402,7 +443,7 @@ void nd_cg_draws(const uint32_t* rng) {
 /* DESYNC census (switch effcen): ticks and counts of the model record by path: 0 memo find (hash and probe), 1 hit copy, 2 full path of a miss, 3 full path with no memo. nd_mmemo_log prints them. */
 __attribute__((weak)) unsigned pm_ticks(void); __attribute__((weak)) int pm_effcen_on(void); /* weak: the host scripts link nd_rec.c without it */
 void nd_rec_model(const void* rec, unsigned words) {
-    static int ecen = -1; if (ecen < 0) ecen = pm_effcen_on ? pm_effcen_on() : 0;
+    static int ecen = -1; if (ecen < 0) { ecen = pm_effcen_on ? pm_effcen_on() : 0; mm_cen = ecen; }
     unsigned T0 = ecen ? pm_ticks() : 0u;
     NDT_B(tq); /* PROF2: core 1 model record class */
     if (words > G_PM_REC_WORDS + ND_REC_AUX_MAX) model_bad(words);
@@ -421,15 +462,19 @@ void nd_rec_model(const void* rec, unsigned words) {
         }
         if (me) memcpy(&mm_b, &nd_ds, sizeof mm_b);
     } else mm_skip++;
+    unsigned U0 = ecen ? pm_ticks() : 0u, U1 = 0u;
     memcpy(p + 2, rec, G_PM_REC_WORDS * 8u); uint32_t* q = p + 2; uint32_t* o = q + 2 * G_PM_REC_WORDS;
     for (unsigned k = G_PM_REC_WORDS; k < words; k++) if (!IS_NOP(r[2 * k])) { o[0] = r[2 * k]; o[1] = r[2 * k + 1]; o += 2; }
     q[26] = keep; p[0] = NDC_HDR(NDC_MODEL, G_PM_REC_WORDS + keep, 0);
     cg_draw = 0u; /* DRAWFIX */
     { uint32_t* j = p + 2u + 2u * (G_PM_REC_WORDS + keep); j[0] = NDC_HDR(NDC_JUMP, 0, 0); j[1] = (uint32_t)(uintptr_t)(j + 2u + 2u * ND_MSNAP_U); } /* NREC1B */
     nd_msnap_pre(&nd_ds); /* NAT2C: the state before the record */
-    { const unsigned i = (q[0] >> 16) & 0xffu; nd_ds_model(&nd_ds, q, i < ND_RM_N ? nd_rm_tab[i] : NULL, i < ND_RM_N ? nd_rm_n[i] : 0u, nd_ds_unit); } /* NST2b: the model record feeds the core 1 state */ q[27] = cg_draw; /* DRAWFIX: R13 w1 */ nd_msnap_rec(p, G_PM_REC_WORDS + keep); /* NREC1A: the model snap before the post range */ if (q[23]) nd_ds_range(&nd_ds, (const uint32_t*)(uintptr_t)q[23], NULL); /* NREC1A: custom gfx post, moved from nd_ds_model */
+    if (ecen) { U1 = pm_ticks(); mm_tp[0] += U1 - U0; U0 = U1; }
+    { const unsigned i = (q[0] >> 16) & 0xffu; nd_ds_model(&nd_ds, q, i < ND_RM_N ? nd_rm_tab[i] : NULL, i < ND_RM_N ? nd_rm_n[i] : 0u, nd_ds_unit); } /* NST2b: the model record feeds the core 1 state */ q[27] = cg_draw; /* DRAWFIX: R13 w1 */ if (ecen) { U1 = pm_ticks(); mm_tp[1] += U1 - U0; U0 = U1; } nd_msnap_rec(p, G_PM_REC_WORDS + keep); /* NREC1A: the model snap before the post range */ if (q[23]) nd_ds_range(&nd_ds, (const uint32_t*)(uintptr_t)q[23], NULL); /* NREC1A: custom gfx post, moved from nd_ds_model */
     p[1] = nd_mkey_a(q); /* HC6 step 2: key A of the model cache (the record part), hashed here on core 1 */
+    if (ecen) { U1 = pm_ticks(); mm_tp[2] += U1 - U0; U0 = U1; }
     if (me) mm_done(me, r, keep, p, mh); /* DO1 */
+    if (ecen) { mm_tp[3] += pm_ticks() - U0; }
     if (ecen) { const unsigned k = me ? 2u : 3u; mm_tk[k] += pm_ticks() - T0; mm_tc[k]++; mm_tm[k] += words; }
     NDT_E(tq, NDT_RMDL);
 }
