@@ -600,7 +600,6 @@ void render_screen_overlay_backUI(void);
 void render_workers_backUI(void);
 void render_effects_UI(void);
 void render_window_root(void);
-void draw_box_win_frame(void);
 void render_messages(void);
 void render_workers_frontUI(void);
 void render_screen_overlay_frontUI(void);

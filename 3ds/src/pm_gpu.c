@@ -407,15 +407,6 @@ static u8* bank_block(unsigned bytes) {
     if (!p) p = (u8*)vramMemAlignAt(bytes, 0x80, VRAM_ALLOC_B);
     return p;
 }
-/* WINREUSE: the window atlas (draw_box.c, winreuse.h) is a full image that keeps its pixels between frames while the windows of a rotation turn:
- * the contents of each window are drawn once into a rectangle, the other frames draw only the strips. It lives in the last full slot, which
- * the other images of the frame then do not use (off_free_n). The replay rule holds: a pass of the atlas fills its whole rectangle first, so a second
- * walk of the frame (right eye, 60 FPS key copy) draws the same pixels. The pin ends at G_PM_ND_WINPIN 0 (pm_gpu_win_unpin). */
-#define WIN_PIN_I (OFF_N - 1)
-#define WIN_PIN_STRIDE 312 /* = WR_ATLAS_W (include/winreuse.h; winreuse.sh compares them) */
-static const void* win_pin_base; static int win_pin_on, win_pin_live;
-int pm_gpu_win_ok(void) { return full_blk[WIN_PIN_I] != NULL; } /* boot reserve done: read by the game thread, never changes after the boot */
-static int off_free_n(void) { return win_pin_on ? OFF_N - 1 : OFF_N; }
 static void full_reserve(void) {
     copy_blk = bank_block(BLK_FULL);
     if (copy_blk) { pm_vram_reg(copy_blk, BLK_FULL); pm_log_w("vram reserved: copy buffer in bank %c", pm_vram_bank_of(copy_blk) ? 'B' : 'A'); }
@@ -2416,21 +2407,6 @@ void pm_gpu_read_frame(unsigned short* dst) {
     PH_POP();
 }
 
-void pm_gpu_win_unpin(void);
-void pm_gpu_win_pin(const void* base) {
-    if (!full_blk[WIN_PIN_I] || !base) return;
-    if (win_pin_on && win_pin_base == base) return;
-    if (win_pin_on) pm_gpu_win_unpin();
-    win_pin_on = 1; win_pin_base = base; win_pin_live = 0;
-}
-void pm_gpu_win_unpin(void) {
-    if (win_pin_live) {
-        gs.offs[WIN_PIN_I].base = NULL;
-        pm_tex_set_offscreen(WIN_PIN_I, NULL, 0, &gs.offs[WIN_PIN_I].tex, 2, gs.offs[WIN_PIN_I].w, gs.offs[WIN_PIN_I].h);
-    }
-    win_pin_on = win_pin_live = 0;
-    win_pin_base = NULL;
-}
 /* V05: start (or go back to) the off-screen pass for the colour image at base, width stride pixels. Returns 1 if
  * drawing goes there now. Each base gets one image for the frame (cleared on first use). band_h: 0 clears the whole slot. Above 0 the pass draws
  * the whole window rectangle 0..stride x 0..band_h first (draw_box: scissor and fill), so only the 8 row blocks of the image rows 0..band_h and one
@@ -2461,10 +2437,7 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
             if (n_r4++ < 20) pm_log_e("R4: full off-screen image with siz %d in frame %u, draws on the screen (full slots are 16 bit)", siz, pm_frame_count());
             return 0;
         }
-        if (win_pin_on && !win_pin_live && base == win_pin_base && siz == 2 && stride == WIN_PIN_STRIDE) {
-            i = WIN_PIN_I; /* WINREUSE: the atlas takes the reserved slot; the whole slot is cleared below once, the rectangles fill themselves after */
-            win_pin_live = 1;
-        } else if (siz == 1 && stride <= 64) {
+        if (siz == 1 && stride <= 64) {
             /* FX2a: 8 bit images have their own two slots (64 x 64, RGBA8). */
             int k;
             for (k = OFF_P; k < OFF_ALL && gs.offs[k].base; k++) {}
@@ -2474,14 +2447,14 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
             static int once;
             if (!once++) pm_log_w("V05: more than %d 64 x 64 off-screen images in one frame, the rest draw on the screen", OFF_S);
             return 0;
-        } else if (w != 64 && off_used >= off_free_n()) {
+        } else if (w != 64 && off_used >= OFF_N) {
             /* TEX2 B: the file select flip draws more than 4 boxes into off-screen images in one frame. The 5th drew on the screen
              * (contents at the top left). Take the full size slots again in turn: the GPU runs the draws in list order, so the strips
              * of an earlier box have read the slot already. A later read of the earlier image does not find it. R5: OFF_N is 3, so
              * a fourth full image in one frame reuses a slot. This line is the hard record of that demand (first 20 cases). */
             static int n_over;
-            if (n_over++ < 20) pm_log_e("V05 demand: full image %d in frame %u, OFF_N %d: slot %d is used again", off_used + 1, pm_frame_count(), off_free_n(), (int)(off_used % off_free_n()));
-            i = off_used++ % off_free_n();
+            if (n_over++ < 20) pm_log_e("V05 demand: full image %d in frame %u, OFF_N %d: slot %d is used again", off_used + 1, pm_frame_count(), OFF_N, (int)(off_used % OFF_N));
+            i = off_used++ % OFF_N;
             gs.offs[i].base = NULL;
             pm_tex_set_offscreen(i, NULL, 0, &gs.offs[i].tex, siz, gs.offs[i].w, gs.offs[i].h);
         } else i = w == 64 ? OFF_N + off_sused++ : off_used++;
@@ -3116,7 +3089,7 @@ static int grab_impl(const void* cfb, int y0, int y1, int prev_frame) {
         gs.combine = s_comb; nb.rect_2d = s_2d; batch_identity = s_bi; r_replace = s_rep; gs.r_atest = s_at; gs.r_nocol = s_nc; gs.r_mix = s_mix;
         rgb_scale = s_rs; nb.draw_3d = s_3d;
     }
-    if (was_off) pm_gpu_off_begin(gs.offs[prev].base, gs.offs[prev].w == 64 ? 64 : (int)gs.offs[prev].stride, gs.offs[prev].siz, 0); /* WINREUSE: the stride the image has (a window image is not 320 wide) */
+    if (was_off) pm_gpu_off_begin(gs.offs[prev].base, gs.offs[prev].w == 64 ? 64 : 320, gs.offs[prev].siz, 0);
     else pm_gpu_off_end();
     grab_log(cfb, y0, y1, 0);
     if (!prev_frame) { /* PT12: the old frame in grab_tex does not stand for the current frame */
@@ -3209,7 +3182,6 @@ void pm_gpu_begin_wait(void) {
      * The flame (nd_flame.c) is a record of the stream: one step per frame whatever the walk count.
      * Host test: 3ds/tests/host.d/flamesize_replay.sh. */
     for (int k = 0; k < OFF_ALL; k++) gs.offs[k].base = NULL;
-    if (win_pin_live) gs.offs[WIN_PIN_I].base = win_pin_base; /* WINREUSE: the only image that stays; the rule above holds for it as its rectangles are filled before they are drawn */
     off_used = off_sused = 0;
     prev_done = 0; /* GAMEOVER: the old frame slot went with the slots */
     gs.off_active = 0;
@@ -3219,7 +3191,6 @@ void pm_gpu_begin_wait(void) {
     copy_used = 0; /* TEXF1 */
     grab_dy0 = grab_dy1 = grab_n = grab_split = 0;
     pm_tex_clear_offscreen();
-    if (win_pin_live) pm_tex_set_offscreen(WIN_PIN_I, win_pin_base, WIN_PIN_STRIDE, &gs.offs[WIN_PIN_I].tex, 2, gs.offs[WIN_PIN_I].w, gs.offs[WIN_PIN_I].h); /* WINREUSE */
     dv_draw = 0;
     draws_frame = 0;
     drew = 0;

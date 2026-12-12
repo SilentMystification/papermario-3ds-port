@@ -184,7 +184,6 @@ set(GAME_SRC
     ${DECOMP}/src/msg_img.c
     ${DECOMP}/src/evt/msg_api.c
     ${DECOMP}/src/draw_box.c
-    ${DECOMP}/src/winreuse.c
     ${DECOMP}/src/draw_img_util.c
     ${DECOMP}/src/speech_bubble.c
     ${DECOMP}/src/inspect_icon.c
