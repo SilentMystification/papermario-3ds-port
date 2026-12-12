@@ -6,6 +6,8 @@ build number is not a monotonic title version through it (8244 gives 8196, below
 version than the installed one. This tool writes the whole 16-bit value into the TMD header and the ticket.
 Usage: cia_ver.py FILE.cia VERSION   (VERSION 1..65535). It reads the values back and fails if they differ.
 """
+import os
+import shutil
 import struct
 import sys
 
@@ -17,7 +19,9 @@ def al(x):
 def patch(path, ver):
     if not 0 < ver < 65536:
         raise SystemExit(f"cia_ver: version {ver} is outside 1..65535")
-    with open(path, "r+b") as f:
+    tmp = path + ".ver"  # the CIA is owned by root (the build container): write a copy, then replace the file
+    shutil.copyfile(path, tmp)
+    with open(tmp, "r+b") as f:
         hdr = f.read(0x18)
         hs, _ty, _cv, cc, ts, _ms, _mt = struct.unpack("<IHHIIII", hdr)[0:7]
         tik = al(al(hs) + cc)
@@ -30,6 +34,7 @@ def patch(path, ver):
             got = struct.unpack(">H", f.read(2))[0]
             if got != ver:
                 raise SystemExit(f"cia_ver: {name} version reads {got}, wanted {ver}")
+    os.replace(tmp, path)
     return ver
 
 
