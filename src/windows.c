@@ -3,6 +3,7 @@
 #include "nd_st.h"
 #include "nd_geo.h"
 #include "nd_tx.h"
+#include "winreuse.h"
 
 enum SimpleWindowUpdateFlags {
     SIMPLE_WINDOW_UPDATE_1          = 0x1,
@@ -340,6 +341,7 @@ void render_windows(s32* windowsArray, s32 parent, s32 flags, s32 baseX, s32 bas
             boxFlags |= DRAW_FLAG_ANIMATED_BACKGROUND;
         }
 
+        gBoxWinKey = (boxFlags & DRAW_FLAG_WINREUSE) ? childWindowID : -1; /* WINREUSE: the key of this rotating window for draw_box */
         if (draw_box(boxFlags, windowStyle, posX, posY, posZ, width, height, childOpacity, childDarkening,
                     scaleX, scaleY, rotX, rotY, rotZ, fpDrawContents, drawContentsArg0, rotScaleMtx,
                     boxTranslateX, boxTranslateY, outMtx) == 0) {
