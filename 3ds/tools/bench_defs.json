@@ -4405,6 +4405,22 @@
       "gates": []
     },
     {
+      "name": "room_btl_shroud",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "WINBG1: a battle keeps the room shroud. The shroudlog lines show the shroud amount at battle start and at the first world frame after the battle.",
+      "scenario": "room_btl_shroud",
+      "cap": 45,
+      "until": "btlshroud exit f\\d+",
+      "tags": [
+        "azahar",
+        "battle",
+        "shroud"
+      ],
+      "gates": []
+    },
+    {
       "name": "btldim_star_sprmix",
       "kind": "azahar",
       "speed": "normal",
