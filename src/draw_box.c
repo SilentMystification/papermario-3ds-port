@@ -759,7 +759,9 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                 { extern void pm_fncov_event(unsigned f); extern unsigned pm_frame_n; pm_fncov_event(pm_frame_n); } /* HC0 census lane only */
 #endif
                 void* mdl_address = mdl_get_next_texture_address(width * height * 2);
-                if(mdl_address != 0) {
+                static int win_sw = -1; /* WINCOST debug words: wincont0 = 1 (no contents), winstrip0 = 2 (no strip quads), winpass0 = 4 (no pass, no strips) */
+                if (win_sw < 0) { extern int pm_debug_has(const char* key); win_sw = (pm_debug_has("wincont0") ? 1 : 0) | (pm_debug_has("winstrip0") ? 2 : 0) | (pm_debug_has("winpass0") ? 4 : 0); }
+                if(mdl_address != 0 && !(win_sw & 4)) {
                     nd_target_begin(OS_K0_TO_PHYSICAL(mdl_address), G_IM_SIZ_16b, width);
                     nd_pso_scis(G_SC_NON_INTERLACE, 0, 0, width, height);
                     nd_pso_cyc(G_CYC_FILL);
@@ -769,7 +771,7 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                     nd_pso_scisf(G_SC_NON_INTERLACE, 4, 4, (width - 1) * 4.0f, (height - 1) * 4.0f);
                     nd_pso_cyc(G_CYC_1CYCLE);
 
-                    fpDrawContents((s32)drawContentsArg0, 0, 0, width, height, opacity, darkening);
+                    if (!(win_sw & 1)) fpDrawContents((s32)drawContentsArg0, 0, 0, width, height, opacity, darkening);
 
                     nd_target_end();
                     nd_pso_scis(G_SC_NON_INTERLACE, 0, 0, 320, 240);
@@ -804,7 +806,7 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                         }
                         nd_tex_load_tile(OS_K0_TO_PHYSICAL(mdl_address), G_IM_FMT_RGBA, G_IM_SIZ_16b, width, 0, 0, 0, width - 1, height - 1, 0, G_TX_CLAMP, G_TX_CLAMP, 9, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
                         nd_val_tile_size(G_TX_RENDERTILE, (160 - width / 2) * 4, 0, ((160 - width / 2) + width - 1) * 4, (height - 1) * 4);
-                        for (k = 0; k < ns; k += 8) {
+                        for (k = 0; k < ns && !(win_sw & 2); k += 8) {
                             n = ns - k < 8 ? ns - k : 8;
                             nd_mesh_vtx(&v[k * 4], n * 4, 0);
                             for (j = 0; j < n; j++) {
@@ -813,7 +815,7 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                         }
                         sBoxStripN[c] += ns * 4;
                     } else
-                    for (idx = 0; idx < height / 6; idx++) {
+                    for (idx = 0; idx < height / 6 && !(win_sw & 2); idx++) {
                         s32 extraHeight, lineHeight;
                         if (idx == height / 6 - 1) {
                             extraHeight = 0;
