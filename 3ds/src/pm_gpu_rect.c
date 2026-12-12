@@ -69,7 +69,7 @@ static __attribute__((cold, noinline)) int ring_wrap(void) {
         ring_set(c);
         ring_wraps++;
     }
-    if (was_off) pm_gpu_off_begin(gs.offs[prev].base, gs.offs[prev].w == 64 ? 64 : (int)gs.offs[prev].stride, gs.offs[prev].siz, 0); /* WINREUSE: the stride the image has (a window image is not 320 wide) */
+    if (was_off) pm_gpu_off_begin(gs.offs[prev].base, gs.offs[prev].w == 64 ? 64 : 320, gs.offs[prev].siz, 0);
     return c >= 0;
 }
 /* FB-1: 1 when nv vertices and ni indices fit the ring, after a ring_wrap when they do not. 0 when they cannot fit an empty chunk or no chunk is free. */
