@@ -34,6 +34,10 @@ static inline int nd_tgt_role(unsigned kind, unsigned siz, int for_fill, uint32_
     if ((kind & NDK_NATIVE) && siz == 2) return ROLE_MAIN;
     return ROLE_SLOT;
 }
+/* FSLAG: a window image of draw_box (a rotating window: its contents are drawn into an off-screen image of the texture heap). The image is no frame
+ * buffer, no z-buffer, no depth copy and no native buffer (kind 0), 16 bit, and 65 to 319 pixels wide: the same test that FSELLAG2 uses for the
+ * band clear (nd_target.c nd_img_check). The role is ROLE_SLOT. The 320 wide users (z-buffer copies, frozen frame, shading palette) and the 64 wide stencils are not windows. */
+static inline int nd_tgt_win(unsigned kind, unsigned siz, unsigned stride) { return kind == 0u && siz == 2u && stride > 64u && stride < 320u; }
 /* NC0R: the role from the draw's own other mode words (oml, omh); D03: the darkness stencil z-buffer is allocated at ROLE_CPUFILL (pm_main.c wraps it) */
 static inline int nd_img_role_m(int ff, uint32_t oml, uint32_t omh) {
     int r = nd_tgt_role(nd_tgt.kind, nd_tgt.siz, ff, oml, omh, zcol);

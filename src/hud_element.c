@@ -527,7 +527,7 @@ static int hud_rect_direct(const NdHudRec* r, NdPsoN64* snap_pd, u32* snap_prim)
         if (!nd_tex_win_desc(&ds[k], r->imageAddr, stride, tfmt, tsiz, wrap, lu >> 2, pc->ult, ((ll - lu) >> 2) + 1, pc->lrt - pc->ult + 1,
                              pc->uls << 2, pc->ult << 2, pc->lrs << 2, pc->lrt << 2, pal, pal_n)) return 2;
     }
-    { const int rd = nd_direct_ready(); if (rd < 1) return 30 - rd; } /* 31 to 34: which test of nd_direct_ready */
+    { const int rd = nd_direct_ready_w(); if (rd < 1) return 30 - rd; } /* FSLAG: a window image draws direct too */ /* 31 to 34: which test of nd_direct_ready */
     id = nd_pso_n64(&pd);
     if (!nd_direct_bind(id, prim, nd_direct_env())) return 4;
     for (k = 0; k < r->npc; k++) {

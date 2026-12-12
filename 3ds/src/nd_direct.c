@@ -42,11 +42,23 @@ int nd_direct_ready(void) {
     return 1;
 }
 
+/* FSLAG: the walker state of a window image lets a direct rectangle draw as it does on the main colour image. The slot pass is begun by
+ * nd_img_check (nd_direct_bind, nd_glyph_draw), which the old rectangle path runs before each draw too. The tests -3 and -4 are those of nd_direct_ready. */
+int nd_direct_ready_w(void) {
+    if (nd_tgt_win(nd_tgt.kind, nd_tgt.siz, nd_tgt.stride) && ND_ROLE(0) == ROLE_SLOT) {
+        if (m1.valid) return -3;
+        if (pm_tex_aux_off_idx() >= 0) return -4;
+        return 1;
+    }
+    return nd_direct_ready();
+}
+
 uint32_t nd_direct_prim(void) { return nd_ap->in.prim; } /* NWS4B */
 uint32_t nd_direct_env(void) { return nd_ap->in.env; } /* NWS4B */
 
 int nd_direct_bind(NdPso id, uint32_t prim, uint32_t env) { /* NWS4B */
     nd_snap_arm = 0; /* NDR2A: the arm of this record */
+    if (nd_tgt_win(nd_tgt.kind, nd_tgt.siz, nd_tgt.stride)) nd_img_check(); /* FSLAG: a window image: the pass of its slot, before any state (as nd_trect_draw) */
     const NdPsoN64* p = nd_pso_get(id);
     const uint32_t mh = (nd_ap->in.omode_h & ~p->omh_m) | (p->omh & p->omh_m); /* NWS4B */
     const uint32_t ml = (nd_ap->oml & 7u) | (p->oml & ~7u); /* NWS4B */
@@ -150,7 +162,7 @@ __attribute__((cold, noinline)) void nd_direct_fallback(unsigned why) {
  * touched, 0 runs the old list. No nd_direct_end: the walker leaves the bind (ens_*, tsz_last) as the glyph arms keep it, and so does this. */
 int nd_glyph_can(int texW) { /* NWS4B */
     if (texW < 16 || (texW & 15)) return 0;
-    if (nd_direct_ready() != 1) return 0;
+    if (nd_direct_ready_w() != 1) return 0; /* FSLAG */
     if (((nd_ap->in.omode_h >> G_MDSFT_CYCLETYPE) & 3u) >= 2u) return 0; /* NWS4B */
     if ((nd_ap->oml & (1u << G_MDSFT_ZSRCSEL)) && (nd_ap->oml & 0x10u) && (nd_ap->geom & G_ZBUFFER)) return 0; /* NWS4B */
     if (nd_ap->in.use_t1 || nd_ap->in.dual_on || nd_cw_box_prod(nd_ap->in.w0, nd_ap->in.w1) || box_pat) return 0; /* NWS2 */ /* NWS4B */
@@ -299,7 +311,7 @@ void nd_trect_run(const uint32_t* u) {
     NdBindDesc d;
     const int ok = nd_tex_win_desc(&d, r->img, stride, r->fmt, r->siz, wrap, lu >> 2, r->ult, ((ll - lu) >> 2) + 1, r->lrt - r->ult + 1,
                                    r->uls << 2, r->ult << 2, r->lrs << 2, r->lrt << 2, r->pal, (int)r->pal_n);
-    if (ok && nd_direct_ready() == 1) {
+    if (ok && nd_direct_ready_w() == 1) { /* FSLAG */
         NdPsoN64 pd;
         trect_pso(r, &pd);
         const NdPso id = nd_pso_n64(&pd);
