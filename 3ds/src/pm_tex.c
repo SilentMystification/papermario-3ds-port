@@ -18,7 +18,6 @@ unsigned pm_tex_miss_n; /* STEPX */
 void pm_gpu_rect_sync(void); /* pm_gpu.c */
 static C3D_Tex tex_dummy; static int tex_dummy_ok; /* GPUHANG1: 8 x 8 zero texture for units 1 and 2 (C3D_TexBind(1, NULL) faults) */
 static const C3D_Tex* c3d_unit[3]; /* GPUHANG1: the texture citro3d holds per unit */
-static unsigned texunfix_n;
 void pm_c3d_texbind(int unit, C3D_Tex* t) { if (unit >= 0 && unit < 3) c3d_unit[unit] = t; C3D_TexBind(unit, t); }
 void pm_tex_unit_drop(const C3D_Tex* t) { /* before a C3D_Tex is zeroed or deleted: no citro3d unit may keep it */
     for (int u = 0; u < 3; u++) {
@@ -26,7 +25,6 @@ void pm_tex_unit_drop(const C3D_Tex* t) { /* before a C3D_Tex is zeroed or delet
         if (u == 0) pm_c3d_texbind(0, NULL);
         else if (tex_dummy_ok) pm_c3d_texbind(u, &tex_dummy);
         pm_tex_bind_reset(); /* the native unit shadows (tb_last, au_last, nd_lt, nd_lt1): the next draw writes its unit block */
-        if (texunfix_n++ < 32u) pm_log_d("texunfix f%u unit %d", pm_frame_count(), u);
     }
 }
 
@@ -1687,10 +1685,7 @@ static __attribute__((noinline)) int load_miss(const void* img, unsigned fmt, un
         if (tml < 0) tml = pm_debug_has("texmisslog");
         if (tml) { extern unsigned pm_frame_count(void); int same = 0; for (int q = 0; q < slot_hi; q++) if (slots[q].live && slots[q].img == img) same++; /* live slots of this source: >0 means its bytes changed */
             pm_log_d("texmiss f%u img %p %dx%d fmt %u siz %u kb %u same %d ra %p", pm_frame_count(), img, width, height, fmt, siz, reserve >> 10, same, tm_caller);
-            for (int q = 0; q < slot_hi; q++) if (slots[q].live && slots[q].img == img) { /* BTLDIM oracle: the key fields of this miss and of the first live slot of the source */
-                pm_log_d("texmissk f%u img %p tlut %p/%p st %d/%d dk %08x/%08x ph %08x/%08x fmt %u/%u", pm_frame_count(), img, tlut, slots[q].tlut, stride, slots[q].stride,
-                         dkey, slots[q].dkey, phash, slots[q].phash, fmt, slots[q].fmt);
-                break; } }
+        }
     }
     pm_xf.tex_b += reserve; /* MAPX-1 */
     tc_up_bytes += reserve;

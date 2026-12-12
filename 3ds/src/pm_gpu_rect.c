@@ -68,7 +68,6 @@ static __attribute__((cold, noinline)) int ring_wrap(void) {
     if (c >= 0) {
         ring_set(c);
         ring_wraps++;
-        pm_log_d("ringwrap f%u wraps %u chunk %d", pm_frame_count(), ring_wraps, c);
     }
     if (was_off) pm_gpu_off_begin(gs.offs[prev].base, gs.offs[prev].w == 64 ? 64 : 320, gs.offs[prev].siz, 0);
     return c >= 0;
