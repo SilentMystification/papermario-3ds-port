@@ -7,6 +7,8 @@
 #include "nd_xf.h"
 #include "nd_geo.h"
 #include "nd_tx.h"
+#include "nd_at.h"
+#include "winreuse.h"
 
 #define INTEGER_LOG2(x) ((x) <= 1 ? 0 : (x) <= 2 ? 1 : (x) <= 4 ? 2 : (x) <= 8 ? 3 : (x) <= 16 ? 4 : (x) <= 32 ? 5 : (x) <= 64 ? 6 : (x) <= 128 ? 7 : (x) <= 256 ? 8 : (x) <= 512 ? 9 : 10)
 
@@ -344,6 +346,14 @@ static Vtx sBoxStripVtx[2][BOX_STRIP_VTX];
 static s32 sBoxStripN[2];
 static u16 sBoxStripFrame[2];
 
+/* WINREUSE: once per drawn frame (main_loop.c). A frame without a kept window releases the atlas image of the backend. */
+extern int pm_gpu_win_ok(void);
+void draw_box_win_frame(void) {
+    if (winreuse_frame()) {
+        nd_mark(G_PM_ND_WINPIN, 0);
+    }
+}
+
 // @bug there's an issue with the way the "quads" temp below is used, sometimes going out of bounds.
 // In vanilla, this results in some data being written to an unused struct field inside gPartnerStatus, which doesn't
 // cause any issues. In shiftable builds, there's no telling where quads might be, so we make some adjustments to
@@ -369,8 +379,11 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
     s32 tmem = 0x100;
     u32 bgScrollOffsetX, bgScrollOffsetY;
 
+    s32 winKey = gBoxWinKey; /* WINREUSE: set by render_windows for one call */
     s32 foo = 255; /* never set: full alpha, so alpha is opacity */
     s32 alpha = foo * opacity / 255;
+
+    gBoxWinKey = -1;
 
     if (windowStyle.defaultStyleID <= WINDOW_STYLE_MAX && windowStyle.defaultStyleID >= 0) {
         defaultStyle = &gBoxDefaultStyles[windowStyle.defaultStyleID];
@@ -759,21 +772,52 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                 { extern void pm_fncov_event(unsigned f); extern unsigned pm_frame_n; pm_fncov_event(pm_frame_n); } /* HC0 census lane only */
 #endif
                 void* mdl_address = mdl_get_next_texture_address(width * height * 2);
+                s32 wrMode = WR_OLD, wrX = 0, wrY = 0, wrFresh = 0, wrStride = width;
+                void* atlas = nullptr;
                 static int win_sw = -1; /* WINCOST debug words: wincont0 = 1 (no contents), winstrip0 = 2 (no strip quads), winpass0 = 4 (no pass, no strips) */
                 if (win_sw < 0) { extern int pm_debug_has(const char* key); win_sw = (pm_debug_has("wincont0") ? 1 : 0) | (pm_debug_has("winstrip0") ? 2 : 0) | (pm_debug_has("winpass0") ? 4 : 0); }
+                if (mdl_address != 0 && (flags & DRAW_FLAG_WINREUSE) && winKey >= 0 && pm_gpu_win_ok()) {
+                    /* WINREUSE: the window keeps its contents in a rectangle of the atlas for the whole rotation (winreuse.h) */
+                    atlas = mdl_get_next_texture_address(WR_ATLAS_BYTES);
+                    if (atlas != 0) {
+                        wrMode = winreuse_pick(winKey, width, height, (unsigned)(uintptr_t)atlas, (unsigned)opacity << 8 | (unsigned)darkening, &wrX, &wrY, &wrFresh);
+                        if (wrFresh < 0) nd_mark(G_PM_ND_WINPIN, 0); /* the old pass uses the atlas address: the image goes first */
+                        if (wrMode != WR_OLD) {
+                            mdl_address = (u8*)atlas + (wrY * WR_ATLAS_W + wrX) * 2;
+                            wrStride = WR_ATLAS_W;
+                        }
+                    }
+                }
                 if(mdl_address != 0 && !(win_sw & 4)) {
-                    nd_target_begin(OS_K0_TO_PHYSICAL(mdl_address), G_IM_SIZ_16b, width);
-                    nd_pso_scis(G_SC_NON_INTERLACE, 0, 0, width, height);
-                    nd_pso_cyc(G_CYC_FILL);
-                    nd_val_fill(PACK_FILL_COLOR(primR, primG, primB, 0));
-                    nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
-                    nd_rect_fill(0, 0, width - 1, height - 1);
-                    nd_pso_scisf(G_SC_NON_INTERLACE, 4, 4, (width - 1) * 4.0f, (height - 1) * 4.0f);
-                    nd_pso_cyc(G_CYC_1CYCLE);
+                    if (wrMode == WR_OLD) {
+                        nd_target_begin(OS_K0_TO_PHYSICAL(mdl_address), G_IM_SIZ_16b, width);
+                        nd_pso_scis(G_SC_NON_INTERLACE, 0, 0, width, height);
+                        nd_pso_cyc(G_CYC_FILL);
+                        nd_val_fill(PACK_FILL_COLOR(primR, primG, primB, 0));
+                        nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
+                        nd_rect_fill(0, 0, width - 1, height - 1);
+                        nd_pso_scisf(G_SC_NON_INTERLACE, 4, 4, (width - 1) * 4.0f, (height - 1) * 4.0f);
+                        nd_pso_cyc(G_CYC_1CYCLE);
 
-                    if (!(win_sw & 1)) fpDrawContents((s32)drawContentsArg0, 0, 0, width, height, opacity, darkening);
+                        if (!(win_sw & 1)) fpDrawContents((s32)drawContentsArg0, 0, 0, width, height, opacity, darkening);
 
-                    nd_target_end();
+                        nd_target_end();
+                    } else if (wrMode == WR_RENDER) {
+                        /* the same pass at the rectangle (wrX, wrY) of the atlas image: its base is the atlas address, its row 320 texels */
+                        nd_mark(G_PM_ND_WINPIN, wrFresh ? 2 : 1);
+                        nd_target_begin(OS_K0_TO_PHYSICAL(atlas), G_IM_SIZ_16b, WR_ATLAS_W);
+                        nd_pso_scis(G_SC_NON_INTERLACE, wrX, wrY, wrX + width, wrY + height);
+                        nd_pso_cyc(G_CYC_FILL);
+                        nd_val_fill(PACK_FILL_COLOR(primR, primG, primB, 0));
+                        nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
+                        nd_rect_fill(wrX, wrY, wrX + width - 1, wrY + height - 1);
+                        nd_pso_scisf(G_SC_NON_INTERLACE, (wrX + 1) * 4, (wrY + 1) * 4, (wrX + width - 1) * 4.0f, (wrY + height - 1) * 4.0f);
+                        nd_pso_cyc(G_CYC_1CYCLE);
+
+                        if (!(win_sw & 1)) fpDrawContents((s32)drawContentsArg0, wrX, wrY, width, height, opacity, darkening);
+
+                        nd_target_end();
+                    }
                     nd_pso_scis(G_SC_NON_INTERLACE, 0, 0, 320, 240);
                     nd_xf_viewport(&gBoxViewport);
                     nd_xf_push(sp154, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
@@ -804,7 +848,7 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                                 v[idx * 4 + k].v.tc[1] = idx * 6 * 32 + (k >= 2 ? 208 : 0);
                             }
                         }
-                        nd_tex_load_tile(OS_K0_TO_PHYSICAL(mdl_address), G_IM_FMT_RGBA, G_IM_SIZ_16b, width, 0, 0, 0, width - 1, height - 1, 0, G_TX_CLAMP, G_TX_CLAMP, 9, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+                        nd_tex_load_tile(OS_K0_TO_PHYSICAL(mdl_address), G_IM_FMT_RGBA, G_IM_SIZ_16b, wrStride, 0, 0, 0, width - 1, height - 1, 0, G_TX_CLAMP, G_TX_CLAMP, 9, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
                         nd_val_tile_size(G_TX_RENDERTILE, (160 - width / 2) * 4, 0, ((160 - width / 2) + width - 1) * 4, (height - 1) * 4);
                         for (k = 0; k < ns && !(win_sw & 2); k += 8) {
                             n = ns - k < 8 ? ns - k : 8;
@@ -826,7 +870,7 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                             extraHeight = 1;
                         }
                         lineHeight = extraHeight + 5;
-                        nd_tex_load_tile(OS_K0_TO_PHYSICAL(mdl_address), G_IM_FMT_RGBA, G_IM_SIZ_16b, width, 0, 0, idx * 6, width - 1, idx * 6 + lineHeight, 0, G_TX_CLAMP, G_TX_CLAMP, 9, 3, G_TX_NOLOD, G_TX_NOLOD);
+                        nd_tex_load_tile(OS_K0_TO_PHYSICAL(mdl_address), G_IM_FMT_RGBA, G_IM_SIZ_16b, wrStride, 0, 0, idx * 6, width - 1, idx * 6 + lineHeight, 0, G_TX_CLAMP, G_TX_CLAMP, 9, 3, G_TX_NOLOD, G_TX_NOLOD);
                         nd_val_tile_size(G_TX_RENDERTILE, (160 - width / 2) * 4, 0, ((160 - width / 2) + width - 1) * 4, lineHeight * 4);
                         nd_mesh_vtx(&vtx_drawbox1, 4, 0);
                         nd_mesh_tri2(0, 3, 1, 0, 0, 2, 3, 0);
