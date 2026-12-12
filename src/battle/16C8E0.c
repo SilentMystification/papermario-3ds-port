@@ -27,6 +27,7 @@ BSS Camera SavedWorldCameras[ARRAY_COUNT(gCameras)];
 BSS f32 SavedWorldPlayerPosX;
 BSS f32 SavedWorldPlayerPosY;
 BSS f32 SavedWorldPlayerPosZ;
+BSS u8 SavedWorldShroud[4]; /* WINBG1: the room shroud (rooms.c:277) */
 BSS HudElemID HPBarHID;
 BSS HudElemID BtlStarPointTensHIDs[10];
 BSS HudElemID BtlStarPointShinesHIDs[10];
@@ -1081,6 +1082,7 @@ void btl_save_world_cameras(void) {
     SavedWorldPlayerPosX = playerStatus->pos.x;
     SavedWorldPlayerPosY = playerStatus->pos.y;
     SavedWorldPlayerPosZ = playerStatus->pos.z;
+    mdl_get_shroud_tint_params(&SavedWorldShroud[0], &SavedWorldShroud[1], &SavedWorldShroud[2], &SavedWorldShroud[3]);
     playerStatus->pos.x = NPC_DISPOSE_POS_X;
     playerStatus->pos.y = NPC_DISPOSE_POS_Y;
     playerStatus->pos.z = NPC_DISPOSE_POS_Z;
@@ -1099,6 +1101,7 @@ void btl_restore_world_cameras(void) {
     playerStatus->pos.x = SavedWorldPlayerPosX;
     playerStatus->pos.y = SavedWorldPlayerPosY;
     playerStatus->pos.z = SavedWorldPlayerPosZ;
+    mdl_set_shroud_tint_params(SavedWorldShroud[0], SavedWorldShroud[1], SavedWorldShroud[2], SavedWorldShroud[3]);
 
     if (bSavedOverrideFlags & GLOBAL_OVERRIDES_ENABLE_FLOOR_REFLECTION) {
         gOverrideFlags |= GLOBAL_OVERRIDES_ENABLE_FLOOR_REFLECTION;
