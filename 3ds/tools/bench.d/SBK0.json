@@ -33,6 +33,23 @@
         "census"
       ],
       "gates": []
+    },
+    {
+      "name": "sbk1_task",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK1: render task census (taskcen) f520..710.",
+      "scenario": "sbk1_task",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
     }
   ]
 }
