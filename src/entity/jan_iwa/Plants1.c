@@ -10,6 +10,7 @@ ND_PSO_DESC(pe_Plants1_177, 0xfcffb3ff, 0xff2cfe7f, 0x1e000cf0, 0x005049d8, 0x00
 #include "nd_val.h"
 #include "nd_xf.h"
 #include "nd_st.h"
+#include "pm_interp_fi.h"
 
 NDN_DECL(Entity_RenderNone);
 extern AnimScript Entity_CymbalPlant_AnimationIdle;
@@ -47,7 +48,7 @@ void entity_SpinningFlower_setupGfx(s32 entityIndex) {
     guMtxCatF(sp98, sp58, sp58);
     guMtxCatF(sp58, sp18, sp18);
     guMtxF2L(sp18, &data->unk_30);
-    gDisplayContext->matrixStack[gMatrixListPos] = data->unk_30;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->unk_30);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     gfx = ENTITY_ADDR(entity, NdLst, NDN(D_0A000D18_E9D618));
     nd_draw_list(gfx, ND_SELF);
