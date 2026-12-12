@@ -11,6 +11,7 @@
 #include "battle/battle.h"
 #include "nd_yay0.h"
 #include "pm_maplag.h"
+#include "pm_modewait.h"
 
 void partner_enable_input(void);
 int strcmp(const char* a, const char* b);
@@ -380,12 +381,13 @@ s16 pm_warp_hook(s16 mode);
 void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch); /* SCREEN: game_modes.c */
 void pm_walk_drain(const char* why); /* nd_walk.c, CORE2-3b */
 void pm_tex_scene_begin(const char* name); /* ROOMTEX: pm_tex.c */
+_Static_assert(PM_MW_WORLD == GAME_MODE_WORLD && PM_MW_CHANGE_MAP == GAME_MODE_CHANGE_MAP && PM_MW_END_FILE_SELECT == GAME_MODE_END_FILE_SELECT, "pm_modewait.h ids");
 void __wrap_set_game_mode(s16 mode) {
-    { /* MTX8: CHANGE_MAP and WORLD free no scene data (state_init_change_map, state_init_world, set_game_mode_slot); the wait stays when the aspect
-       * flags that the walker reads (pm_wide, pm_stretch) change: the flags come from pm_aspect_for_mode (game_modes.c), the same call set_game_mode makes */
+    { /* MTX8, MODEWAIT: no wait when the new mode frees no scene data and the aspect flags that the walker reads (pm_wide, pm_stretch) stay (pm_modewait.h);
+       * the flags come from pm_aspect_for_mode (game_modes.c), the same call set_game_mode makes */
         extern int pm_wide, pm_stretch; s32 w_, s_;
         pm_aspect_for_mode(mode, &w_, &s_);
-        if (!((mode == GAME_MODE_CHANGE_MAP || mode == GAME_MODE_WORLD) && w_ == pm_wide && s_ == pm_stretch)) pm_walk_read("mode", pm_walk_stamp()); } /* MTX1 */ /* a mode change loads and frees scene data */
+        if (pm_mode_wait_needed(mode, w_, s_, pm_wide, pm_stretch)) pm_walk_read("mode", pm_walk_stamp()); } /* MTX1 */ /* a mode change loads and frees scene data */
     mode = pm_warp_hook(mode); /* slice W01 debug switches warp, story, preset */
     if (mode == GAME_MODE_ENTER_WORLD) pm_cheat_enter_world(); /* CHEATSAVE: the slot's cheat file (pm_cheatsave.c) */
     {
