@@ -331,10 +331,13 @@ hotset_line() {
 }
 # Cache safety: the skip needs the 3dsx to match the hash written with the key (build_key.py skip_ok). PM_CACHE=off and
 # PM_BUILD_REV never skip.
+# CIAVER: the title version is the build number (makerom -ver cannot set the minor part); AM refuses a lower version than the installed one.
+ciaver() { [ -f $OUT/pm_3ds.cia ] && $PYX 3ds/tools/cia_ver.py $OUT/pm_3ds.cia "${BN%%[!0-9]*}" >&2; return 0; }
 if [ "$SKIP" = 1 ]; then
     echo "--- build up to date (key $(echo "$KEY" | cut -c1-12)), skipping ---"
     stage key
     publish_3dsx
+    ciaver
     if [ -s $OUT/memcheck_line.txt ] && [ $OUT/memcheck_line.txt -nt $OUT/pm_3ds.map ]; then cat $OUT/memcheck_line.txt; else memcheck_line; fi
     [ "$FNV" = OFF ] && [ "$FPV" = OFF ] && hotset_line
     exit 0
@@ -484,8 +487,7 @@ if [ -f $OUT/pm_3ds.elf ]; then
     ls -t 3ds/logs/builds/pm_3ds_*.map 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
 fi
 publish_3dsx
-# CIAVER: the title version is the build number (makerom -ver cannot set the minor part); AM refuses a lower version than the installed one.
-[ -f $OUT/pm_3ds.cia ] && $PYX 3ds/tools/cia_ver.py $OUT/pm_3ds.cia "${BN%%[!0-9]*}" >&2
+ciaver
 memcheck_line
 [ "$FNV" = OFF ] && [ "$FPV" = OFF ] && hotset_line
 stage tail
