@@ -82,7 +82,7 @@ fi
 # (3ds/run_azahar.sh -A) to build3ds/out/jingle_raw.raw. No recording: no banner.wav, the kit chime stays (CMakeLists PM_BANNER_WAV).
 # build3ds/out/song.wav (a 16-bit PCM wav, the tune as given, no cut) wins over the recording.
 if [ -f build3ds/out/song.wav ]; then
-    $PYX 3ds/tools/make_jingle.py --wav build3ds/out/song.wav --out $OUT/disc_art/banner.new.wav >&2
+    $PYX 3ds/tools/make_jingle.py --wav build3ds/out/song.wav --rate 22050 --limit 60 --out $OUT/disc_art/banner.new.wav >&2
     if cmp -s $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; then rm -f $OUT/disc_art/banner.new.wav; else mv -f $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; fi
 elif [ -f build3ds/out/jingle_raw.raw ]; then
     $PYX 3ds/tools/make_jingle.py --raw build3ds/out/jingle_raw.raw --out $OUT/disc_art/banner.new.wav >&2

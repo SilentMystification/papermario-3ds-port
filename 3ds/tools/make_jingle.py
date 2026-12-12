@@ -64,7 +64,18 @@ def load_wav(path, rate):
         st = array.array("h", bytes(4 * frames))
         st[0::2] = data[0::ch]
         st[1::2] = data[1::ch]
-    if src_rate != rate:
+    if rate < src_rate:  # lower rate: average each output frame's input span (box low-pass), so high tones do not alias
+        f = rate / src_rate
+        out_frames = max(1, round(frames * f))
+        out = array.array("h", bytes(4 * out_frames))
+        for i in range(out_frames):
+            a = int(i / f)
+            b = max(a + 1, min(int((i + 1) / f), frames))
+            n = b - a
+            for c in (0, 1):
+                out[2 * i + c] = sum(st[2 * a + c:2 * b:2]) // n
+        st, frames = out, out_frames
+    elif src_rate != rate:
         st, frames = resample(st, frames, rate / src_rate)
     return st, frames
 
