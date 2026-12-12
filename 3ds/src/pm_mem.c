@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include "pm_port.h"
+#include "pm_thread.h"
 
 /* O3DS application FCRAM, all of it. N3DS and Azahar can offer more; this
  * build does not take it.
@@ -260,6 +261,62 @@ void pm_mem_hud(char out[4][40]) {
     }
     static int hud_logged; /* one line per run: proves the refresh ran */
     if (!hud_logged++) pm_log_d("hud mem rows ready: %s | %s | %s | %s", out[0], out[1], out[2], out[3]);
+}
+
+/* LOADGAP: the memory rows were computed on the game thread once a second (every 30 steps: mallinfo, linearSpaceFree and vramSpaceFree walk the
+ * allocator lists, and the game loop did not hand the next step until they returned: one late step per second in flipfps, wait 3 us at
+ * f = 6 mod 30). They are computed on a low priority thread now. The game thread copies the finished rows (pm_mem_hud_get). */
+static char mh_rows[4][40];
+static volatile unsigned mh_seq; /* odd while the writer copies */
+static volatile int mh_stop;
+static Thread mh_th;
+static void mh_main(void* arg) {
+    (void)arg;
+    u64 mark = 0;
+    unsigned slow_n = 0;
+    while (!mh_stop) {
+        const u64 now = svcGetSystemTick();
+        const u64 step = (u64)pm_opt.hud_ms * CPU_TICKS_PER_MSEC;
+        if (!mark || now - mark >= step) {
+            char t[4][40];
+            memset(t, 0, sizeof t);
+            pm_mem_hud(t);
+            const unsigned ms = (unsigned)((svcGetSystemTick() - now) / CPU_TICKS_PER_MSEC);
+            mark = now;
+            mh_seq++;
+            __sync_synchronize();
+            memcpy(mh_rows, t, sizeof t);
+            __sync_synchronize();
+            mh_seq++;
+            if (ms > 10u && slow_n < 20u) { slow_n++; pm_log_w("hud: memory rows took %u ms (own thread, the game thread no longer waits for them)", ms); }
+        }
+        svcSleepThread(50000000LL);
+    }
+}
+void pm_mem_hud_start(void) {
+    if (mh_th) return;
+    mh_stop = 0;
+    mh_th = pm_thread_create(mh_main, NULL, 8 * 1024, 0x3F, 1, "memhud");
+    if (!mh_th) mh_th = pm_thread_create(mh_main, NULL, 8 * 1024, 0x3F, -2, "memhud");
+    if (!mh_th) pm_log_w("hud: no memory row thread, the rows stay empty");
+}
+void pm_mem_hud_stop(void) {
+    if (!mh_th) return;
+    mh_stop = 1;
+    threadJoin(mh_th, 2000000000ULL);
+    threadFree(mh_th);
+    mh_th = NULL;
+}
+/* Game thread: take the last finished rows. A copy in progress leaves the caller's rows as they were. */
+void pm_mem_hud_get(char out[4][40]) {
+    char t[4][40];
+    const unsigned s = mh_seq;
+    if (s & 1u) return;
+    __sync_synchronize();
+    memcpy(t, mh_rows, sizeof t);
+    __sync_synchronize();
+    if (s != mh_seq) return;
+    memcpy(out, t, sizeof t);
 }
 
 void pm_mem_log(const char* tag) {
