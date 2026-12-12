@@ -11,7 +11,7 @@
 #   -S pct  frame limit for -A (default 34)
 # Same rules as the .ps1: one Azahar user at a time (flock), 8 starts per row (3ds/logs/test_budget.csv,
 # PM_BUDGET overrides), kill only this run's Azahar (flatpak kill by app id), stop on [CRASH] or 10 s of log silence.
-# Not ported: -Turbo, -Capture, -Gdb, -Smoke, cached reruns, the tour size check.
+# -u is a PCRE (grep -P) like the .NET regex of the scenarios (\d, \b). Not ported: -Turbo, -Capture, -Gdb, -Smoke, cached reruns, the tour size check.
 set -u
 cd "$(dirname "$0")/.."
 X=build3ds/pm_3ds.3dsx; D=""; T=60; U=""; O=build3ds/last_log.txt; C=1; FAST=0; A=""; S=34
@@ -72,7 +72,7 @@ while [ $(( $(date +%s) - start )) -lt "$T" ]; do
         if [ "$sz" != "$last" ]; then last=$sz; lastgrow=$(date +%s)
         elif [ $(( $(date +%s) - lastgrow )) -gt 10 ]; then reason="game log silent for 10 s"; break; fi
         if grep -q '\[CRASH\]' "$SD/log.txt"; then reason=crash; break; fi
-        if [ -n "$U" ] && [ "$(grep -cE "$U" "$SD/log.txt")" -ge "$C" ]; then reason="matched $U"; break; fi
+        if [ -n "$U" ] && [ "$(grep -cP "$U" "$SD/log.txt")" -ge "$C" ]; then reason="matched $U"; break; fi
     elif [ $(( $(date +%s) - start )) -gt 40 ]; then reason="no game log after 40 s (dialog?)"; break; fi
 done
 sleep 1; flatpak kill $APP >/dev/null 2>&1; wait 2>/dev/null; restore_cfg
