@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <pthread.h>
 #include <stdlib.h>
+typedef int64_t s64; typedef void (*ThreadFunc)(void*);
+#define SYSCLOCK_ARM11 268111856ull
 typedef uint8_t u8; typedef int32_t s32; typedef uint32_t u32; typedef uint64_t u64; typedef int Result;
 #define U64_MAX UINT64_MAX
 #define CUR_THREAD_HANDLE 0
@@ -25,6 +27,8 @@ void LightLock_Lock(LightLock* l);
 void LightLock_Unlock(LightLock* l);
 Thread threadCreate(void (*fn)(void*), void* arg, size_t stack, int prio, int core, int detached);
 Thread threadGetCurrent(void);
+int LightEvent_WaitTimeout(LightEvent* e, s64 ns);
+u64 svcGetSystemTick(void);
 int threadJoin(Thread t, u64 timeout);
 void threadFree(Thread t);
 int svcGetThreadPriority(s32* out, int h);
