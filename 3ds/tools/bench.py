@@ -983,6 +983,164 @@ def default_lane(lane):
     return ""
 
 
+def linux_azt():
+    """BENCHLX: True on a Linux host without powershell: the Azahar runs go through 3ds/run_azahar.sh (flatpak Azahar) instead of azt.ps1."""
+    return sys.platform.startswith("linux") and not shutil.which("powershell") and not shutil.which("pwsh")
+
+
+LINUX_EXTRA_NOTE = {"-NoWarm": "every Linux start is a cold start (one Azahar per run): -NoWarm is the normal case"}
+
+
+def linux_azt_args(s, speed):
+    """BENCHLX: run_azahar.sh arguments for scenario s and its extra args, or (None, message) when an extra arg has no run_azahar.sh switch.
+    -Turbo maps to -F (frame_limit 1000, vsync off; -TurboLimit N sets PM_FL). Every other run_azahar.ps1 flag is refused by name."""
+    extra = [str(x) for x in (s.get("extra") or [])]
+    envx, i, turbo = {}, 0, False
+    while i < len(extra):
+        x = extra[i]
+        if x == "-Turbo":
+            turbo = True
+        elif x == "-TurboLimit" and i + 1 < len(extra):
+            envx["PM_FL"] = extra[i + 1]
+            i += 1
+        elif x in LINUX_EXTRA_NOTE:
+            print("note: %s: %s" % (x, LINUX_EXTRA_NOTE[x]))
+        elif x.startswith("-"):
+            return None, "UNSUPPORTED on Linux: scenario %s has the run_azahar.ps1 flag %s (run_azahar.sh does not port it). Nothing was run." % (s["name"], x)
+        else:
+            return None, "UNSUPPORTED on Linux: scenario %s has the extra argument %s that follows no known flag. Nothing was run." % (s["name"], x)
+        i += 1
+    if speed == "normal" and turbo:
+        return None, "SPEED CONFLICT: scenario %s has -Turbo in its extra args, speed normal was asked. Nothing was run." % s["name"]
+    dbg = str(s.get("debug", ""))
+    if os.environ.get("PM_DEBUG_ADD"):
+        dbg = os.environ["PM_DEBUG_ADD"] + " " + dbg
+    a = ["-d", dbg, "-u", str(s["until"]), "-t", str(int(s.get("cap") or 90))]
+    if turbo or speed == "turbo":
+        a.append("-F")
+    return (a, envx), ""
+
+
+def linux_azt_checks(s, text):
+    """BENCHLX: the expected_events of azt.ps1 Show-Checks on the log text: 0 pass, 1 fail. Prints one PASS or FAIL line per event."""
+    fails = 0
+    lines = text.split("\n")
+    if "[CRASH]" in text:
+        print("FAIL  crash: a [CRASH] line is in the log.")
+        fails += 1
+    for ev in s.get("expected_events", []):
+        hits = [l for l in lines if re.search(ev["regex"], l)]
+        if not hits:
+            print("FAIL  %s: no line matches /%s/" % (ev["name"], ev["regex"]))
+            fails += 1
+            continue
+        hit = hits[-1] if ev.get("pick") == "last" else hits[0]
+        if "max" in ev or "min" in ev:
+            m = re.search(ev["regex"], hit)
+            if not m or not m.groups():
+                print("FAIL  %s: regex has no capture group 1 for the gate" % ev["name"])
+                fails += 1
+                continue
+            v = float(m.group(1))
+            if "max" in ev and v > float(ev["max"]) or "min" in ev and v < float(ev["min"]):
+                print("FAIL  %s: %s is outside the limits: %s" % (ev["name"], v, hit.strip()))
+                fails += 1
+                continue
+        print("PASS  %s: %s" % (ev["name"], hit.strip()))
+    return 1 if fails else 0
+
+
+def linux_azt_run(names, row, lane, speed, env):
+    """BENCHLX: Linux port of azt.ps1 for run, list and base: per scenario one run_azahar.sh start (a fresh flatpak Azahar), then the
+    log checks, the shot archive build3ds/azt/shots/<scenario>/<build>, the log copy build3ds/azt/logs/<scenario>.txt and bench.py
+    ingest-last (as azt.ps1 Exit-Run). Slot 1 only. Every start is cold, but all starts of a lane are alike, so each record is
+    written warm=1: the base rule (two byte-equal warm runs) then compares two equal starts. Returns the last rc (0 pass)."""
+    outdir = REPO / "build3ds" / ("lane-" + lane if lane else "")
+    build_name = lane or "main"
+    x = outdir / "pm_3ds.3dsx"
+    rc_all = 0
+    for name in names:
+        s = scenario(name)
+        got, msg = linux_azt_args(s, speed)
+        if got is None:
+            print(msg)
+            return 5
+        if not x.exists():
+            print("BUILD: %s is missing. Build first. Nothing was run." % x)
+            return 5
+    for name in names:
+        s = scenario(name)
+        (rargs, envx), _ = linux_azt_args(s, speed)
+        slot = outdir / "slot1"
+        shutil.rmtree(slot, ignore_errors=True)
+        slot.mkdir(parents=True, exist_ok=True)
+        log = slot / "last_log.txt"
+        renv = dict(env, PM_ROW=row, **envx)
+        if lane:
+            renv["PM_LANE"] = lane
+        else:
+            renv.pop("PM_LANE", None)
+        r = subprocess.run(["sh", "3ds/run_azahar.sh", "-x", str(x), "-o", str(log)] + rargs, cwd=REPO, env=renv, capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / ("azahar_%s.txt" % name)).write_text(out, encoding="utf-8")
+        print("\n".join(out.splitlines()[-12:]))
+        rc = r.returncode
+        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        arch = REPO / "build3ds" / "azt" / "shots" / name / build_name
+        shutil.rmtree(arch, ignore_errors=True)
+        shots = slot / "shots"
+        full = []
+        if shots.is_dir():
+            for f in sorted(shots.iterdir()):
+                if f.is_file() and (not re.match(r"\d{4}_", f.name) or f.stat().st_size == 288015):
+                    full.append(f)
+        if full:
+            arch.mkdir(parents=True, exist_ok=True)
+            for f in full:
+                shutil.copy2(f, arch)
+        logged = len(set(re.findall(r"shot \d+ frame \d+", text)))
+        top = [f for f in full if re.match(r"\d{4}_", f.name)]
+        if logged > len(top):
+            print("SCENARIO FAILED: SHOT COPY FAILED: %d shots logged, %d full files. Not a pass." % (logged, len(top)))
+            rc = 1
+        if rc == 9:
+            print("BUDGET: row %s has no starts left. Nothing more was run." % row)
+            return 9
+        mw = re.search(r"stopped after (\d+) s: (.*?) \(run ms", out)
+        reason = mw.group(2) if mw else ""
+        if rc == 0:
+            if not reason.startswith("matched"):
+                print("SCENARIO FAILED: the run ended: %s" % (reason or "no stop line"))
+                rc = 6 if "silent" in reason else (2 if "no game log" in reason else 1)
+            else:
+                rc = linux_azt_checks(s, text)
+        elif rc != 0:
+            print("SCENARIO FAILED: run_azahar.sh rc %d" % rc)
+        ld = REPO / "build3ds" / "azt" / "logs"
+        ld.mkdir(parents=True, exist_ok=True)
+        if log.exists():
+            shutil.copy2(log, ld / (name + ".txt"))
+        print("SHOTS: %d from this run" % len(full))
+        ia = [sys.executable, str(HERE / "bench.py"), "ingest-last", "--log", str(log), "--scenario", name, "--row", row, "--rc", str(rc),
+              "--shots", str(arch), "--speed", "turbo" if "-F" in rargs else "normal", "--warm", "1"]
+        if env.get("PM_BENCH_LABEL"):
+            ia += ["--label", env["PM_BENCH_LABEL"]]
+        if env.get("PM_BENCH_BUILD"):
+            ia += ["--build", env["PM_BENCH_BUILD"]]
+        if env.get("PM_BENCH_COMMIT"):
+            ia += ["--commit", env["PM_BENCH_COMMIT"]]
+        if "-F" in rargs:
+            ia += ["--frame-limit", str(envx.get("PM_FL", 1000))]
+        if mw:
+            ia += ["--wall-s", mw.group(1)]
+        ir = subprocess.run(ia, cwd=REPO, env=renv)
+        if ir.returncode != 0:
+            print("BENCH: run not recorded (bench.py exit %d)" % ir.returncode)
+        rc_all = rc
+    return rc_all
+
+
 def run_azahar_list(a):
     """AZT-4: "a,b,c" runs those Azahar benches as one azt.ps1 list: the scenarios go one after the other on one kept slot,
     with a warm restart between them. Every bench needs an Azahar kind and a scenario, and all share one speed. --label
@@ -1040,6 +1198,10 @@ def run_azahar_list(a):
     if any(s["status"] == "unverified" for s in scs):
         cmd.append("-Try")
     print("list of %d benches on one kept slot: %s" % (len(bds), ", ".join(names)))
+    if linux_azt():
+        rc = linux_azt_run([s["name"] for s in scs], a.row, a.lane, speed, env)  # BENCHLX
+        print("list: run_azahar.sh path, rc %d." % rc)
+        return rc
     queue_line()
     rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
     print("list: azt.ps1 exit %d. azt.ps1 wrote each run record (ingest-last) to 3ds/logs/perf/runs.jsonl; its LIST lines give the wall times." % rc)
@@ -1236,7 +1398,8 @@ def cmd_run(a):
                 (Path(prev["shot_path"]) / "STALE.txt").unlink(missing_ok=True)
             chk = concurrent.futures.ThreadPoolExecutor(1).submit(build_stale, a.lane)
         speed = a.speed or bd.get("speed", "normal")
-        queue_line()
+        if not linux_azt():
+            queue_line()
         PERF.mkdir(parents=True, exist_ok=True)
         with (PERF / ("status_%s.txt" % a.row)).open("a", encoding="utf-8", newline="\n") as f:
             f.write("%s %s scenario %s: measures %s; path azt.ps1 -> run_azahar.ps1; speed %s; lane %s; why %s\n" % (now_iso(), bd["name"], s["name"], ", ".join(measures(bd)), speed, a.lane or "main", a.why))
@@ -1254,7 +1417,10 @@ def cmd_run(a):
             cmd += ["-Build", a.lane]
         if s["status"] == "unverified":
             cmd.append("-Try")
-        rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
+        if linux_azt():
+            rc = linux_azt_run([s["name"]], a.row, a.lane, speed, env)  # BENCHLX
+        else:
+            rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
         print("bench %s: azt.ps1 exit %d. azt.ps1 wrote the run record (ingest-last) to 3ds/logs/perf/runs.jsonl." % (bd["name"], rc))
         stale = chk.result() if chk is not None else ""
         if stale:
