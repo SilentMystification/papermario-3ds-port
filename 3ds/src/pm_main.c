@@ -504,8 +504,37 @@ void pm_fxtest_tick(unsigned);
 /* CORE2C-3: the body of one frame loop command (pm_logic.c), on the logic thread or inline. LG_IDLE: the retrace call of an idle pass.
  * LG_STEP: frame begin, the step (step_game_loop, list build, frame push), the audio ticks, the step end; LG_SKIP: the FS1 step with no
  * draw. Then the step tail: the frame number, warp and tour, fxtest, the script dump. */
+/* HITCH: a step over 40 ms (its own work, or the time since the last step began) writes one line to the log: mode, area:map, the work in ms,
+ * the ms that the stages spent (map load, mode change, walker waits, save drains, overlay reads, Yay0 decodes; the stages nest, so the
+ * sum can pass the work) and the ROM reads of the step. At most 300 lines a run. */
+static unsigned long long hitch_acc[HT_N];
+void pm_hitch_add(int k, unsigned ticks) { if ((unsigned)k < HT_N) hitch_acc[k] += ticks; }
+extern unsigned pm_rom_lg_n, pm_rom_lg_b;
+static void hitch_step(unsigned long long t0, unsigned frame) {
+    static unsigned long long last0;
+    static unsigned rn0, rb0, lines;
+    const unsigned long long t1 = svcGetSystemTick(), ms = CPU_TICKS_PER_MSEC;
+    const unsigned work = (unsigned)((t1 - t0) / ms), iv = last0 ? (unsigned)((t0 - last0) / ms) : 0u;
+    last0 = t0;
+    if ((work > 40u || iv > 40u) && lines < 300u) {
+        int mode, area, map;
+        pm_ph_scene_get(&mode, &area, &map);
+        lines++;
+        pm_log("hitch: f%u mode %d map %d:%d work %u ms, since last step %u ms; ms in map %u mode %u walkwait %u drain %u overlay %u yay0 %u; rom reads %u (%u KB)", frame, mode, area, map, work, iv,
+               (unsigned)(hitch_acc[HT_MAP] / ms), (unsigned)(hitch_acc[HT_MODE] / ms), (unsigned)(hitch_acc[HT_WALK] / ms), (unsigned)(hitch_acc[HT_DRAIN] / ms),
+               (unsigned)(hitch_acc[HT_OVL] / ms), (unsigned)(hitch_acc[HT_YAY0] / ms), pm_rom_lg_n - rn0, (pm_rom_lg_b - rb0) >> 10);
+    }
+    for (int i = 0; i < HT_N; i++) hitch_acc[i] = 0;
+    rn0 = pm_rom_lg_n; rb0 = pm_rom_lg_b;
+}
+static void pm_step_run_body(const LgCmd* c);
 void pm_step_run(const LgCmd* c) {
     if (c->kind == LG_IDLE) { pm_gfx_retrace(); return; }
+    const unsigned long long t0 = svcGetSystemTick();
+    pm_step_run_body(c);
+    hitch_step(t0, c->frame);
+}
+static void pm_step_run_body(const LgCmd* c) {
     int drew = c->kind == LG_STEP;
     pm_interp_skip = (c->flags & LGF_ISKIP) != 0;
     nuGfxCfb_ptr = (unsigned short*)c->cfb;
