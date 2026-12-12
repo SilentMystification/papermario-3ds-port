@@ -404,3 +404,19 @@
 2026-12-08T11:56:56,SHADE,c8d83388146100263d180eee2c845787bf769f9a4c7d3d4c93840365cd46cad6,x=build3ds/lane-SHADE/pm_3ds.3dsx d=warp=kmr_09:0 story=ch0_toad_town encwarp=120 shots caplog fps60 profdisk=1 loglevel=debug,end,0,no game log after 40 s (dialog?)
 2026-12-08T12:06:24,SHADE,eae31348e542a12ff36f791a9835c8abad5773e057343822ee32d06c07a0c4ca,x=build3ds/lane-SHADE/pm_3ds.3dsx d=warp=kmr_03:0 story=ch0_toad_town demoscene=2 shadecen loglevel=debug,start,,
 2026-12-08T12:07:06,SHADE,eae31348e542a12ff36f791a9835c8abad5773e057343822ee32d06c07a0c4ca,x=build3ds/lane-SHADE/pm_3ds.3dsx d=warp=kmr_03:0 story=ch0_toad_town demoscene=2 shadecen loglevel=debug,end,0,no game log after 40 s (dialog?)
+2026-12-09T05:27:16,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,start,,
+2026-12-09T05:27:58,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,end,0,no game log after 40 s (dialog?)
+2026-12-09T05:28:45,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,start,,
+2026-12-09T05:29:27,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,end,0,no game log after 40 s (dialog?)
+2026-12-09T05:29:34,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,start,,
+2026-12-09T05:30:16,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,end,0,no game log after 40 s (dialog?)
+2026-12-09T05:30:50,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,start,,
+2026-12-09T05:31:32,BEHAVFIX,2ada92a46727ec63c0b0a97c0423d9411a6676d47440b404e9b5a8b6f7ca0854,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,end,0,no game log after 40 s (dialog?)
+2026-12-09T05:31:45,BEHAVFIX,fc2e3d6624ccbd267de5a55dd606c5324ac7c2ff70eddca0bb5f71175296a675,x=../../pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town,start,,
+2026-12-09T05:32:07,BEHAVFIX,fc2e3d6624ccbd267de5a55dd606c5324ac7c2ff70eddca0bb5f71175296a675,x=../../pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town,end,0,game log silent for 10 s
+2026-12-09T05:32:26,BEHAVFIX,0d284eca538fc8b153b127b9b31490abaf0c96962c93e3a481a03ddd76171055,x=../ATTRACT/build3ds/lane-ATTRACT/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town,start,,
+2026-12-09T05:32:32,BEHAVFIX,0d284eca538fc8b153b127b9b31490abaf0c96962c93e3a481a03ddd76171055,x=../ATTRACT/build3ds/lane-ATTRACT/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town,end,0,matched warp: isk_02
+2026-12-09T05:36:01,BEHAVFIX,f70cce83c90e386fea308c81173f8d4e11dcbe5c1935ea769c2291e3053c3313,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,start,,
+2026-12-09T05:36:21,BEHAVFIX,f70cce83c90e386fea308c81173f8d4e11dcbe5c1935ea769c2291e3053c3313,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,end,0,matched litend
+2026-12-09T05:37:14,BEHAVFIX,076893e4acafebe3817f9c39e578b1d3d7b4f2a6998bc7c5da98ea297e29d398,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,start,,
+2026-12-09T05:37:31,BEHAVFIX,076893e4acafebe3817f9c39e578b1d3d7b4f2a6998bc7c5da98ea297e29d398,x=build3ds/lane-BEHAVFIX/pm_3ds.3dsx d=warp=isk_02:0 story=ch0_toad_town litprobe det,end,0,matched litend
