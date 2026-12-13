@@ -220,10 +220,14 @@ void main_menu_window_update(s32 windowID, s32* flags, s32* posX, s32* posY, s32
     }
 }
 
+extern void pm_interp_open(unsigned a, unsigned b); /* MENUFLK */
+extern void pm_interp_close(void); /* MENUFLK */
+
 void render_windows(s32* windowsArray, s32 parent, s32 flags, s32 baseX, s32 baseY, s32 opacity, s32 darkening, f32 (*rotScaleMtx)[4]) {
     Window* window;
     Window* childWindow;
     s32 i;
+    s32 boxResult;
     s32 childWindowID;
     s32 counter;
     Matrix4f matrix;
@@ -340,9 +344,14 @@ void render_windows(s32* windowsArray, s32 parent, s32 flags, s32 baseX, s32 bas
             boxFlags |= DRAW_FLAG_ANIMATED_BACKGROUND;
         }
 
-        if (draw_box(boxFlags, windowStyle, posX, posY, posZ, width, height, childOpacity, childDarkening,
+        /* MENUFLK: one frame-interp node per window, keyed by the window id. A window culled or skipped in a frame changes only
+         * its own node, so the other windows keep their pairs (the pause tabs slide in and out at the screen edge). */
+        pm_interp_open((unsigned)"window_box", (unsigned)childWindowID);
+        boxResult = draw_box(boxFlags, windowStyle, posX, posY, posZ, width, height, childOpacity, childDarkening,
                     scaleX, scaleY, rotX, rotY, rotZ, fpDrawContents, drawContentsArg0, rotScaleMtx,
-                    boxTranslateX, boxTranslateY, outMtx) == 0) {
+                    boxTranslateX, boxTranslateY, outMtx);
+        pm_interp_close();
+        if (boxResult == 0) {
             if (childFlags == 0 && rotScaleMtx == 0) {
                 outMtx = nullptr;
             }

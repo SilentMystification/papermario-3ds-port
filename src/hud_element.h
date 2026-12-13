@@ -482,6 +482,7 @@ void draw_hud_element_internal(s32 id, s32 clipMode);
 void hud_element_draw_clipped(s32 id);
 void hud_element_draw_next(s32 id);
 void hud_element_draw_without_clipping(s32 id);
+void hud_element_draw_chained(s32 id, bool* needFirst);
 
 void hud_element_set_script(s32 id, HudScript* anim);
 

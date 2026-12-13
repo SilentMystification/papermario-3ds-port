@@ -408,12 +408,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsSPIncElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[0], baseY + 75);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         if (curIncrement >= powIncrements) {
@@ -423,12 +418,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsSPIncElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[1], baseY + 75);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         if (curIncrement >= powIncrements) {
@@ -438,12 +428,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsSPIncElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[2], baseY + 75);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         if (curIncrement >= powIncrements) {
@@ -453,12 +438,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsSPIncElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[3], baseY + 75);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         if (curIncrement >= powIncrements) {
@@ -468,12 +448,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsSPIncElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[4], baseY + 75);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         if (curIncrement >= powIncrements) {
@@ -483,12 +458,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsSPIncElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[5], baseY + 75);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         if (curIncrement >= powIncrements) {
@@ -498,12 +468,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsSPIncElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[6], baseY + 75);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         if (curIncrement >= powIncrements) {
@@ -513,12 +478,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
         curIncrement++;
         hud_element_set_script(powHudElemID, gPauseStatsStarElements[powBarIdx]);
         hud_element_set_render_pos(powHudElemID, baseX + X_VAR13 + (powBarIdx * 20), baseY + 77);
-        if (drawingFirst) {
-            hud_element_draw_without_clipping(powHudElemID);
-            drawingFirst = false;
-        } else {
-            hud_element_draw_next(powHudElemID);
-        }
+        hud_element_draw_chained(powHudElemID, &drawingFirst);
         powIncIdx++;
 
         powIncIdx = 0;
@@ -542,12 +502,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusSPEmptyIncrement);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[0], baseY + 75);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             if (curIncrement >= powIncrements) {
                 break;
             }
@@ -558,12 +513,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusSPEmptyIncrement);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[1], baseY + 75);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             powIncIdx++;
 
             if (curIncrement >= powIncrements) {
@@ -575,12 +525,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusSPEmptyIncrement);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[2], baseY + 75);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             powIncIdx++;
 
             if (curIncrement >= powIncrements) {
@@ -592,12 +537,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusSPEmptyIncrement);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[3], baseY + 75);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             powIncIdx++;
 
             if (curIncrement >= powIncrements) {
@@ -609,12 +549,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusSPEmptyIncrement);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[4], baseY + 75);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             powIncIdx++;
 
             if (curIncrement >= powIncrements) {
@@ -626,12 +561,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusSPEmptyIncrement);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[5], baseY + 75);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             powIncIdx++;
 
             if (curIncrement >= powIncrements) {
@@ -643,12 +573,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusSPEmptyIncrement);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR12 + (powBarIdx * 20) + D_8024F46C[6], baseY + 75);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             powIncIdx++;
 
             if (curIncrement >= powIncrements) {
@@ -660,12 +585,7 @@ void pause_stats_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             curIncrement++;
             hud_element_set_script(powHudElemID, &HES_StatusStarEmpty);
             hud_element_set_render_pos(powHudElemID, baseX + X_VAR13 + (powBarIdx * 20), baseY + 77);
-            if (drawingFirst) {
-                hud_element_draw_without_clipping(powHudElemID);
-                drawingFirst = false;
-            } else {
-                hud_element_draw_next(powHudElemID);
-            }
+            hud_element_draw_chained(powHudElemID, &drawingFirst);
             powIncIdx++;
 
             if (curIncrement >= powIncrements) {

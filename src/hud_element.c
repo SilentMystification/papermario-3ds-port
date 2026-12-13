@@ -2337,6 +2337,23 @@ void hud_element_draw_without_clipping(s32 id) {
     draw_hud_element_internal(id, HUD_ELEMENT_DRAW_FIRST_WITHOUT_CLIPPING);
 }
 
+/* MENUFLK: the first element that really draws in a chain sets the draw state. draw_next does not set it, so a chain whose
+ * first element is hidden or disabled would draw with the state left by the previous draw. *needFirst stays true until
+ * an element is drawable. The test matches the first check of draw_hud_element_internal. */
+void hud_element_draw_chained(s32 id, bool* needFirst) {
+    HudElement* elem = (*gHudElements)[id & ~HUD_ELEMENT_BATTLE_ID_MASK];
+
+    if (!*needFirst) {
+        hud_element_draw_next(id);
+        return;
+    }
+    if (elem->flags && !(elem->flags & HUD_ELEMENT_FLAG_DISABLED) && !(elem->flags & (HUD_ELEMENT_FLAG_INVISIBLE | HUD_ELEMENT_FLAG_HIDDEN)) &&
+        elem->drawSizePreset >= 0) {
+        hud_element_draw_without_clipping(id);
+        *needFirst = false;
+    }
+}
+
 void hud_element_set_script(s32 id, HudScript* anim) {
     HudElement* hudElement = (*gHudElements)[id & ~HUD_ELEMENT_BATTLE_ID_MASK];
 
