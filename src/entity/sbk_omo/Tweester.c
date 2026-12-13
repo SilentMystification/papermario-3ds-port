@@ -8,6 +8,7 @@ ND_PSO_DESC(pe_Tweester_61, 0xfc20a204, 0xff13ffff, 0x1e182cf0, 0x0c1849d8, 0x00
 #include "nd_xf.h"
 #include "nd_st.h"
 #include "nd_tx.h"
+#include "pm_interp_fi.h"
 
 u8 Entity_Tweester_FaceAnimationData[] = {
       0,  2,
@@ -39,7 +40,7 @@ void entity_Tweester_render_inner_whirl(s32 entityIndex) {
     guRotateF(sp58, data->innerWhirlRotY, 0.0f, 1.0f, 0.0f);
     guMtxCatF(sp58, sp18, sp18);
     guMtxF2L(sp18, &data->mtxInnerWhirl);
-    gDisplayContext->matrixStack[gMatrixListPos] = data->mtxInnerWhirl;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->mtxInnerWhirl);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     gfx = ENTITY_ADDR(entity, NdLst, NDN(Entity_Tweester_RenderInnerWhirl));
     nd_draw_list(gfx, pe_Tweester_43);
@@ -57,7 +58,7 @@ void entity_Tweester_render_outer_whirl(s32 entityIndex) {
     guRotateF(sp58, data->outerWhirlRotY, 0.0f, 1.0f, 0.0f);
     guMtxCatF(sp58, sp18, sp18);
     guMtxF2L(sp18, &data->mtxOuterWhirl);
-    gDisplayContext->matrixStack[gMatrixListPos] = data->mtxOuterWhirl;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->mtxOuterWhirl);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     gfx = ENTITY_ADDR(entity, NdLst, NDN(Entity_Tweester_RenderOuterWhirl));
     nd_draw_list(gfx, pe_Tweester_61);

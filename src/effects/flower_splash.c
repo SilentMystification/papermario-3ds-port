@@ -159,7 +159,7 @@ void flower_splash_appendGfx(void* effect) {
         if (data->alive) {
             NdLst dlist = NDN(D_09000E08_32DCC8);
 
-            gDisplayContext->matrixStack[gMatrixListPos] = data->transformMtx;
+            pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->transformMtx);
 
             nd_val_prim(0, 0, 112, 96, 24, data->primAlpha);
             nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
