@@ -11,7 +11,7 @@
 #include "pm_gpu.h"
 #include "pm_port.h"
 
-#define WARM_N 96
+#define WARM_N 64
 #define WARM_PIN_FRAMES 1800u
 static const void* warm_src[WARM_N]; /* raster data pointers of item entity scripts */
 static NdBindDesc warm_rec[WARM_N];
