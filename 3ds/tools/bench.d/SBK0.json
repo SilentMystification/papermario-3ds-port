@@ -1,0 +1,72 @@
+{
+  "benches": [
+    {
+      "name": "sbk0_det",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK0: super block beam census. shimcen lines per draw call of EFFECT_RADIAL_SHIMMER type 4 on sbk_56 (cold det start).",
+      "scenario": "sbk0_det",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
+    },
+    {
+      "name": "sbk0_drec",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK0: super block beam draw records (drec=538:4:22).",
+      "scenario": "sbk0_drec",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
+    },
+    {
+      "name": "sbk1_task",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK1: render task census (taskcen) f520..710.",
+      "scenario": "sbk1_task",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
+    },
+    {
+      "name": "sbk1_tex",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK1: beam texel dump",
+      "scenario": "sbk1_tex",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
+    }
+  ]
+}
