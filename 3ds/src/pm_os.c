@@ -584,7 +584,7 @@ s32 osAiSetFrequency(u32 hz) {
 }
 
 s32 osAiSetNextBuffer(void* buf, u32 nbytes) {
-    if (pm_au2_active && !pm_au2_idle()) { /* AU2: the render thread posts it after it rendered the frame (queue order). Idle render thread: post at once, no wake. */
+    if (pm_au2_active) { /* AU2: the render thread posts it after it rendered the frame (queue order). BENCHRACE: always emitted, idle or busy render thread: the command count (audiohash) must not depend on the render thread's progress under load. */
         AuCmd c = { AUC_POST };
         c.v0 = (s32)(uintptr_t)buf;
         c.v1 = (s32)nbytes;
