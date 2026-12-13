@@ -3211,7 +3211,7 @@ void pm_gpu_begin_wait(void) {
     const int ff_on = pm_ff_on(); const unsigned ff_t0 = ff_on ? pm_ticks() : 0u; /* FLIPLOG: the wait for the GPU of the last frame starts here */
     unsigned fb_flags = 0; /* SYNC60: the begin waits only for the GX queue; 60 FPS is paced by time */
     extern unsigned long long pm_c0i_t[3]; extern int pm_pf_on; unsigned c0t_ = pm_pf_on ? (unsigned)svcGetSystemTick() : 0u; /* GDW */
-    if (pm_interp_on > 0 && !pm_wd_wake_frames) sync60_pace();
+    if (pm_interp_on > 0) sync60_pace();
     if (pm_pf_on) { const unsigned n_ = (unsigned)svcGetSystemTick(); pm_c0i_t[1] += n_ - c0t_; c0t_ = n_; }
     if (pm_wd_wake_frames) pm_wd_wake_frames--;
     raw1_reset(); sh_clear(); C3D_FrameBegin(fb_flags);
@@ -3382,7 +3382,7 @@ void pm_gpu_key_show(void) {
     kc_valid = 0;
     if (!gs.gpu_ok) return;
     unsigned k0_ = pm_pf_on ? (unsigned)svcGetSystemTick() : 0u; /* CPT0 */
-    if (pm_interp_on > 0 && !pm_wd_wake_frames) sync60_pace();
+    if (pm_interp_on > 0) sync60_pace();
     if (pm_pf_on) { const unsigned n_ = (unsigned)svcGetSystemTick(); pm_c0k[0] += n_ - k0_; k0_ = n_; }
     if (!C3D_FrameBegin(0)) { pm_kc_why[4]++; return; } /* FPS60W2: a frame already begun: nothing is queued into a frame citro3d did not open */
     if (pm_pf_on) { pm_c0k[1] += (unsigned)svcGetSystemTick() - k0_; pm_c0k[2] += (unsigned)(C3D_GetDrawingTime() * 1000.f); pm_c0k[4]++; } /* CPT0: the key wait; the GPU tail of the L frame */
