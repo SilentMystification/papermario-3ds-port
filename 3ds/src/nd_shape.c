@@ -428,9 +428,9 @@ __attribute__((noinline)) int dlc_seg(const unsigned short* idx, unsigned nt, un
      * a static list on the SGEN-1 entity path) draws into the 64 x 64 image in the z-buffer memory; without this check it drew on the screen. */
     if (seg_osc_ep != gv_epoch) { nd_img_check(); seg_osc_ep = gv_epoch; }
     if (nd_ls_on) nd_lsr_seg(nd_ls_ord);
-    const unsigned char sn = nd_ls_on && nd_snap_arm; /* NCONV1D2: the snap steps of draw_tri (nd_geom.c) */
+    const unsigned char sn = nd_snap_arm; /* NCONV1D2: the snap steps of draw_tri (nd_geom.c). BOX1: also with nd_ls_on 0 (a device record range: its own armed tri snap, as draw_tri takes it) */
     if (sn && ep_epoch == gv_epoch && nd_snap_bnew(nd_ep_bs)) gv_epoch++;
-    nd_snap_rpend = nd_ls_on; if (sn) { nd_snapchk_tri(); if (ep_epoch == gv_epoch) nd_snap_rpend = 0; }
+    nd_snap_rpend = nd_ls_on | sn; if (sn) { nd_snapchk_tri(); if (ep_epoch == gv_epoch) nd_snap_rpend = 0; }
     if (ep_epoch != gv_epoch) gv_epoch_enter();
     nd_snap_rpend = 0; /* NCONV1D2 */
     dbg_seg = 0;
