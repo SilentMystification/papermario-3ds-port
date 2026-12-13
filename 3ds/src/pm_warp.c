@@ -1362,6 +1362,7 @@ static void boss_end(const char* why) {
      * can come with one open: the end's set_windows_visible(WINDOW_GROUP_ALL) then shows it in the world, and its draw (btl_menu_moves_draw_content)
      * reads menu hud elements that are gone (tour_battle run 32696: unmapped null reads and writes). Clear them as clear_windows does. */
     for (w = WIN_BTL_MOVES_MENU; w <= WIN_BTL_POPUP; w++) gWindows[w].flags = 0;
+    { char cv[12]; if (pm_debug_value("btlcoins", cv, sizeof cv)) gCurrentEncounter.coinsEarned = (s16)atoi(cv); } /* BTLLAG: btlcoins=<n> coins that the battle won (the reward spawn of the world exit) */
     btl_set_state(BATTLE_STATE_END_BATTLE);
     pm_log("boss: %s, the battle ends now", why);
 }

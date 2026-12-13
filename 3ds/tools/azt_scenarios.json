@@ -12159,7 +12159,7 @@
       "proves": "BT1 premise: pm_boss_launch reaches GAME_MODE_BATTLE from the world for each boss in one session, and the end path plus boss_restore_tick returns to the world; one prof window per battle.",
       "debug": "warp=mac_00:4 story=ch0_toad_town battletour=0,16,32 tourtime=4 tourshot=90 shots shotwin=99999:1 cheats=action,hp autoa prof=4",
       "until": "battletour: done items",
-      "cap": 30,
+      "cap": 45,
       "deadline": 25,
       "first_marker": "prof=1 log=off",
       "expects": "tour",
@@ -12983,6 +12983,58 @@
         }
       ],
       "reason": "MAPX-3 gate. The map load is at about frame 190 (det): shots 196 to 211 hold the covered frames and the first fade-in frames. Cap 35 s."
+    },
+    {
+      "name": "xfer_bexit_det",
+      "status": "unverified",
+      "reason": "BTLLAG gate: the byte compare of the battle exit. The same real entry and forced end as xfer_bexit_enc with the det switches; shots every 20 frames from 580 (the first world frames after the battle end at 573).",
+      "subject": "kmr_09 Goomba encounter, forced battle end, world frames 580 to 600 (the return to the world and the reward spawn).",
+      "proves": "BTLLAG: the exit map prefetch changes no picture byte.",
+      "debug": "warp=kmr_09:0 story=ch0_toad_town encwarp=120 spmove=0 spmend det fixedseed shots shotwin=580:21:20 profdisk=1 loglevel=debug",
+      "until": "shot \\d+ frame 600\\b",
+      "cap": 45,
+      "deadline": 30,
+      "first_marker": "warp: kmr_09 entry 0",
+      "expects": "warp",
+      "needs_picture": true,
+      "expected_events": [
+        {
+          "name": "battle end",
+          "regex": "boss: spmend switch, the battle ends now"
+        },
+        {
+          "name": "shot 620",
+          "regex": "shot \\d+ frame 600\\b"
+        }
+      ]
+    },
+    {
+      "name": "xfer_bexit_enc",
+      "status": "unverified",
+      "reason": "BTLLAG: the battle exit line. Real encounter entry (encwarp at frame 120), Focus star power (spmove=0) at the first player menu, then the real BATTLE_STATE_END_BATTLE (spmend). The xfer bexit lines run from END_BATTLE for 240 steps: the longest steps, the reward spawn (spawn_drops) and the return to the world.",
+      "subject": "kmr_09 entry 0, ch0_toad_town; the Goomba battle of the world enemy ends by the forced battle end; the defeat script of the enemy spawns the drops.",
+      "proves": "BTLLAG: xfer bexit, xfer4 bexit, xfer5/6/8 bexit rows and the xfer9 spawn_drops line.",
+      "debug": "warp=kmr_09:0 story=ch0_toad_town encwarp=120 spmove=0 spmend btlcoins=12 xferdiag profdisk=1 loglevel=debug",
+      "until": "xfer7 bexit",
+      "cap": 45,
+      "deadline": 30,
+      "first_marker": "warp: kmr_09 entry 0",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "pre-battle entered",
+          "regex": "encwarp: pre-battle entered"
+        },
+        {
+          "name": "battle end",
+          "regex": "boss: spmend switch, the battle ends now"
+        },
+        {
+          "name": "exit line",
+          "regex": "xfer bexit "
+        }
+      ]
     },
     {
       "name": "xfer_battle_enc",

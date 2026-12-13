@@ -457,7 +457,10 @@ API_CALLABLE(OnDefeatEnemy) {
     if (script->functionTemp[1] == 10) {
         fx_big_smoke_puff(npc->pos.x, npc->pos.y + 10.0f, npc->pos.z + 10.0f);
         if (script->functionTemp[1] == temp1) { // what? (never can be false, seemingly)
+            extern unsigned pm_xfer_spd_begin(void); extern void pm_xfer_spd_end(unsigned t0); /* BTLLAG: the xfer battle exit line times the reward spawn */
+            unsigned spd_t0 = pm_xfer_spd_begin();
             spawn_drops(enemy);
+            pm_xfer_spd_end(spd_t0);
         }
     }
 
