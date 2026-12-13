@@ -458,7 +458,7 @@ void __wrap_set_game_mode(s16 mode) {
         }
     }
     if (mode == GAME_MODE_BATTLE) pm_tex_scene_begin("battle"); /* ROOMTEX: scene starts at a battle start (battle.c:149) and at END_BATTLE (btl_states_actions.c:2168, :4499) */
-    else if (mode == GAME_MODE_END_BATTLE) { pm_tex_scene_begin("battle end"); pm_xfer_btx_begin(); map_prefetch(); } /* BTLLAG: the xfer bexit line; the world map of the return (areaID, mapID are still the world map) posts its shape and files to core 1 at the battle end, about 5 steps before state_step_end_battle loads it on the game thread (the load took 59 ms of one covered step on Azahar: Yay0/shape 32 ms, 74 ROM reads) */
+    else if (mode == GAME_MODE_END_BATTLE) { pm_tex_scene_begin("battle end"); pm_xfer_btx_begin(); map_prefetch(); { extern void nd_warm_begin(void); nd_warm_begin(); } /* COINTEX2: the coin frames' warm loads run in the covered steps (state_step_end_battle) */ } /* BTLLAG: the xfer bexit line; the world map of the return (areaID, mapID are still the world map) posts its shape and files to core 1 at the battle end, about 5 steps before state_step_end_battle loads it on the game thread (the load took 59 ms of one covered step on Azahar: Yay0/shape 32 ms, 74 ROM reads) */
     if (mode == GAME_MODE_CHANGE_MAP) { pm_xfer_map_begin(); map_prefetch(); } /* MAPX-1: the fade out starts the xfer line; MAPX-4: the target's shape and hit decode on core 1 */
     if (mode == GAME_MODE_WORLD) {
         extern void pm_warp_world_mode(unsigned frame);

@@ -65,6 +65,15 @@ typedef struct NdBindDesc {
     int sz[4];
 } NdBindDesc;
 int nd_tex_bind_desc(const NdBindDesc* d, int n); /* nd_tex_set.c, core 0: bind d to tile n; 1 when the texture layer already held it */
+/* COINTEX2: nd_warm.c, texture warm of the item entity frames */
+void nd_warm_note_src(const void* src); /* item_entity_load: a raster of an item script (world cache), its binds are recorded */
+void nd_warm_record(const NdBindDesc* d); /* nd_tex_bind_desc load arm */
+void nd_warm_reset(void); /* the world HUD cache buffer is rebuilt: the records point into it */
+void nd_warm_begin(void); /* battle end: start a replay pass */
+void nd_warm_step(int per); /* logic thread, once a step: replay up to per records on the walker */
+int nd_warm_count(void);
+int nd_warm_pending(void);
+void nd_warm_replay(int from, int n);
 int nd_tex_win_desc(NdBindDesc* o, const void* timg, int timg_stride, unsigned fmt, unsigned siz, const unsigned wrap[4], int ldx, int ldy, int ldw, int ldh,
                     int uls, int ult, int lrs, int lrt, const void* pal, int pal_n); /* nd_tex_set.c: tile 0 after a gDPLoadTextureTile (tex_win0); 0 = not valid */
 

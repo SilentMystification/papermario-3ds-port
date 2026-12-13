@@ -57,6 +57,7 @@ typedef struct {
     unsigned sgen; /* C1: bumped at drop and invalidation; TEX records compare this */
     unsigned uses; /* TC1: hits since the upload */
     unsigned last_frame; /* TC1: frame of the last hit, bind or upload */
+    unsigned pin_until; /* COINTEX2: tc_frame until which evict_oldest_done keeps this slot (a warmed texture waits for its first draw); 0 none */
     int live;
     int slab; /* FL1: the image lives in the texture slab */
     int vram_up; /* C3D_TexLoadImage pending before FrameBegin */
@@ -286,7 +287,7 @@ static int cell_slot_init(void) {
     pm_fl_dc(s->tex.data, s->tex.size);
     C3D_TexSetFilter(&s->tex, GPU_NEAREST, GPU_NEAREST);
     s->img = NULL; s->tlut = NULL; s->fmt = FMT_CI; s->siz = SIZ_4; s->w = s->h = s->stride = CELL_DIM; s->bytes = 0; s->phash = 0; s->dkey = 0;
-    s->shash = 0; s->slen = 0; s->tlen = 0; s->dirty = 0; s->native = 0; s->stamp = ++stamp; s->epoch = epoch; s->sgen++; s->uses = 0; s->last_frame = tc_frame;
+    s->shash = 0; s->slen = 0; s->tlen = 0; s->dirty = 0; s->native = 0; s->stamp = ++stamp; s->epoch = epoch; s->sgen++; s->uses = 0; s->last_frame = tc_frame; s->pin_until = 0;
     s->slab = 0; s->vram_up = 0; s->vram_stage = NULL; s->tex_vram_ptr = NULL; s->up_frame = 0; s->stage_n = 0; s->stale = 0; s->live = 1;
     sbit_set(live_bits, i);
     slot_nlive++;
@@ -974,10 +975,13 @@ int pm_tex_bind_slot(int i) {
  * frame begins. Deleting it earlier makes the GPU sample freed VRAM. */
 /* CACHE1: the current and the previous frame are protected. cause: 0 no free slot (slot limit), 1 cache cap, 2 no extent (slab) */
 static unsigned tc_ev_cause[3];
+/* COINTEX2: keep the slot that the last pm_tex_load bound for frames frames (nd_warm.c: a warmed texture must survive until its first draw). A drop clears the pin (the slot is reused). */
+void pm_tex_pin_cur(unsigned frames) { if (have && off_cur < 0 && cur >= 0 && slots[cur].live) slots[cur].pin_until = tc_frame + frames; }
 static int evict_oldest_done(int cause) {
     int oldest = -1;
     for (int i = 0; i < slot_hi; i++) {
-        if (!slots[i].live || slots[i].epoch == epoch || slots[i].epoch + 1u == epoch || i == cell_si) continue; /* MSGBOX 3: the glyph cell texture stays */
+        if (!slots[i].live || slots[i].epoch == epoch || slots[i].epoch + 1u == epoch || i == cell_si ||
+            (slots[i].pin_until && (int)(slots[i].pin_until - tc_frame) > 0)) continue; /* COINTEX2: a pinned (warmed) slot stays until its pin ends */ /* MSGBOX 3: the glyph cell texture stays */
         if (oldest < 0 || (int)(slots[i].stamp - slots[oldest].stamp) < 0) oldest = i; /* wrap-safe: stamp is a use counter, lowest = least recent */
     }
     if (oldest < 0) return 0;
@@ -1674,7 +1678,7 @@ static __attribute__((noinline)) int load_miss(const void* img, unsigned fmt, un
     PH_ADD(C_TEXBYTE, reserve >> 10);
     s->stamp = ++stamp;
     s->epoch = epoch;
-    s->uses = 0;
+    s->uses = 0; s->pin_until = 0; /* COINTEX2 */
     s->last_frame = tc_frame;
     tc_miss++;
     tot_miss++;

@@ -951,6 +951,7 @@ void hud_element_clear_cache(void) {
         gHudElementCacheBuffer = general_heap_malloc(HudElemCacheCapacity);
         ASSERT(gHudElementCacheBuffer);
         gHudElementCacheBufferWorld = gHudElementCacheBuffer;
+        { extern void nd_warm_reset(void); nd_warm_reset(); } /* COINTEX2: the recorded item raster pointers point into the old buffer */
         *gHudElementCacheSize = 0;
         entryRaster = gHudElementCacheTableRaster;
         entryPalette = gHudElementCacheTablePalette;
