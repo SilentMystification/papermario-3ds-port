@@ -824,7 +824,7 @@ void pm_frame_loop(void) {
         if (pm_interp_on <= 0 && sched_next) { /* PT88: one step is used. After a long stall (a load) do not run to catch up: keep at most 3 steps owed. */
             u64 t = svcGetSystemTick();
             sched_next += step_period;
-            if (t > sched_next + 3 * step_period) sched_next = t - 3 * step_period;
+            sched_next = pm_fps30_sched(sched_next, t, step_period, pm_wd_wake_frames); /* WAKE61: no owed steps after a wake */
         }
         pm_wd_prog++;
         PM_WD_PHASE(8);

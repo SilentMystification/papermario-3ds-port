@@ -28,3 +28,10 @@ static inline int pm_fs1_allowed(int demo_state) { return demo_state == 0; }
 static inline int pm_fps_iskip(int mode, int heavy, int late) { return mode == PM_FPS_ON ? 0 : (late || heavy); }
 static inline int pm_fps_next(int mode) { return mode == PM_FPS_OFF ? PM_FPS_ON : mode == PM_FPS_ON ? PM_FPS_DYN : PM_FPS_OFF; }
 static inline const char* pm_fps_name(int mode) { return mode == PM_FPS_ON ? "On" : mode == PM_FPS_DYN ? "Dynamic" : "Off"; }
+/* WAKE61: the 30 FPS step schedule after a stall (pm_main.c). next: the scheduled tick of the step just run, already advanced by one step; t: now.
+ * A stall of more than 3 steps keeps at most 3 owed steps (a load). After a wake (wake != 0) nothing is owed: the schedule restarts at t,
+ * so the owed steps do not run back to back (a burst of 3 unpaced steps). */
+static inline unsigned long long pm_fps30_sched(unsigned long long next, unsigned long long t, unsigned long long period, unsigned wake) {
+    if (t > next + 3ull * period) return wake ? t : t - 3ull * period;
+    return next;
+}
