@@ -24,6 +24,20 @@ void nd_texw0(const NdTst* t, const NdTexM* m, const void* timg, int uls, int ul
     }
     if (t->tile_wrap[0][2] && !(t->tile_wrap[0][0] & 2) && m->ld_valid) { const int per = 1 << t->tile_wrap[0][2]; const int ldw = t->tile_siz[0] == 0 ? m->ld_w * 2 : m->ld_w; if (per <= 256 && ldw >= per) w = per; }
     if (t->tile_wrap[0][3] && !(t->tile_wrap[0][1] & 2) && m->ld_valid) { const int per = 1 << t->tile_wrap[0][3]; if (per <= 256 && m->ld_h >= per) h = per; }
+    /* SBK1: a T mask period longer than the loaded rows reads TMEM rows past the load. When a second load of the same image and origin sits at the TMEM address
+     * right after the loaded rows and the period is at most twice the loaded rows (super block beam: 64 rows loaded at TMEM 0, the same image at 0x100, mask 128),
+     * those rows are the image again: bind the loaded rows once, the GPU repeat does the period. Without it the bind reads the memory after the image. */
+    if (t->tile_wrap[0][3] && !(t->tile_wrap[0][1] & 2) && m->ld_valid && m->ld_h > 0 && m->ld_w > 0) {
+        const int per = 1 << t->tile_wrap[0][3];
+        const int ldw = t->tile_siz[0] == 0 ? m->ld_w * 2 : m->ld_w;
+        const int bits = t->tile_siz[0] == 0 ? 4 : t->tile_siz[0] == 1 ? 8 : t->tile_siz[0] == 2 ? 16 : 32;
+        const unsigned next = t->tile_tmem[0] + (unsigned)m->ld_h * (unsigned)((ldw * bits + 63) >> 6);
+        if (per <= 256 && per > m->ld_h && per <= 2 * m->ld_h) {
+            for (unsigned k = 0; k < 4; k++) {
+                if (t->ldrec[k].img == timg && t->ldrec[k].tmem == next && t->ldrec[k].x == m->ld_x && t->ldrec[k].y == m->ld_y && t->ldrec[k].stride == t->timg_stride) { h = m->ld_h; break; }
+            }
+        }
+    }
     /* TILEWIN2: a wrapping axis reads (s - sl) & mask from TMEM: one period is bound, whatever the window (effect_63, whirlwind) */
     int stride = t->timg_stride > w ? t->timg_stride : w;
     int bpp = t->tile_siz[0] >= 3 ? 4 : t->tile_siz[0] == 2 ? 2 : t->tile_siz[0] == 0 ? 0 : 1;

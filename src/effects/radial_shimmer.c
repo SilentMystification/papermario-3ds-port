@@ -56,6 +56,7 @@ EffectInstance* radial_shimmer_main(s32 arg0, f32 arg1, f32 arg2, f32 arg3, f32 
     ASSERT(effect->data.radialShimmer != nullptr);
 
     data->unk_00 = arg0;
+    { extern int pm_debug_has(const char*); extern void pm_log(const char*, ...); if (pm_debug_has("shimcen")) pm_log("shimcen new k%d life %d", arg0, arg5); }
     data->timeLeft = arg5_2;
     data->unk_24 = data->lifeTime = 0;
     data->unk_10 = arg1;
@@ -319,6 +320,10 @@ void radial_shimmer_appendGfx(void* effect) {
         extern void pm_log(const char* fmt, ...);
         extern unsigned pm_frame_count(void);
         extern void pm_gbi_dbg_reg(const void* l, unsigned tag);
+        if (pm_debug_has("shimcen")) /* SBK0 census: one line per draw call of the effect */
+            pm_log("shimcen f%u k%d life %d left %d a %d x %d y %d s %d t0 %d %d t1 %d %d", pm_frame_count(), temp_s5, data->lifeTime, data->timeLeft,
+                   data->unk_24, (int)(data->unk_10 * 1000.0f), (int)(data->unk_14 * 1000.0f), (int)(data->unk_1C * 100.0f),
+                   (int)data->unk_30, (int)data->unk_40, (int)data->unk_38, (int)data->unk_48);
         if (pm_debug_has("orbdbg")) {
             pm_gbi_dbg_reg(NDN(D_09003830_36A590), 6);
             pm_log("shimdbg f%u k%d seg9 %08x", pm_frame_count(), temp_s5, (unsigned)VIRTUAL_TO_PHYSICAL(((EffectInstance*)effect)->shared->graphics));
