@@ -230,6 +230,7 @@ void state_step_unpause(void) {
                     nuGfxSetCfb(pause_frameBuffers, ARRAY_COUNT(pause_frameBuffers));
                     pause_cleanup();
                     pm_ph_ui("pause menu close", 0);
+                    hud_element_census_pause(); /* HUDCACHE: debug word hudcache logs the pause cache census */
                     gOverrideFlags &= ~GLOBAL_OVERRIDES_DISABLE_DRAW_FRAME;
                     mapSettings = get_current_map_settings();
                     mapConfig = &gAreas[gGameStatusPtr->areaID].maps[gGameStatusPtr->mapID];

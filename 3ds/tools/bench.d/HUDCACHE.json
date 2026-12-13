@@ -1,0 +1,19 @@
+{
+  "benches": [
+    {
+      "name": "pause_hudcache",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "HUDCACHE: census of the pause battle HUD cache (max raster and palette index, max bytes) over one start menu walk of all tabs and the Items list.",
+      "scenario": "pause_hudcache",
+      "cap": 40,
+      "until": "padscript: done at scan",
+      "tags": [
+        "azahar",
+        "hudcache"
+      ],
+      "gates": []
+    }
+  ]
+}
