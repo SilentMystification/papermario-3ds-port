@@ -509,6 +509,7 @@ void appendGfx_entity_model(EntityModel* model) {
         ifxImg.yOffset = imageData->height / 2;
         ifxImg.alpha = 255;
         guMtxL2F(imgfxMtx, &model->transform);
+        imgfx_update(0, IMGFX_CLEAR, 0, 0, 0, 0, 0); /* BOX3: instance 0 flags of the last user (IMGFX_FLAG_400) must not reach this draw */
         imgfx_appendGfx_component(0, &ifxImg, 0, imgfxMtx);
     }
 
@@ -805,6 +806,7 @@ void draw_entity_model_E(s32 modelIdx, Mtx* transformMtx) {
         ifxImg.yOffset = imageData->height / 2;
         ifxImg.alpha = 255;
         guMtxL2F(imgfxMtx, &model->transform);
+        imgfx_update(0, IMGFX_CLEAR, 0, 0, 0, 0, 0); /* BOX3: instance 0 flags of the last user (IMGFX_FLAG_400) must not reach this draw */
         imgfx_appendGfx_component(0, &ifxImg, 0, imgfxMtx);
     }
 

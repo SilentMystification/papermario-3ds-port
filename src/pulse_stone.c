@@ -146,6 +146,7 @@ void appendGfx_pulse_stone_icon(void) {
         ifxImg.xOffset = -28;
         ifxImg.yOffset = 46;
         ifxImg.alpha = 255;
+        imgfx_update(0, IMGFX_CLEAR, 0, 0, 0, 0, 0); /* BOX3: instance 0 flags of the last user (IMGFX_FLAG_400) must not reach this draw */
         imgfx_appendGfx_component(0, &ifxImg, 0, sp58);
         nd_xf_pop(G_MTX_MODELVIEW);
     }
