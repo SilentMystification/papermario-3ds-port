@@ -137,12 +137,19 @@ static void hud_census_note(s32 index, s32 isPalette, s32 size) {
     if (!gHudCensusOn) {
         return;
     }
+    s32 raised = 0;
     if (isPalette) {
-        if (index > gHudCensusPaletteMax) gHudCensusPaletteMax = index;
+        if (index > gHudCensusPaletteMax) { gHudCensusPaletteMax = index; raised = 1; }
     } else {
-        if (index > gHudCensusRasterMax) gHudCensusRasterMax = index;
+        if (index > gHudCensusRasterMax) { gHudCensusRasterMax = index; raised = 1; }
     }
-    if (size > gHudCensusSizeMax) gHudCensusSizeMax = size;
+    if (size > gHudCensusSizeMax) { gHudCensusSizeMax = size; raised = 1; }
+    if (raised) {
+        extern void pm_log_d(const char* fmt, ...);
+        extern unsigned pm_frame_count(void);
+        pm_log_d("hudcache pause f%u raster max %d of %d palette max %d of %d size max %d of %d", pm_frame_count(), gHudCensusRasterMax,
+                 MAX_HUD_CACHE_ENTRIES, gHudCensusPaletteMax, MAX_HUD_CACHE_ENTRIES, gHudCensusSizeMax, HudElemCacheCapacity / 2);
+    }
 }
 
 void hud_element_census_pause(void) {
