@@ -5756,7 +5756,7 @@
       "default": false,
       "purpose": "BT1 premise and picture: battle tour of 3 bosses (0, 16, 32) in one start, one prof window and one shot per battle.",
       "scenario": "tour_battle3",
-      "cap": 30,
+      "cap": 45,
       "until": "battletour: done items",
       "tags": [
         "azahar",

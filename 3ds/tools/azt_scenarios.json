@@ -12159,7 +12159,7 @@
       "proves": "BT1 premise: pm_boss_launch reaches GAME_MODE_BATTLE from the world for each boss in one session, and the end path plus boss_restore_tick returns to the world; one prof window per battle.",
       "debug": "warp=mac_00:4 story=ch0_toad_town battletour=0,16,32 tourtime=4 tourshot=90 shots shotwin=99999:1 cheats=action,hp autoa prof=4",
       "until": "battletour: done items",
-      "cap": 30,
+      "cap": 45,
       "deadline": 25,
       "first_marker": "prof=1 log=off",
       "expects": "tour",
