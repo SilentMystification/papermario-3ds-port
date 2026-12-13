@@ -1,0 +1,54 @@
+{
+  "scenarios": [
+    {
+      "name": "shiv_isk09_drec",
+      "status": "unverified",
+      "subject": "Shiver box census: isk_09 (shaded map) entry 0, cold det start, shiver at draw frame 240 (debug switch shiver=240). drec records of frames 238 to 258 (step 4) in shots/drec.txt. shadecen and shivcen log lines show the shaded branch of the shiver anim.",
+      "proves": "BOX0: the box around the shiver anim on a shaded map. drec_state census lists the anim draw and its unit 0. shivcen line gives shaded, rt, fl, w, h.",
+      "debug": "warp=isk_09:0 story=ch2_start det drec=238:6:4 shiver=240 shadecen loglevel=debug",
+      "extra": [],
+      "until": "drec f258 draws [1-9]\\d* bytes \\d+",
+      "cap": 30,
+      "deadline": 25,
+      "first_marker": "warp: isk_09 entry 0",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "warp",
+          "regex": "warp: isk_09 entry 0"
+        },
+        {
+          "name": "drec",
+          "regex": "drec f258 draws [1-9]\\d* bytes \\d+"
+        }
+      ],
+      "reason": "BOX0: census of the shiver box on the shaded map isk_09. Copy of kmr11_drec form. Cap 30 s, deadline 25 s. The drec f258 log line is the until."
+    },
+    {
+      "name": "shiv_kmr03_drec",
+      "status": "unverified",
+      "subject": "Shiver box census: kmr_03 (plain map) entry 0, cold det start, shiver at draw frame 240 (debug switch shiver=240). drec records of frames 238 to 258 (step 4) in shots/drec.txt.",
+      "proves": "BOX0: the box around the shiver anim on a plain map (no sprite shading). drec_state census lists the anim draw and its unit 0. shivcen line gives shaded 0.",
+      "debug": "warp=kmr_03:0 story=ch0_toad_town det drec=238:6:4 shiver=240 loglevel=debug",
+      "extra": [],
+      "until": "drec f258 draws [1-9]\\d* bytes \\d+",
+      "cap": 30,
+      "deadline": 25,
+      "first_marker": "warp: kmr_03 entry 0",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "warp",
+          "regex": "warp: kmr_03 entry 0"
+        },
+        {
+          "name": "drec",
+          "regex": "drec f258 draws [1-9]\\d* bytes \\d+"
+        }
+      ],
+      "reason": "BOX0: census of the shiver box on the plain map kmr_03. Copy of kmr11_drec form. Cap 30 s, deadline 25 s. The drec f258 log line is the until."
+    }
+  ]
+}

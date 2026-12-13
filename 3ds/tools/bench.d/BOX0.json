@@ -1,0 +1,36 @@
+{
+  "benches": [
+    {
+      "name": "shiv_isk09_drec",
+      "kind": "azahar_pic",
+      "speed": "normal",
+      "default": false,
+      "purpose": "BOX0: draw records (drec.txt) of isk_09 frames 238 to 258 (step 4), cold det start, shiver at 240. Census of the shiver box on a shaded map.",
+      "scenario": "shiv_isk09_drec",
+      "cap": 30,
+      "until": "drec f258 draws [1-9]\\d* bytes \\d+",
+      "tags": [
+        "azahar",
+        "det",
+        "drec"
+      ],
+      "gates": []
+    },
+    {
+      "name": "shiv_kmr03_drec",
+      "kind": "azahar_pic",
+      "speed": "normal",
+      "default": false,
+      "purpose": "BOX0: draw records (drec.txt) of kmr_03 frames 238 to 258 (step 4), cold det start, shiver at 240. Census of the shiver box on a plain map.",
+      "scenario": "shiv_kmr03_drec",
+      "cap": 30,
+      "until": "drec f258 draws [1-9]\\d* bytes \\d+",
+      "tags": [
+        "azahar",
+        "det",
+        "drec"
+      ],
+      "gates": []
+    }
+  ]
+}
