@@ -50,6 +50,23 @@
         "census"
       ],
       "gates": []
+    },
+    {
+      "name": "sbk1_tex",
+      "kind": "azahar",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SBK1: beam texel dump",
+      "scenario": "sbk1_tex",
+      "cap": 45,
+      "until": "superblock: effects done",
+      "tags": [
+        "azahar",
+        "det",
+        "cold",
+        "census"
+      ],
+      "gates": []
     }
   ]
 }

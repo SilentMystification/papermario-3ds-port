@@ -71,6 +71,30 @@
         }
       ],
       "reason": "SBK0: census of the super block beam draw. Cap 45 s, deadline 40 s, until the effects done line."
+    },
+    {
+      "name": "sbk1_tex",
+      "status": "unverified",
+      "subject": "SBK1: beam draw records with texel bytes (drecvx).",
+      "proves": "SBK0: draw records of the beam at frames 538..560 (4 draws per frame, S=22 from F0=534, F1=608).",
+      "debug": "warp=sbk_56:0 story=ch0_toad_town pos=-50:0:275 padscript=@pad_sbk56.txt det drec=538:4:22 shimcen loglevel=debug drecvx",
+      "until": "superblock: effects done",
+      "cap": 45,
+      "deadline": 40,
+      "first_marker": "warp: sbk_56 entry 0",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "warp",
+          "regex": "warp: sbk_56 entry 0"
+        },
+        {
+          "name": "effects",
+          "regex": "superblock: effects done"
+        }
+      ],
+      "reason": "SBK0: draw record census of the super block beam. Same until and cap as sbk0_det."
     }
   ]
 }
