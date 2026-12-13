@@ -1071,7 +1071,7 @@ def linux_azt_run(names, row, lane, speed, env):
     for name in names:
         s = scenario(name)
         (rargs, envx), _ = linux_azt_args(s, speed)
-        slot = outdir / "slot1"
+        slot = outdir / ("run%d" % os.getpid()) # AZSLOT: one folder per start, so two benches of a lane never share one
         shutil.rmtree(slot, ignore_errors=True)
         slot.mkdir(parents=True, exist_ok=True)
         log = slot / "last_log.txt"
@@ -1137,6 +1137,7 @@ def linux_azt_run(names, row, lane, speed, env):
         ir = subprocess.run(ia, cwd=REPO, env=renv)
         if ir.returncode != 0:
             print("BENCH: run not recorded (bench.py exit %d)" % ir.returncode)
+        shutil.rmtree(slot, ignore_errors=True)
         rc_all = rc
     return rc_all
 

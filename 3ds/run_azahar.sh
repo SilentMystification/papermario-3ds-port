@@ -9,8 +9,12 @@
 #   -A raw  record Azahar's sound output to raw (s16le stereo 44.1 kHz, absolute path): the ttyd-3ds disk sink
 #           (docs/PORT_3DS_AUDIO.md). Sets output_type=4 and the SDL disk driver envs; emulation held at -S percent.
 #   -S pct  frame limit for -A (default 34)
-# Same rules as the .ps1: one Azahar user at a time (flock), 8 starts per row (3ds/logs/test_budget.csv,
-# PM_BUDGET overrides), kill only this run's Azahar (flatpak kill by app id), stop on [CRASH] or 10 s of log silence.
+# Same rules as the .ps1: 8 starts per row (3ds/logs/test_budget.csv, PM_BUDGET overrides), kill only this run's Azahar, stop on
+# [CRASH] or 10 s of log silence.
+# AZSLOT: at most 3 Azahar instances at once (3ds/tools/az_slot.sh, PM_AZ_SLOTS). The start takes a free slot first (it waits, with
+# a status line, when all are busy). Slot k has its own Azahar config, data (sdmc, nand) and cache under
+# ~/.var/app/org.azahar_emu.Azahar/pm_slots/slot<k>, so two instances never write the same file. The user's own Azahar folders are
+# only read (the config is copied into the slot at each start, nand, sysdata and firmware once per slot).
 # -u is a PCRE (grep -P) like the .NET regex of the scenarios (\d, \b). Not ported: -Turbo, -Capture, -Gdb, -Smoke, cached reruns, the tour size check.
 set -u
 cd "$(dirname "$0")/.."
@@ -20,28 +24,54 @@ while [ $# -gt 0 ]; do case "$1" in
     -x) X=$2;; -d) D=$2;; -t) T=$2;; -u) U=$2;; -o) O=$2;; -c) C=$2;; -A) A=$2;; -S) S=$2;;
     *) echo "bad arg $1"; exit 2;; esac; shift 2; done
 APP=org.azahar_emu.Azahar
-SD=$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario
 ROW=${PM_ROW:-adhoc}; MAX=${PM_BUDGET:-8}; [ "$ROW" = adhoc ] && MAX=12
 B=3ds/logs/test_budget.csv; mkdir -p 3ds/logs; touch $B
+. 3ds/tools/az_slot.sh
+AZ_INST=""; PID=""
+azah_stop() { # kills this run's Azahar only: its flatpak instance (found by azah_find) and the launcher tree
+    [ -n "$AZ_INST" ] && flatpak kill "$AZ_INST" >/dev/null 2>&1
+    [ -n "$PID" ] && { pkill -TERM -P "$PID" 2>/dev/null; kill "$PID" 2>/dev/null; }
+    AZ_INST=""; rm -f "$SR/inst"
+}
+azah_find() { # $1 the slot's XDG_DATA_HOME: the instance id whose environment has it (only this slot's Azahar)
+    flatpak ps --columns=instance,application,pid 2>/dev/null | awk -v a="$APP" '$2==a {print $1, $3}' | while read -r inst pid; do
+        if tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx "XDG_DATA_HOME=$1"; then echo "$inst"; break; fi
+    done
+}
+echo "Azahar slot: waiting for a free slot (max ${PM_AZ_SLOTS:-3}, env PM_AZSLOT_DIR)" >&2
+azslot_take || { echo "LOCK TIMEOUT"; exit 3; }
+SR=$HOME/.var/app/$APP/pm_slots/slot$AZ_SLOT
+mkdir -p "$SR/data/azahar-emu" "$SR/config/azahar-emu" "$SR/cache" "$SR/state"
+# The first start of a slot copies the user's Azahar data (nand, sysdata, firmware), not the sdmc folder.
+if [ ! -f "$SR/init.ok" ] && [ -d "$HOME/.var/app/$APP/data/azahar-emu" ]; then
+    (cd "$HOME/.var/app/$APP/data/azahar-emu" && tar cf - --exclude=./sdmc .) | (cd "$SR/data/azahar-emu" && tar xf -)
+    touch "$SR/init.ok"
+fi
+# A run of a killed script can leave its Azahar running in this slot: stop it before this start (the slot is ours now).
+if [ -f "$SR/inst" ]; then
+    old=$(cat "$SR/inst")
+    if flatpak ps --columns=instance 2>/dev/null | grep -qx "$old"; then flatpak kill "$old" >/dev/null 2>&1; echo "slot $AZ_SLOT: stopped the Azahar of a killed run ($old)"; fi
+    rm -f "$SR/inst"
+fi
 used=$(awk -F, -v r="$ROW" '$2==r && /,start,,/' $B | wc -l) # a comma in the switches must not move the kind column
 if [ "$used" -ge "$MAX" ]; then echo "BUDGET: row $ROW used $used runs. Stop and report what blocks you."; exit 9; fi
-exec 9>/tmp/pm_azahar_run.lock
-flock -w 900 9 || { echo "LOCK TIMEOUT"; exit 3; }
-w=0; while flatpak ps 2>/dev/null | grep -q $APP; do [ $w -ge 600 ] && { echo "Azahar already runs (not started by this script) for 600 s. Stop."; exit 4; }; [ $w -eq 0 ] && echo "Azahar of another user runs, waiting up to 600 s"; sleep 5; w=$((w+5)); done
+echo "Azahar slot $AZ_SLOT taken."
+SD=$SR/data/azahar-emu/sdmc/3ds/PaperMario
 sha=$(sha256sum "$X" | cut -c1-64); stamp=$(date +%Y-%m-%dT%H:%M:%S)
 echo "$stamp,$ROW,$sha,x=$X d=$(printf %s "$D" | tr , ';'),start,," >> $B
 rm -rf "$SD/shots" "$(dirname "$O")/shots"   # the "shots" switch writes $SD/shots; golden.py reads it next to the log
 mkdir -p "$SD"; RUN="$SD/pm_3ds.${X##*.}"; cp -f "$X" "$RUN"; rm -f "$SD/log.txt"   # .3dsx, or .cxi (its exheader mappings apply)
 if [ -n "$D" ]; then printf '%s' "$D" > "$SD/debug3ds.txt"; else rm -f "$SD/debug3ds.txt"; fi
-echo "budget: row $ROW run $((used+1))/$MAX; flatpak run $APP $RUN; switches: $D"
-QC=$HOME/.var/app/$APP/config/azahar-emu/qt-config.ini
-restore_cfg() { [ -f /tmp/claude-1000/qt-config.user ] && cp -f /tmp/claude-1000/qt-config.user "$QC" && rm -f /tmp/claude-1000/qt-config.user; }
-trap 'flatpak kill $APP >/dev/null 2>&1; restore_cfg; exit 130' INT TERM
-restore_cfg   # a killed earlier run left a backup: put the user file back first
+echo "budget: row $ROW run $((used+1))/$MAX; flatpak run $APP $RUN; switches: $D; slot $AZ_SLOT"
+trap 'azah_stop; azslot_release; exit 130' INT TERM
 # Xvfb has no DRI3: the Vulkan surface query there aborts Azahar (vk::OutOfHostMemoryError, getSurfaceFormatsKHR). The hidden run uses
-# OpenGL (graphics_api=1, PM_GAPI overrides). PM_N3DS=true|false sets the console model. The user's file comes back at the end.
-mkdir -p /tmp/claude-1000
-cp -f "$QC" /tmp/claude-1000/qt-config.user
+# OpenGL (graphics_api=1, PM_GAPI overrides). PM_N3DS=true|false sets the console model.
+# The slot's config is a copy of the user's file at each start: the user's file is never written.
+QC=$SR/config/azahar-emu/qt-config.ini
+UQC=$HOME/.var/app/$APP/config/azahar-emu/qt-config.ini
+[ -f "$UQC" ] && cp -f "$UQC" "$QC"
+# The user's file names the user's sdmc and nand folders: the slot uses its own.
+[ -f "$QC" ] && sed -i -e "s|^sdmc_directory=.*|sdmc_directory=$SR/data/azahar-emu/sdmc/|" -e "s|^nand_directory=.*|nand_directory=$SR/data/azahar-emu/nand/|" "$QC"
 sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-1}/" -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' "$QC"
 # Async shader compile skips a draw until its shader is ready, so a run with a cold shader cache gives other shots. Off for each run.
 sed -i -e 's/^async_shader_compilation=.*/async_shader_compilation=false/' -e 's/^async_shader_compilation\\default=.*/async_shader_compilation\\default=false/' "$QC"
@@ -61,8 +91,21 @@ if [ "$FAST" -eq 1 ]; then
     echo "fast: $(grep -E '^(frame_limit|use_vsync|is_new_3ds)=' "$QC" | tr '\n' ' ')"
 fi
 # Hidden: Azahar draws on a private Xvfb display with no sound, so no window opens on the desktop.
-xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb $ENVS \
-    $APP "$RUN" >/tmp/claude-1000/azahar_stdout.txt 2>&1 &
+# The slot's XDG dirs (config, data, cache, state) keep this instance's files apart from the other slots. The slot's lock fd is closed
+# in the launcher, so only this script holds the slot.
+fdc=$(azslot_fd "$AZ_SLOT")
+( eval "exec $fdc>&-"; exec xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
+    --env=XDG_CONFIG_HOME=$SR/config --env=XDG_DATA_HOME=$SR/data --env=XDG_CACHE_HOME=$SR/cache --env=XDG_STATE_HOME=$SR/state $ENVS \
+    $APP "$RUN" >"$SR/stdout.txt" 2>&1 ) &
+PID=$!
+# The instance id of this start (the one whose XDG_DATA_HOME is the slot's): kept in the slot folder for the next start's reap.
+i=0
+while [ -z "$AZ_INST" ] && [ "$i" -lt 60 ]; do
+    sleep 0.5; i=$((i + 1))
+    AZ_INST=$(azah_find "$SR/data")
+    [ -z "$AZ_INST" ] && ! kill -0 "$PID" 2>/dev/null && break
+done
+[ -n "$AZ_INST" ] && echo "$AZ_INST" > "$SR/inst"
 start=$(date +%s); t0=$(date +%s%N); tl=0; reason="timeout ($T s)"; last=-1; lastgrow=$start
 while [ $(( $(date +%s) - start )) -lt "$T" ]; do
     sleep 0.2
@@ -75,7 +118,7 @@ while [ $(( $(date +%s) - start )) -lt "$T" ]; do
         if [ -n "$U" ] && [ "$(grep -cP "$U" "$SD/log.txt")" -ge "$C" ]; then reason="matched $U"; break; fi
     elif [ $(( $(date +%s) - start )) -gt 40 ]; then reason="no game log after 40 s (dialog?)"; break; fi
 done
-sleep 1; flatpak kill $APP >/dev/null 2>&1; wait 2>/dev/null; restore_cfg
+sleep 1; azah_stop; wait 2>/dev/null
 rm -f "$SD/debug3ds.txt"
 [ -f "$SD/log.txt" ] && cp -f "$SD/log.txt" "$O"
 [ -d "$SD/shots" ] && cp -r "$SD/shots" "$(dirname "$O")/shots"
@@ -83,4 +126,5 @@ t1=$(date +%s%N); run_ms=$(( (t1 - t0) / 1000000 )); log_ms=0
 [ "$tl" != 0 ] && log_ms=$(( (t1 - tl) / 1000000 ))
 echo "stopped after $(( $(date +%s) - start )) s: $reason (run ms $run_ms, from first log line ms $log_ms)"
 echo "$(date +%Y-%m-%dT%H:%M:%S),$ROW,$sha,x=$X d=$D,end,0,$reason" >> $B
+azslot_release
 tail -n 8 "$O" 2>/dev/null

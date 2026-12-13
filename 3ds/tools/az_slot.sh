@@ -1,0 +1,50 @@
+#!/bin/sh
+# AZSLOT: at most 3 Azahar instances (PM_AZ_SLOTS, max 3) run at once on this host. A slot is a flock on the file
+# <AZSLOT_DIR>/slot<k>.lock (default /tmp/pm_azahar_slots, the same path for every worktree). The lock is held by the shell that
+# took it; it is freed when that shell exits, however it exits (flock frees on process death). Sourced by 3ds/run_azahar.sh and
+# by the host test 3ds/tests/azslot/run.sh:
+#   azslot_take      waits for a free slot (status line on stderr every 30 s: "waiting for azahar slot"), sets AZ_SLOT (1..N)
+#   azslot_release   frees the slot this shell took
+#   azslot_fd <k>    the file descriptor of slot k (6 + k: 7, 8, 9; dash parses one-digit fds only)
+# AZSLOT_DIR overrides the folder. The wait does not count toward any run cap: the caller starts its clock after azslot_take.
+
+AZSLOT_DIR=${PM_AZSLOT_DIR:-/tmp/pm_azahar_slots}
+
+azslot_n() {
+    n=${PM_AZ_SLOTS:-3}
+    [ "$n" -gt 3 ] 2>/dev/null && n=3
+    [ "$n" -lt 1 ] 2>/dev/null && n=1
+    echo "$n"
+}
+
+azslot_fd() { echo $((6 + $1)); } # dash takes one-digit fd numbers only: slots 1..3 are fd 7..9
+
+azslot_take() {
+    mkdir -p "$AZSLOT_DIR" || return 1
+    AZ_SLOT_N=$(azslot_n)
+    waited=0
+    while :; do
+        k=1
+        while [ "$k" -le "$AZ_SLOT_N" ]; do
+            fd=$(azslot_fd "$k")
+            eval "exec $fd>\"\$AZSLOT_DIR/slot$k.lock\"" || return 1
+            if flock -n "$fd"; then
+                AZ_SLOT=$k
+                return 0
+            fi
+            eval "exec $fd>&-"
+            k=$((k + 1))
+        done
+        if [ $((waited % 30)) -eq 0 ]; then
+            echo "waiting for azahar slot (all $AZ_SLOT_N busy, waited $waited s)" >&2
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+azslot_release() {
+    [ -n "${AZ_SLOT:-}" ] || return 0
+    eval "exec $(azslot_fd "$AZ_SLOT")>&-"
+    AZ_SLOT=""
+}
