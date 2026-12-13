@@ -760,7 +760,7 @@ void appendGfx_animator(ModelAnimator* animator) {
         nd_val_seg(gAnimVtxSegment, VIRTUAL_TO_PHYSICAL(animator->baseAddr));
     }
 
-    gDisplayContext->matrixStack[gMatrixListPos] = animator->mtx;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &animator->mtx);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
     //TODO find better match
