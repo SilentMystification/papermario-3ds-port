@@ -274,7 +274,7 @@ API_CALLABLE(RoomVisibilityToggleImpl) {
     } else {
         alpha = 255 - script->functionTemp[1];
     }
-    mdl_set_shroud_tint_params(0, 0, 0, alpha);
+    mdl_set_room_shroud_amt(alpha); /* WINBG2: not ShroudTintAmt, the sky reads that (background.c) */
     r = door->bgColor[0] * (255 - alpha) / 255;
     g = door->bgColor[1] * (255 - alpha) / 255;
     b = door->bgColor[2] * (255 - alpha) / 255;

@@ -990,8 +990,7 @@ void render_npcs(void) {
                 renderTaskPtr->renderMode = npc->renderMode;
 
                 if (npc->flags & NPC_FLAG_HIDING) {
-                    u8 r, g, b, a;
-                    mdl_get_shroud_tint_params(&r, &g, &b, &a);
+                    u8 a = mdl_get_model_shroud_amt();
                     npc->hideAlpha = 255 - a;
                 } else {
                     npc->hideAlpha = 255;

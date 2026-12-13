@@ -16,7 +16,7 @@ API_CALLABLE(N(UpdateHouseShowHide)) {
     if (isInitialCall) {
         mdl_group_set_custom_gfx(script->varTable[1], CUSTOM_GFX_NONE, ENV_TINT_SHROUD, true);
         script->functionTemp[0] = 0;
-        mdl_get_shroud_tint_params(&r, &g, &b, &a);
+        a = mdl_get_model_shroud_amt(); /* WINBG2: model amount (room ramp included) */
         if ((script->varTable[0] == 0 && a == 255) || (script->varTable[0] == 1 && a == 0)) {
             return ApiStatus_DONE2;
         }
