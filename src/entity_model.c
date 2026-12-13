@@ -32,6 +32,7 @@ BSS s32 entity_fog_dist_max;
 #include "nd_tx.h"
 #include "nd_val.h"
 #include "nd_xf.h"
+#include "pm_interp_fi.h"
 #define EM_RM(l) ND_RM_REC(l)
 static void em_tail(int fog, int comb) { /* S5EMDL2: ClearGeometryMode(G_LIGHTING) and the combine; fog: with the fog values first */
     if (fog) {
@@ -352,7 +353,7 @@ void appendGfx_entity_model(EntityModel* model) {
         entRec[6] = 0;
         entRec[7] = 0;
     }
-    gDisplayContext->matrixStack[gMatrixListPos] = model->transform;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &model->transform);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     if (!(model->flags & ENTITY_MODEL_FLAG_USE_IMAGE)) {
         if (!(model->flags & ENTITY_MODEL_FLAG_10000)) {
@@ -485,7 +486,7 @@ void appendGfx_entity_model(EntityModel* model) {
         make_entity_model_mtx_flipZ(mtx2);
         guMtxCatF(mtx, mtx2, mtx);
         guMtxF2L(mtx, &model->transform);
-        gDisplayContext->matrixStack[gMatrixListPos] = model->transform;
+        pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &model->transform);
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
         nd_rec_ent_draw(model->gfx.displayList, (model->vertexArray != nullptr) ? (u32)D_80154374 : 0u,
                         (model->vertexArray != nullptr) ? (u32)VIRTUAL_TO_PHYSICAL(model->vertexArray) : 0u, 0); /* NMDL6: the reflect draw takes the producer of the main draw (the words of entRec[2], entRec[3], :348) */
@@ -680,7 +681,7 @@ void draw_entity_model_E(s32 modelIdx, Mtx* transformMtx) {
 
     model->transform = *transformMtx;
     model->vertexArray = nullptr;
-    gDisplayContext->matrixStack[gMatrixListPos] = model->transform;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &model->transform);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     if (!(model->flags & ENTITY_MODEL_FLAG_USE_IMAGE)) {
         switch (entity_fog_enabled && !(model->flags & ENTITY_MODEL_FLAG_FOG_DISABLED)) {
@@ -782,7 +783,7 @@ void draw_entity_model_E(s32 modelIdx, Mtx* transformMtx) {
         make_entity_model_mtx_flipZ(mtx2);
         guMtxCatF(mtx, mtx2, mtx);
         guMtxF2L(mtx, &model->transform);
-        gDisplayContext->matrixStack[gMatrixListPos] = model->transform;
+        pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &model->transform);
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
         nd_rec_ent_draw(model->gfx.displayList, entSeg, entArr, 0);
     } else {

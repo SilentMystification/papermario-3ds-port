@@ -2262,7 +2262,7 @@ void mdl_update_transform_matrices(void) {
                     // copy matrix from previous DisplayContext stack to current one
                     curMtx = model->finalMtx;
                     model->finalMtx = &gDisplayContext->matrixStack[gMatrixListPos++];
-                    *model->finalMtx = *curMtx;
+                    pm_interp_copy(model->finalMtx, curMtx);
                 } else {
                     // transform matrix is not changed, have gfx build with saved matrix
                     model->finalMtx = &model->savedMtx;
@@ -2323,7 +2323,7 @@ void mdl_update_transform_matrices(void) {
                     // copy matrix from previous DisplayContext stack to current one
                     curMtx = mtg->finalMtx;
                     mtg->finalMtx = &gDisplayContext->matrixStack[gMatrixListPos++];
-                    *mtg->finalMtx = *curMtx;
+                    pm_interp_copy(mtg->finalMtx, curMtx);
                 } else {
                     // transform matrix is not changed, have gfx build with saved matrix
                     mtg->finalMtx = &mtg->savedMtx;

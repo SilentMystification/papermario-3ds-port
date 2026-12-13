@@ -1801,7 +1801,7 @@ static void spmove_tick(unsigned f) { static int st = -1, n, q[3], qi; static un
     if (f - f0 < 30u) return;
     pm_spm_cen(k++, f, bs, 0); f0 = f; if (++st < 5) return;
     pm_log_prof_line("spmove: end %d f%u", q[qi], f); if (++qi < n) { st = 1; return; }
-    pm_log_prof_line("spmove: done f%u", f); st = 9; }
+    pm_log_prof_line("spmove: done f%u", f); st = 9; if (pm_debug_has("spmend")) boss_end("spmend switch"); }
 static void battle_hooks(unsigned f) {
     spmove_tick(f); /* SPM0 */
     encwarp_tick(f);
@@ -1989,6 +1989,16 @@ static void bosstest_hook(unsigned f) {
     }
 }
 
+/* WINBG1 test switch shroudlog: the shroud amount (model.c ShroudTintAmt) at the battle edges */
+static void shroud_tick(void) {
+    static int on = -1, inb; static u8 left; u8 r, g, b, a;
+    if (on < 0) on = pm_debug_has("shroudlog");
+    if (!on) return;
+    mdl_get_shroud_tint_params(&r, &g, &b, &a);
+    if (get_game_mode() == GAME_MODE_BATTLE) { if (!inb) pm_log("btlshroud enter f%u amt %u", pm_frame_count(), (unsigned)a); inb = 1; left = a; return; }
+    if (inb && get_game_mode() == GAME_MODE_WORLD) { inb = 0; pm_log("btlshroud exit f%u left %u now %u", pm_frame_count(), (unsigned)left, (unsigned)a); }
+}
+
 extern int pm_stretch;
 void pm_warp_tick(unsigned frame) {
     pm_statehash(frame); /* MA1 step 0: runs in every scene, also without warp */
@@ -2022,6 +2032,7 @@ void pm_warp_tick(unsigned frame) {
     unsigned f = frame - (unsigned)scene_f0;
     pm_sweep_tick(f); /* SWEEP: markers and end of one item of the full sweep (pm_sweep.c, switch sweep=<name>) */
     battle_hooks(f);
+    shroud_tick();
     livewarp_hook(f); /* WARPFIX test switch */
     modewarp_hook(f); /* WARPQ test switch */
     fswarp_hook(f); /* WARPFIX2 test switch */

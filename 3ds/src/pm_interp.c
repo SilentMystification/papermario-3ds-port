@@ -213,5 +213,20 @@ void pm_interp_record(float mf[4][4], void* m) {
     memcpy(l->mf, mf, sizeof(l->mf));
 }
 
+/* IMOV1: dst = *src for an Mtx that the walker loads. The copy records a leaf for dst with the unpacked src. */
+void pm_interp_copy(void* dst, const void* src) {
+    memcpy(dst, src, sizeof(Mtx));
+    if (!recording) return;
+    const u32* w = (const u32*)src;
+    float mf[4][4];
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 4; c++) {
+            const int i = r * 2 + (c >> 1); const unsigned sh = (c & 1) ? 0u : 16u;
+            const s16 ip = (s16)((w[i] >> sh) & 0xffffu); const u16 fp = (u16)((w[i + 8] >> sh) & 0xffffu);
+            mf[r][c] = (float)(s32)(((u32)(s32)ip << 16) | fp) * (1.f / 65536.f);
+        }
+    pm_interp_record(mf, dst);
+}
+
 unsigned pm_interp_node_id(int i) { return (i >= 0 && i < nnode) ? nodes[i].id : 0u; } /* GD1: iocc host test */
 int pm_interp_node_n(void) { return nnode; }

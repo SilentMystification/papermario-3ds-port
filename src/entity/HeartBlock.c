@@ -9,6 +9,7 @@ ND_PSO_DESC(pe_HeartBlock_69, 0xfcffb3ff, 0xff2cfe7f, 0x1e08acf0, 0x00504358, 0x
 #include "nd_val.h"
 #include "nd_xf.h"
 #include "nd_st.h"
+#include "pm_interp_fi.h"
 
 extern EntityModelScript Entity_HeartBlockContent_RenderScriptIdle;
 extern EntityModelScript Entity_HeartBlockContent_RenderScriptAfterHit;
@@ -50,7 +51,7 @@ void entity_HeartBlockContent__setupGfx(s32 entityIndex, NdLst arg1) {
 
     guRotateF(sp18, entity_HeartBlockContent_get_previous_yaw(data, 2), 0.0f, 1.0f, 0.0f);
     guMtxF2L(sp18, &data->unk_58);
-    gDisplayContext->matrixStack[gMatrixListPos] = data->unk_58;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->unk_58);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     nd_pso_rm(AA_EN | Z_CMP | IM_RD | CVG_DST_SAVE | ZMODE_OPA | FORCE_BL | GBL_c1(G_BL_CLR_IN, G_BL_A_IN, G_BL_CLR_MEM, G_BL_1MA), AA_EN | Z_CMP | IM_RD | CVG_DST_SAVE | ZMODE_OPA | FORCE_BL | GBL_c2(G_BL_CLR_IN, G_BL_A_IN, G_BL_CLR_MEM, G_BL_1MA));
     nd_draw_list(dlist, pe_HeartBlock_54);
@@ -65,7 +66,7 @@ void entity_HeartBlockContent__setupGfx(s32 entityIndex, NdLst arg1) {
 
     guRotateF(sp18, entity_HeartBlockContent_get_previous_yaw(data, 3), 0.0f, 1.0f, 0.0f);
     guMtxF2L(sp18, &data->unk_98);
-    gDisplayContext->matrixStack[gMatrixListPos] = data->unk_98;
+    pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->unk_98);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     nd_pso_rm(AA_EN | Z_CMP | IM_RD | CVG_DST_SAVE | ZMODE_OPA | FORCE_BL | GBL_c1(G_BL_CLR_IN, G_BL_A_IN, G_BL_CLR_MEM, G_BL_1MA), AA_EN | Z_CMP | IM_RD | CVG_DST_SAVE | ZMODE_OPA | FORCE_BL | GBL_c2(G_BL_CLR_IN, G_BL_A_IN, G_BL_CLR_MEM, G_BL_1MA));
     nd_draw_list(dlist, pe_HeartBlock_69);

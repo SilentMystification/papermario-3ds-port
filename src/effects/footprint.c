@@ -3,6 +3,7 @@
 #include "nd_gtab.h"
 #include "nd_val.h"
 #include "nd_xf.h"
+#include "pm_interp_fi.h"
 
 NDN_DECL(D_09000240_32FD90);
 
@@ -128,7 +129,7 @@ void footprint_appendGfx(void* effect) {
         if (part->alive) {
             NdLst dlist = NDN(D_09000240_32FD90);
 
-            gDisplayContext->matrixStack[gMatrixListPos] = part->mtx;
+            pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &part->mtx);
 
             nd_val_prim(0, 0, 112, 96, 24, part->alpha);
             nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);

@@ -12709,6 +12709,34 @@
       ]
     },
     {
+      "name": "room_btl_shroud",
+      "status": "unverified",
+      "reason": "WINBG1: a battle that starts in a room keeps the room shroud after it ends. Seeded fault on the unfixed tree: exit line shows left 0 now 0.",
+      "subject": "kmr_20 room (preset yard), walk to the battle start (pos_300:30:-76, go_240_-76_100), battle with the spmove switch: the shroud amount (model.c ShroudTintAmt) at battle start and at the first world frame after the battle.",
+      "proves": "WINBG1: the room shroud (255 in the room) is restored at the battle end (btl_restore_world_cameras saves and restores it).",
+      "debug": "preset=yard padscript=wait140,pos_300:30:-76,go_240_-76_100,A,wait260 battle battlef=560 spmove=0 spmend shroudlog profdisk=1 loglevel=debug",
+      "until": "btlshroud exit f\\d+",
+      "cap": 45,
+      "deadline": 30,
+      "first_marker": "warp: kmr_20 entry 4",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "btlshroud_enter",
+          "regex": "btlshroud enter f\\d+ amt 255"
+        },
+        {
+          "name": "spmove_done",
+          "regex": "spmove: done f\\d+"
+        },
+        {
+          "name": "btlshroud_exit",
+          "regex": "btlshroud exit f\\d+ left 0 now 255"
+        }
+      ]
+    },
+    {
       "name": "xfer_door_kmr20_ndm",
       "status": "unverified",
       "reason": "DOORHITCH gate: ndmcheck over the first kmr_20 door (boot in the yard, enter and exit). Long measurement: ndmcheck draws every model record twice and compares, so the yard runs at about 5 steps per second in Azahar (a 45 s run did not reach f300); the f300 lines need about 70 s. Cap 90 s.",
