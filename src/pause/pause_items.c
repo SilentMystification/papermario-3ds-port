@@ -233,7 +233,8 @@ void pause_items_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
             for (itemIndex = 0; itemIndex < page->count; itemIndex++) {
                 itemID = gPauseItemsItemIDs[page->startIndex + itemIndex];
                 isSelected = false;
-                if (itemID == ITEM_INVALID) {
+                /* KEYICON3: ITEM_NONE (0) has hudElemID Present (item_table.yaml None). An unresolved slot draws nothing. */
+                if (itemID == ITEM_INVALID || itemID == ITEM_NONE) {
                     continue;
                 }
 
@@ -284,12 +285,17 @@ void pause_items_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
                 }
 
                 if (i == 1) {
-                    itemIcon = iconIDs[totalItemIndex];
-                    hud_element_clear_flags(itemIcon, HUD_ELEMENT_FLAG_DROP_SHADOW);
-                    hud_element_set_flags(itemIcon, HUD_ELEMENT_FLAG_FILTER_TEX);
+                    /* KEYICON3: the flags are set on the element that is drawn. The empty-list icon is HID 19, which has its own
+                     * script and flags, so it gets its own reset (it was cleared on the slot icon before). */
                     if (isNone) {
                         itemIcon = gPauseItemsHIDs[19];
+                        hud_element_set_script(itemIcon, gPauseItemsHudScripts[19]);
+                        hud_element_clear_flags(itemIcon, HUD_ELEMENT_FLAG_DROP_SHADOW);
+                        hud_element_set_flags(itemIcon, HUD_ELEMENT_FLAG_FILTER_TEX);
                     } else {
+                        itemIcon = iconIDs[totalItemIndex];
+                        hud_element_clear_flags(itemIcon, HUD_ELEMENT_FLAG_DROP_SHADOW);
+                        hud_element_set_flags(itemIcon, HUD_ELEMENT_FLAG_FILTER_TEX);
                         if (isSelected) {
                             hud_element_set_flags(itemIcon, HUD_ELEMENT_FLAG_DROP_SHADOW);
                             gPauseCurrentDescIconScript = gItemHudScripts[gItemTable[itemID].hudElemID].enabled;

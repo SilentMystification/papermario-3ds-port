@@ -2375,6 +2375,10 @@ void hud_element_set_script(s32 id, HudScript* anim) {
     hudElement->uniformScale = 1.0f;
     hudElement->flags &= ~(HUD_ELEMENT_FLAG_SCALED | HUD_ELEMENT_FLAG_TRANSPARENT | HUD_ELEMENT_FLAG_RESIZING | HUD_ELEMENT_FLAG_REPEATED);
     hudElement->flags &= ~(HUD_ELEMENT_FLAG_FMT_CI4 | HUD_ELEMENT_FLAG_FMT_IA8 | HUD_ELEMENT_FLAG_CUSTOM_SIZE | HUD_ELEMENT_FLAG_MEMOFFSET);
+    /* KEYICON3: flags a script sets through its own ops are script state. Clear them here, so the new script starts from its
+     * defaults. INVISIBLE, FLIPX, FLIPY and ANTIALIASING are script-owned; DISABLED, HIDDEN, FILTER_TEX and DROP_SHADOW belong
+     * to the caller (8a860_len_3f30.c:429 sets DISABLED; pause_items.c sets FILTER_TEX and DROP_SHADOW each draw). */
+    hudElement->flags &= ~(HUD_ELEMENT_FLAG_INVISIBLE | HUD_ELEMENT_FLAG_FLIPX | HUD_ELEMENT_FLAG_FLIPY | HUD_ELEMENT_FLAG_ANTIALIASING);
     hud_element_load_script(hudElement, anim);
 
     while (hud_element_update(hudElement) != 0) {}
