@@ -194,6 +194,8 @@ void draw_coin_sparkles(ItemEntity* item) {
     ifxImg.xOffset = -item->sparkleWidth / 2;
     ifxImg.yOffset = item->sparkleHeight / 2;
     ifxImg.alpha = 255;
+    /* BOX3: instance 0 is shared; the last user's flags (IMGFX_FLAG_400 coverage alpha from speech_bubble/inspect_icon, SKIP_ZBUF) stayed and drew the sparkle quad as a box. Reset to the default state first. */
+    imgfx_update(0, IMGFX_CLEAR, 0, 0, 0, 0, 0);
     imgfx_appendGfx_component(0, &ifxImg, 0, spD8);
 
     nd_xf_pop(G_MTX_MODELVIEW);
