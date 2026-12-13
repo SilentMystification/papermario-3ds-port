@@ -328,7 +328,7 @@ void pm_dump_scripts(void) {
 /* S30b: all 421 maps are linked, the GotoMap guard is gone. The wraps log the map change (warp hook, shot mode, data probe). */
 /* MAPX-4: post the Yay0 decode of the target map's shape and hit (the names load_map_by_IDs builds, world.c) to the core-1 prefetch. */
 static void map_prefetch(void) {
-    extern void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl, unsigned sdec, const char* hit, const unsigned char* hsrc, unsigned hcl, unsigned hdec);
+    extern void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl, unsigned sdec, const char* hit, const unsigned char* hsrc, unsigned hcl, unsigned hdec, const char* bg, const unsigned char* bsrc, unsigned bcl, unsigned bdec);
     s32 a = gGameStatusPtr->areaID, m = gGameStatusPtr->mapID;
     if (a < 0 || a >= (s32)ARRAY_COUNT(gAreas) || m < 0 || m >= gAreas[a].mapCount) return;
     char sn[24], hn[24];
@@ -342,34 +342,90 @@ static void map_prefetch(void) {
         src[i] = pm_rom_ptr(off, cl);
         dec[i] = dl; clen[i] = cl;
     }
-    pm_prefetch_post(sn, src[0], clen[0], dec[0], hn, src[1], clen[1], dec[1]);
+    pm_prefetch_post(sn, src[0], clen[0], dec[0], hn, src[1], clen[1], dec[1], NULL, NULL, 0, 0);
     { extern void pm_prefetch_files(const char* shape); pm_prefetch_files(sn); } /* MTX2; MTX7: the .nds header, .seam and .dlc reads are posted with the shape at the fade start, not at the first covered step:
      * 4 idle steps were too short for the lowest-priority prefetch thread, and the load waited up to 342 ms in pm_pf_fopen (xfer2 seam) */
 }
-/* BTLWIPE F5: post the Yay0 decode of the battle stage's shape and hit when the star wipe has closed (PRE_BATTLE_LOAD, encounter.c, the
+/* BTLWIPE F5: post the Yay0 decode of the battle stage's shape, hit and background when the star wipe has closed (PRE_BATTLE_LOAD, encounter.c, the
  * first step with the screen black), about 16 steps before BTL_SUBSTATE_NORMAL_START_INIT decodes them (btl_states_actions.c). Not at the
  * start of the wipe: the decode is one long call without a system call, and Azahar did not switch core 1 back to the logic thread inside
  * it (the longest wipe step went 4.0 -> 28.3 ms). battleID and stageID are the ones PRE_BATTLE_LOAD gives
  * load_battle and set_battle_stage (no formation override there); the stage is the one load_battle_section and that state pick. The
- * battle area tables are linked (static). */
-void pm_btl_prefetch(s32 battleID, s32 stageID) {
-    extern void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl, unsigned sdec, const char* hit, const unsigned char* hsrc, unsigned hcl, unsigned hdec);
+ * battle area tables are linked (static). BTLPF: the stage background (stage->bg) is posted too (it was decoded on the game thread). */
+static Stage* btl_stage_of(s32 battleID, s32 stageID) {
     u32 area = UNPACK_BTL_AREA(battleID), idx = UNPACK_BTL_INDEX(battleID);
-    if (area >= (u32)ARRAY_COUNT(gBattleAreas)) return;
+    if (area >= (u32)ARRAY_COUNT(gBattleAreas)) return NULL;
     BattleArea* ba = &gBattleAreas[area];
     Battle* battle = ba->battles ? &(*ba->battles)[idx] : NULL;
     Stage* stage = stageID >= 0 && ba->stages ? (*ba->stages)[stageID].stage : battle ? battle->stage : NULL;
-    if (!stage || !stage->shape) return;
-    const char* nm[2] = { stage->shape, stage->hit };
-    const unsigned char* src[2] = { NULL, NULL };
-    u32 dec[2] = { 0, 0 }, clen[2] = { 0, 0 };
-    for (int i = 0; i < 2; i++) {
+    return stage && stage->shape ? stage : NULL;
+}
+/* BTLPF: the shape file reads (.nds header, .seam, .dlc) of the battle stage, posted when the encounter starts (PRE_BATTLE_INIT, before the
+ * wipe), so pm_dlc_preload (the first shape decode of the battle, game thread) takes them from memory. Before this, the battle read them with fopen on the game thread. */
+/* BTLSTG: the battle's staged assets, planned at the encounter start with the files: the area section bytes (load_battle_section dma_copy)
+ * and the decoded sprite of each formation actor part (spr_load_npc_sprite: the sprite index is the high half of the status-1 anim, the
+ * same index spr_load_sprite gets as idx = sprite index - 1). The ROM sizes come from the resident ROM image (pm_rom_ptr); a NULL there
+ * plans nothing for that asset, and the loader reads ROM itself. */
+extern s32 SpriteDataHeader[3];
+s32 get_npc_anim_for_status(AnimID* animations, s32 statusKey);
+void pm_bs_begin(void); void pm_bs_add(int kind, unsigned key, unsigned src, unsigned clen, unsigned dec); void pm_bs_submit(void);
+static unsigned btl_be32(const unsigned char* p) { return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3]; }
+static void btl_stage_sprite(s32 spriteIndex) {
+    unsigned idx = (unsigned)spriteIndex - 1u, base = (unsigned)SpriteDataHeader[2];
+    const unsigned char* ent = pm_rom_ptr(base + idx * 4u, 8);
+    if (!ent) return;
+    unsigned e0 = btl_be32(ent), e1 = btl_be32(ent + 4);
+    unsigned clen = (e1 - e0 + 7u) & ~7u;
+    if (e1 < e0 || clen < 16u || clen > 0x40000u) return;
+    const unsigned char* hdr = pm_rom_ptr(base + e0, 8);
+    if (!hdr) return;
+    unsigned dec = btl_be32(hdr + 4);
+    if (dec < 16u || dec > 0x40000u) return;
+    pm_bs_add(1, idx, base + e0, clen, dec);
+}
+void pm_btl_prefetch_files(s32 battleID, s32 stageID) {
+    extern void pm_prefetch_files(const char* shape);
+    u32 area = UNPACK_BTL_AREA(battleID), idx = UNPACK_BTL_INDEX(battleID);
+    Stage* stage = btl_stage_of(battleID, stageID);
+    if (stage) pm_prefetch_files(stage->shape);
+    if (area >= (u32)ARRAY_COUNT(gBattleAreas)) return;
+    BattleArea* ba = &gBattleAreas[area];
+    pm_bs_begin();
+    if (ba->dmaStart && ba->dmaEnd && ba->dmaEnd > ba->dmaStart) {
+        unsigned st = (unsigned)(uintptr_t)ba->dmaStart, len = (unsigned)((u8*)ba->dmaEnd - (u8*)ba->dmaStart);
+        pm_bs_add(0, st, st, len, len);
+    }
+    Battle* battle = ba->battles ? &(*ba->battles)[idx] : NULL;
+    if (battle && battle->formation) {
+        for (s32 r = 0; r < battle->formationSize; r++) {
+            ActorBlueprint* actor = (*battle->formation)[r].actor;
+            if (!actor || !actor->partsData) continue;
+            for (s32 p = 0; p < actor->partCount; p++) {
+                ActorPartBlueprint* part = &actor->partsData[p];
+                if (!part->idleAnimations) continue;
+                s32 spr = (get_npc_anim_for_status((AnimID*)part->idleAnimations, 1) >> 16) & 0x7FFF;
+                if (spr) btl_stage_sprite(spr);
+            }
+        }
+    }
+    pm_bs_submit();
+}
+/* BTLSTG: PRE_BATTLE_LOAD (the wipe is closed): a retry of the slots that had no memory at the plan. */
+void pm_btl_stage_retry(void) { extern void pm_bs_retry(void); pm_bs_retry(); }
+void pm_btl_prefetch(s32 battleID, s32 stageID) {
+    extern void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl, unsigned sdec, const char* hit, const unsigned char* hsrc, unsigned hcl, unsigned hdec, const char* bg, const unsigned char* bsrc, unsigned bcl, unsigned bdec);
+    Stage* stage = btl_stage_of(battleID, stageID);
+    if (!stage) return;
+    const char* nm[3] = { stage->shape, stage->hit, stage->bg };
+    const unsigned char* src[3] = { NULL, NULL, NULL };
+    u32 dec[3] = { 0, 0, 0 }, clen[3] = { 0, 0, 0 };
+    for (int i = 0; i < 3; i++) {
         u32 off, cl, dl;
         if (!nm[i] || !find_asset(nm[i], &off, &cl, &dl)) continue;
         src[i] = pm_rom_ptr(off, cl);
         dec[i] = dl; clen[i] = cl;
     }
-    pm_prefetch_post(nm[0], src[0], clen[0], dec[0], nm[1] ? nm[1] : "", src[1], clen[1], dec[1]);
+    pm_prefetch_post(nm[0], src[0], clen[0], dec[0], nm[1] ? nm[1] : "", src[1], clen[1], dec[1], nm[2], src[2], clen[2], dec[2]);
 }
 extern void __real_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType);
 extern void __real_set_game_mode(s16 mode);

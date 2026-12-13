@@ -1387,6 +1387,7 @@ void update_encounters_pre_battle(void) {
                 return;
             }
 
+            { extern void pm_btl_prefetch_files(s32 battleID, s32 stageID); pm_btl_prefetch_files(currentEncounter->curEncounter->battle, currentEncounter->curEncounter->stage); } /* BTLPF: the stage's shape files are read on core 1 from the encounter start, before the wipe */
             { extern void pm_xfer_btl_begin(void); pm_xfer_btl_begin(); } /* BTLWIPE: the xfer battle line starts with the star wipe */
             // start battle music
             if (currentEncounter->songID <= AU_SONG_NONE) {
@@ -1418,6 +1419,7 @@ void update_encounters_pre_battle(void) {
             if (currentEncounter->battleStartCountdown == 10) { /* BTLWIPE F5: the wipe is closed: the stage shape and hit decode on core 1 (the ids below) */
                 extern void pm_btl_prefetch(s32 battleID, s32 stageID);
                 pm_btl_prefetch(currentEncounter->curEncounter->battle, currentEncounter->curEncounter->stage);
+                { extern void pm_btl_stage_retry(void); pm_btl_stage_retry(); } /* BTLSTG: the slots that had no memory at the plan */
             }
             // delay before loading the battle
             if (currentEncounter->battleStartCountdown != 0) {

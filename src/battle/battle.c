@@ -126,11 +126,20 @@ void func_80072BCC(s32 arg0) {
     D_800DC4F8 = arg0;
 }
 
+/* BTLSTG: the area section comes from the core-1 staging when a slot holds it (pm_prefetch.c, planned at the encounter start), else dma_copy reads it. */
+static void btl_area_dma(BattleArea* battleArea) {
+    extern int pm_bs_area_take(unsigned start, unsigned len, void* dst);
+    unsigned len = (unsigned)((u8*)battleArea->dmaEnd - (u8*)battleArea->dmaStart);
+    if (!pm_bs_area_take((unsigned)(unsigned long)battleArea->dmaStart, len, battleArea->dmaDest)) {
+        dma_copy(battleArea->dmaStart, battleArea->dmaEnd, battleArea->dmaDest);
+    }
+}
+
 void load_battle_section(void) {
     BattleArea* battleArea = &gBattleAreas[UNPACK_BTL_AREA(gCurrentBattleID)];
     s32 battleIdx = UNPACK_BTL_INDEX(gCurrentBattleID);
 
-    dma_copy(battleArea->dmaStart, battleArea->dmaEnd, battleArea->dmaDest);
+    btl_area_dma(battleArea);
 
     gCurrentBattlePtr = &(*battleArea->battles)[battleIdx];
 
