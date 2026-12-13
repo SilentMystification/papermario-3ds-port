@@ -168,6 +168,7 @@ SpriteAnimData* spr_load_sprite(s32 idx, s32 isPlayerSprite, s32 useTailAlloc) {
     s32** palettes;
     extern unsigned pm_ticks(void);
     unsigned dp_t0 = pm_ticks();
+    extern unsigned char* pm_bs_sprite_claim(s32 idx, unsigned* dec);
 
     if (isPlayerSprite) {
         base = SpriteDataHeader[1];
@@ -191,52 +192,66 @@ SpriteAnimData* spr_load_sprite(s32 idx, s32 isPlayerSprite, s32 useTailAlloc) {
         { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
         return nullptr;
     }
-    data = general_heap_malloc(compressedSize);
-    if (data == nullptr) {
-        extern void pm_log(const char* fmt, ...); extern void pm_log_e(const char* fmt, ...); extern void pm_log_w(const char* fmt, ...); extern void pm_log_d(const char* fmt, ...);
-        pm_log_d("spr %d heap %d", idx, compressedSize);
-        { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
-        return nullptr;
-    }
-    nuPiReadRom(base + spr_asset_entry[0], data, compressedSize);
-
-    /* Leave the Yay0 header big-endian. The decoder reads it that way. */
-    {
-        s32 destSize = spr_be32((u8*)data + 4);
-        if (destSize < 16 || destSize > 0x40000) {
-            extern void pm_log(const char* fmt, ...); extern void pm_log_e(const char* fmt, ...); extern void pm_log_w(const char* fmt, ...); extern void pm_log_d(const char* fmt, ...);
-            static int once;
-            if (once < 4) {
-                once++;
-                pm_log_d("spr %d yay0 %08x dest %d", idx, ((u32*)data)[0], destSize);
-            }
-            general_heap_free(data);
-            { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
-            return nullptr;
-        }
-        if (useTailAlloc) {
-            animData = _heap_malloc_tail(&heap_spriteHead, destSize);
-        } else {
-            animData = _heap_malloc(&heap_spriteHead, destSize);
-        }
+    unsigned sdec = 0; /* BTLSTG: a formation sprite staged on core 1 (pm_prefetch.c): its decoded bytes are copied, no ROM read or decode here */
+    unsigned char* sbuf = isPlayerSprite ? nullptr : pm_bs_sprite_claim(idx, &sdec);
+    if (sbuf) {
+        animData = useTailAlloc ? _heap_malloc_tail(&heap_spriteHead, sdec) : _heap_malloc(&heap_spriteHead, sdec);
         if (!animData) {
-            general_heap_free(data);
+            free(sbuf);
             { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
             return nullptr;
         }
+        memcpy(animData, sbuf, sdec);
+        free(sbuf);
+        spr_host_endian((u8*)animData, sdec);
+    } else {
+        data = general_heap_malloc(compressedSize);
+        if (data == nullptr) {
+            extern void pm_log(const char* fmt, ...); extern void pm_log_e(const char* fmt, ...); extern void pm_log_w(const char* fmt, ...); extern void pm_log_d(const char* fmt, ...);
+            pm_log_d("spr %d heap %d", idx, compressedSize);
+            { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
+            return nullptr;
+        }
+        nuPiReadRom(base + spr_asset_entry[0], data, compressedSize);
+
+        /* Leave the Yay0 header big-endian. The decoder reads it that way. */
         {
-            extern int pm_yay0_decode(const void* src, u32 src_len, void* dst, u32 dst_len);
-            if (!pm_yay0_decode(data, (u32)compressedSize, animData, (u32)destSize)) {
+            s32 destSize = spr_be32((u8*)data + 4);
+            if (destSize < 16 || destSize > 0x40000) {
                 extern void pm_log(const char* fmt, ...); extern void pm_log_e(const char* fmt, ...); extern void pm_log_w(const char* fmt, ...); extern void pm_log_d(const char* fmt, ...);
-                pm_log_e("spr %d decode fail %d", idx, destSize);
+                static int once;
+                if (once < 4) {
+                    once++;
+                    pm_log_d("spr %d yay0 %08x dest %d", idx, ((u32*)data)[0], destSize);
+                }
                 general_heap_free(data);
                 { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
                 return nullptr;
             }
+            if (useTailAlloc) {
+                animData = _heap_malloc_tail(&heap_spriteHead, destSize);
+            } else {
+                animData = _heap_malloc(&heap_spriteHead, destSize);
+            }
+            if (!animData) {
+                general_heap_free(data);
+                { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
+                return nullptr;
+            }
+            {
+                extern int pm_yay0_decode(const void* src, u32 src_len, void* dst, u32 dst_len);
+                if (!pm_yay0_decode(data, (u32)compressedSize, animData, (u32)destSize)) {
+                    extern void pm_log(const char* fmt, ...); extern void pm_log_e(const char* fmt, ...); extern void pm_log_w(const char* fmt, ...); extern void pm_log_d(const char* fmt, ...);
+                    pm_log_e("spr %d decode fail %d", idx, destSize);
+                    general_heap_free(data);
+                    { extern unsigned pm_dp_spr_n, pm_dp_spr_us; pm_dp_spr_n++; pm_dp_spr_us += (pm_ticks() - dp_t0) / 268u; }
+                    return nullptr;
+                }
+            }
+            spr_host_endian((u8*)animData, (u32)destSize);
         }
-        spr_host_endian((u8*)animData, (u32)destSize);
+        general_heap_free(data);
     }
-    general_heap_free(data);
 
     // swizzle raster array
     data = (s32**)animData->rastersOffset;
