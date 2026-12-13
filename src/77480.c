@@ -1560,6 +1560,14 @@ void appendGfx_player(void* data) {
         guTranslateF(sp60, playerStatus->pos.x, playerStatus->pos.y, playerStatus->pos.z);
         guMtxCatF(sp20, sp60, sp20);
 
+        { /* BOX0: debug switch shiver=<F>: the shiver starts at draw frame F (the drec frame counter) */
+            extern int pm_debug_value(const char* key, char* out, unsigned n); extern unsigned pm_frame_count(void);
+            extern void pm_log_evt(const char* fmt, ...); extern int atoi(const char* s);
+            static int shivF = -2;
+            if (shivF == -2) { char v[12]; shivF = pm_debug_value("shiver", v, sizeof v) ? atoi(v) : -1; }
+            if (shivF >= 0 && pm_frame_count() == (unsigned)shivF) { playerStatus->animFlags |= PA_FLAG_SHIVERING; pm_log_evt("shiver f%u", pm_frame_count()); }
+        }
+
         if (playerStatus->animFlags & PA_FLAG_SHIVERING) {
             playerStatus->animFlags = playerStatus->animFlags & ~PA_FLAG_SHIVERING;
             playerStatus->shiverTime = 22;

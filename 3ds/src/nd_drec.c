@@ -60,5 +60,13 @@ void nd_drec_write(FILE* f, const NdDrec* r) {
         fputs("\nix", f); for (i = 0; i < r->idx.n; i++) { if (!(i & 1u)) fputc(' ', f); fputc(hx[b[i] >> 4], f); fputc(hx[b[i] & 15u], f); }
         fputc('\n', f);
     }
+    if (r->vx && r->n == 72u) { /* SBK1 (switch drecvx): the texel bytes of the units of a 72-index draw (the super block beam windows), hex per unit */
+        static const char hx[] = "0123456789abcdef";
+        for (u = 0; u < 3; u++) if (r->tex[u].n > 0 && r->tex[u].n <= 32768u && !r->tex_gpu[u]) {
+            const unsigned char* b = (const unsigned char*)r->tex[u].p;
+            fprintf(f, "tx %u", (unsigned)u); for (i = 0; i < r->tex[u].n; i++) { if (!(i & 63u)) fputc(' ', f); fputc(hx[b[i] >> 4], f); fputc(hx[b[i] & 15u], f); }
+            fputc('\n', f);
+        }
+    }
     fprintf(f, "end\n");
 }

@@ -1,3 +1,4 @@
+OVERRIDE: the Core block of orchestrator_rules.md wins over this file: Haiku coders and Haiku mergers only, no oracle and no Opus unless the user asks in the chat, no coach or design oracle in SATURATE.
 # Chain duties (once a Haiku dispatcher agent; now the ORCHESTRATOR does these duties itself, no dispatcher agent). Edit in place.
 
 Chain: orchestrator (Sonnet, talks to the user) -> dispatcher (Haiku, general-purpose) -> coach oracles (Opus) -> coders (Haiku). The dispatcher also starts mergers (Haiku) and design oracles (Opus, no children).
@@ -20,7 +21,7 @@ EVENTS (act at once, no questions):
 2. A coach reports a fault, or the merger prints `MERGE FAILED`: send the orchestrator `FAULT`. Read postmerge_FAIL.txt through `sh 3ds/tools/postmerge_bg.sh --status` first. While postmerge_FAIL.txt exists hold merges.
 3. A coach asks for a decision only the user can make (an expected-diff gate, a console, a model upgrade): send the orchestrator `DECISION` with a default. Tell the coach to go on with the default.
 4. An interim notice (`waiting on its own background work`): ignore.
-5. A budget message (`no starts left`) after an oracle correction: the coach resets it once with `powershell -NoProfile -File 3ds/run_azahar.ps1 -ResetBudget <ROW>` run from build3ds/wt/<ROW>. A tool fault with an unknown cause gets a DESIGN oracle and a tool row (read build_pipeline.md first).
+5. A budget message (`no starts left`): the row continues as a NEW row id (new worktree and branch from the old tip, fresh budget). Nobody edits test_budget.csv or runs the reset script.
 6. Orders from the orchestrator (hold, resume, new pages): obey, then answer with one line.
 
 LIMITS: never push to a console. Never merge in your own context. Never write code. Never start an agent of another type. A coach that asks for more than its quota waits.

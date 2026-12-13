@@ -24,12 +24,17 @@ static EcKey ec_k[EC_KEYS];
 static int ec_n, ec_over;
 static unsigned ec_last_print = ~0u;
 
-int pm_effcen_on(void) { return PMDL("effcen"); }
+int pm_effcen_on(void) { return PMDL("effcen") || PMDL("taskcen"); }
 unsigned pm_effcen_t0(void) { return pm_ticks(); }
 
 void pm_effcen_task(const void* fn, const void* arg, unsigned t0) {
     unsigned f = pm_frame_count();
     unsigned ticks = pm_ticks() - t0;
+    if (PMDL("taskcen") && f >= 520u && f <= 710u && f % 4u == 0u) { /* SBK1 census: every render task of the frame (fn, effect id) */
+        int q, id = -1;
+        for (q = 0; q < 96; q++) if (gEffectInstances[q] && (const void*)gEffectInstances[q] == arg) { id = gEffectInstances[q]->effectID; break; }
+        pm_log("taskcen f%u fn %08x e%d", f, (unsigned)(uintptr_t)fn, id);
+    }
     int i, k;
     for (i = 0; i < ec_n && ec_k[i].fn != fn; i++) {}
     if (i == ec_n) {
