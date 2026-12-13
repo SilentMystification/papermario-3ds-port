@@ -181,6 +181,7 @@ void pause_items_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
     s32 selectedPosX, selectedPosY;
     s32 cursorOffsetX, cursorOffsetY;
     s32 msg2;
+    bool needFirst;
 
     style = DRAW_MSG_STYLE_MENU;
     palette = MSG_PAL_STANDARD;
@@ -212,6 +213,7 @@ void pause_items_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
     }
 
     totalItemIndex = 0;
+    needFirst = true;
     sp6C = baseX + X_VAR1;
     sp70 = baseY + Y_VAR3;
 
@@ -299,11 +301,7 @@ void pause_items_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
 
                     hud_element_set_render_pos(itemIcon, baseX + X_VAR2 + pause_items_scroll_offset_x(posX) + itemOffsetX,
                                                 baseY + Y_VAR4 + pause_items_scroll_offset_y(posY) + itemOffsetY);
-                    if (totalItemIndex == 0) {
-                        hud_element_draw_without_clipping(itemIcon);
-                    } else {
-                        hud_element_draw_next(itemIcon);
-                    }
+                    hud_element_draw_chained(itemIcon, &needFirst);
 
                     totalItemIndex++;
                 }

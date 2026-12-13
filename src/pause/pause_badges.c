@@ -348,6 +348,7 @@ void pause_badges_draw_bp_orbs(s32 orbState, s32 x, s32 y) {
 void pause_badges_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width, s32 height, s32 opacity, s32 darkening) {
     s32 pageIndex, i;
     s32 badgeIndex;
+    bool needFirst;
     s32 currentBadgeRow;
     s32 currentBadgeColumn;
     s32 style;
@@ -428,6 +429,7 @@ void pause_badges_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width
     nd_pso_scis(G_SC_NON_INTERLACE, x1, y1, x2, y2);
 
     badgeIndex = 0;
+    needFirst = true;
     for (i = 0; i < 3; i++) {
         for (pageIndex = 0; pageIndex < 20; pageIndex++) {
             iconIDs = gPauseBadgesIconIDs;
@@ -546,11 +548,7 @@ void pause_badges_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width
 
                     hud_element_set_render_pos(badgeIconElement, baseX + 107 + pause_badges_scroll_offset_x(posX) + badgeEntryOffsetX,
                                                 baseY + 23 + pause_badges_scroll_offset_y(posY) + badgeEntryOffsetY);
-                    if (badgeIndex == 0) {
-                        hud_element_draw_without_clipping(badgeIconElement);
-                    } else {
-                        hud_element_draw_next(badgeIconElement);
-                    }
+                    hud_element_draw_chained(badgeIconElement, &needFirst);
 
                     badgeIndex++;
                 }
