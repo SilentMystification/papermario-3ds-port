@@ -2,7 +2,8 @@
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_tx.h"
-ND_PSO_DESC(pe_got_item_outline_166, 0xfc309661, 0x552eff7f, 0x1e082cf0, 0x00504b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 0);
+/* OUTLINEA: oml alpha compare (bits 0-1) G_AC_THRESHOLD; was G_AC_NONE (0x50), so the IA texel alpha 0 drew as an opaque box. Decode: cyc 1CYCLE (omh bits 20-21 = 0), rm Z_CMP|IM_RD|CVG_DST_SAVE|ZMODE_XLU|FORCE_BL, no CVG_X_ALPHA. */
+ND_PSO_DESC(pe_got_item_outline_166, 0xfc309661, 0x552eff7f, 0x1e082cf0, 0x00504b51, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 0);
 #include "nd_val.h"
 #include "nd_xf.h"
 

@@ -942,6 +942,9 @@ void appendGfx_item_entity(void* data) {
         ND_RM_REC(Gfx_RM1_ALPHATEST);
     }
     nd_pso_geom_clr(G_CULL_BOTH | G_LIGHTING);
+    /* LEAK: the item draw sets its own cycle and alpha compare. draw_coin_sparkles leaves G_CYC_1CYCLE and G_AC_NONE, and a later item drew with them (box, no alpha test). */
+    nd_pso_cyc(G_CYC_1CYCLE);
+    nd_pso_alcmp(G_AC_THRESHOLD);
     nd_tex_on(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
     nd_pso_cc(G_CC_DECALRGBA, G_CC_DECALRGBA);
     nd_pso_persp(G_TP_PERSP);
@@ -1129,6 +1132,8 @@ void render_item_entities(void) {
                         pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &sp18);
                         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
+                        nd_pso_cyc(G_CYC_1CYCLE); /* LEAK: the popup icon is a 1-cycle draw; it set no cycle and inherited the coin's */
+                        nd_pso_alcmp(G_AC_THRESHOLD);
                         if (gSpriteShadingProfile->flags != 0) {
                             nd_draw_list(NDN(Gfx_RM2_ALPHATEST), ND_SELF);
                         } else {
