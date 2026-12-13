@@ -1,0 +1,32 @@
+{
+  "scenarios": [
+    {
+      "name": "pause_hudcache",
+      "status": "unverified",
+      "subject": "HUDCACHE census: the start menu (pause) opened, all six tabs stepped with R, the Items tab sub tab and the list stepped with dup, A and ddown, then B and START close the pause. The census line at the close gives the max raster and palette index and the max cache bytes of that pause session.",
+      "proves": "HUDCACHE: the pause battle table (pm_hud_aux_cache, MAX_HUD_CACHE_ENTRIES 192, capacity 0x1C000) holds the max entries and bytes of this walk, logged as hudcache pause f<frame> raster max N of 192 palette max N of 192 size max N of 114688.",
+      "debug": "preset=toad padscript=@pad_hudcache.txt hudcache loglevel=debug",
+      "until": "hudcache pause f\\d+ raster max",
+      "cap": 40,
+      "deadline": 20,
+      "first_marker": "warp: mac_00 entry 4",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "warp",
+          "regex": "warp: mac_00 entry 4"
+        },
+        {
+          "name": "pause mode",
+          "regex": "game mode 10 frame"
+        },
+        {
+          "name": "census line at the pause close",
+          "regex": "hudcache pause f\\d+ raster max (-?\\d+) of 192 palette max (-?\\d+) of 192 size max (\\d+) of 114688"
+        }
+      ],
+      "reason": "HUDCACHE census gate (measure only, no picture). The census line is the number; the log is also grepped for Assertion lines by hand (no event). Cap 40 s, deadline 20 s."
+    }
+  ]
+}

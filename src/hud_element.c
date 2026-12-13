@@ -122,6 +122,42 @@ BSS s32 FrameQuadIndex;
 
 void hud_element_setup_cam(void);
 
+/* HUDCACHE census (debug word hudcache): the battle table (pause menu) entries in use. Max raster and palette index and max cache
+ * bytes over one pause session; hud_element_census_pause logs them at the pause close and resets. The table holds MAX_HUD_CACHE_ENTRIES. */
+static s32 gHudCensusRasterMax = -1;
+static s32 gHudCensusPaletteMax = -1;
+static s32 gHudCensusSizeMax = 0;
+static s32 gHudCensusOn = -1;
+
+static void hud_census_note(s32 index, s32 isPalette, s32 size) {
+    if (gHudCensusOn < 0) {
+        extern int pm_debug_has(const char* key);
+        gHudCensusOn = pm_debug_has("hudcache") ? 1 : 0;
+    }
+    if (!gHudCensusOn) {
+        return;
+    }
+    if (isPalette) {
+        if (index > gHudCensusPaletteMax) gHudCensusPaletteMax = index;
+    } else {
+        if (index > gHudCensusRasterMax) gHudCensusRasterMax = index;
+    }
+    if (size > gHudCensusSizeMax) gHudCensusSizeMax = size;
+}
+
+void hud_element_census_pause(void) {
+    extern void pm_log_d(const char* fmt, ...);
+    extern unsigned pm_frame_count(void);
+    if (!gHudCensusOn) {
+        return;
+    }
+    pm_log_d("hudcache pause f%u raster max %d of %d palette max %d of %d size max %d of %d", pm_frame_count(), gHudCensusRasterMax,
+             MAX_HUD_CACHE_ENTRIES, gHudCensusPaletteMax, MAX_HUD_CACHE_ENTRIES, gHudCensusSizeMax, HudElemCacheCapacity / 2);
+    gHudCensusRasterMax = -1;
+    gHudCensusPaletteMax = -1;
+    gHudCensusSizeMax = 0;
+}
+
 void hud_element_load_script(HudElement* hudElement, HudScript* anim) {
     s32* pos = (s32*)anim;
     s32 raster;
@@ -197,6 +233,9 @@ void hud_element_load_script(HudElement* hudElement, HudScript* anim) {
                         ASSERT(capacity > *gHudElementCacheSize + HudElemSizes[preset].size);
                         nuPiReadRom((s32)icon_ROM_START + raster, entry->data, HudElemSizes[preset].size);
                         *gHudElementCacheSize += HudElemSizes[preset].size;
+                        if (gGameStatusPtr->context != CONTEXT_WORLD) {
+                            hud_census_note(i, 0, *gHudElementCacheSize);
+                        }
                         if (gGameStatusPtr->context == CONTEXT_WORLD) {
                             *pos = i;
                         } else {
@@ -233,6 +272,9 @@ void hud_element_load_script(HudElement* hudElement, HudScript* anim) {
                         ASSERT(capacity > *gHudElementCacheSize + 32);
                         nuPiReadRom((s32)icon_ROM_START + palette, entry->data, 32);
                         *gHudElementCacheSize += 32;
+                        if (gGameStatusPtr->context != CONTEXT_WORLD) {
+                            hud_census_note(i, 1, *gHudElementCacheSize);
+                        }
                         if (gGameStatusPtr->context == CONTEXT_WORLD) {
                             *pos = i;
                         } else {
