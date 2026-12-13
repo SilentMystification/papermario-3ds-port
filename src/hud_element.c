@@ -978,9 +978,12 @@ void hud_element_clear_cache(void) {
     for (i = 0; i < ARRAY_COUNT(*gHudElements); i++) {
         (*gHudElements)[i] = nullptr;
     }
-    if (gHudCensusOn > 0 && gGameStatusPtr->context != CONTEXT_WORLD) {
+    if (gGameStatusPtr->context != CONTEXT_WORLD) {
         extern void pm_log_d(const char* fmt, ...);
-        pm_log_d("hudcache clear battle table cap %d aux %d", HudElemCacheCapacity, HudElemAuxCache != nullptr);
+        extern int pm_debug_has(const char* key);
+        if (pm_debug_has("hudcache")) {
+            pm_log_d("hudcache clear battle table cap %d aux %d", HudElemCacheCapacity, HudElemAuxCache != nullptr);
+        }
     }
 
     HudElemCount = 0;
