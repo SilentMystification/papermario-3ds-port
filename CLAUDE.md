@@ -29,12 +29,12 @@ Orchestrator: read docs/handoff/orchestrator_rules.md at the start and after eve
 4. TOOL FAULTS STOP THE GATE: a base run that fails or hangs, an abnormal exit, a stale build, a shot copy failure, two runs
    that disagree. Hand back the exact output. Never skip a scene, change the base or reset the budget to pass. A base comes
    only from `bench.py base`: two equal runs, or a copy the tool makes (same inputs; or adopted at a merge from a byte-equal
-   row cmp, one full base per bench after 4 adoptions). Never copy or edit a base by hand. The orchestrator
-   resets a task's budget once per designer correction. Every compare is exact: one differing bit fails the
+   row cmp, one full base per bench after 4 adoptions). Never copy or edit a base by hand. A row out of budget continues as a new row id
+   (fresh budget) from the old branch tip; nobody edits test_budget.csv. Every compare is exact: one differing bit fails the
    gate, no rounding exception.
 5. STOP RULE. Fix a mechanical fault of the goal page or of a tool yourself and note it in the commit. Any other failed gate or
-   unexpected fact: the coder does not diagnose. Send the output path to the designer (oracle) with
-   SendMessage, apply its reply and rerun (3 rounds per cause, then hand back). Go on with a next group that does not depend on
+   unexpected fact: the coder does not diagnose. Hand back to the orchestrator with the output path (an oracle only if the user
+   allowed one); the orchestrator decides or starts a fix coder. At most 3 rounds per cause. Go on with a next group that does not depend on
    the answer. Hand back only when the task is done, when only the user can decide, or after 90 minutes without a commit.
 6. WORK. One command per step: write a script, not many small commands (every command re-reads your whole context). Grep and
    read line ranges. Write tool output to build3ds/out/ of your own worktree and read the last 20 lines. Run builds and benches
