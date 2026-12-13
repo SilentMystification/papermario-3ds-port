@@ -28,14 +28,15 @@ EVERY TURN: 0 A user question is TOP PRIORITY: answer it first. A state the user
 - Bug, test, gate and code rules: CLAUDE.md rules 1 to 10. A tool fault stops the gate: read the tool source first. Never guess and check. No build or push in the foreground of the chat.
 - Memcheck margin above 0 KB is the real limit (soft).
 
-## Merge (a Haiku merger started by the orchestrator runs merge_protocol.md)
-1. `sh 3ds/tools/merge_row.sh <row>` (main clean).
-2. Rebuild main in the background with `sh 3ds/build.sh` before a push.
+## Merge (the orchestrator runs `ship.sh`; a Haiku merger only for a conflict, with merge_protocol.md)
+0. SHIP: when the user asks to deploy, merge, or push, run ONE background job: `sh 3ds/tools/ship.sh <ip> <row>...` (merge each ready row, build, binchk, push). No merger agent, no second build, no chat step between merge and push. The user's ask to deploy is the push word. Tell coders to start no build or bench while it runs. A stop line `SHIP_STOP` in build3ds/out/ship_merge.txt goes to a Haiku merger or coder at once.
+1. `sh 3ds/tools/merge_row.sh <row>` (main clean). ship.sh calls it.
+2. Rebuild main in the background with `sh 3ds/build.sh` before a push. ship.sh does it.
 3. `postmerge_FAIL.txt` blocks merges (exit 8). Tool fault: fix with plain git, then `postmerge_bg.sh --queue`. Code fault: never override. A full pass on a newer commit clears it.
 4. Budget: no reset by hand or by script. A row out of budget continues as a new row id (new worktree and branch from the old tip, fresh budget); the old row's runs stay in the record.
 
 ## Console
-- PUSH: docs/handoff/push_runbook.md is the one source (commands, order, failure table). Order: build main (background job), `binchk`, one plain line to the user, then on the user's word push at once with `-ip <addr> -NoBuild`. The skill command `go.ps1 push` builds unless told not to and has no -ip: use the runbook command. The user says the console is ready: never doubt it, never read a probe failure as a console state. A merge does not rebuild main.
+- PUSH (Linux PC): `sh 3ds/tools/ship.sh <ip> <row>...`, see Merge step 0; ship.sh is the normal path. PUSH (Windows): docs/handoff/push_runbook.md is the one source (commands, order, failure table). Order: build main (background job), `binchk`, one plain line to the user, then on the user's word push at once with `-ip <addr> -NoBuild`. The skill command `go.ps1 push` builds unless told not to and has no -ip: use the runbook command. The user says the console is ready: never doubt it, never read a probe failure as a console state. A merge does not rebuild main.
 - Consoles: O3DS XL 192.168.1.131, N3DS 192.168.1.224, O3DS 192.168.1.170. Never test port 17491. Prof pushes use `-Profile prof -GameDebug "warp=mac_01:0 pos=0:0:200"` (the bottom screen log is off by design then).
 - A failed push: read `build3ds/out/push_<ip>_*.txt`, one line, stop. Pull logs with `pm_logrecv.py --ip <addr> --label <name>`, fallback `go.ps1 pull o|n -ip <ip>`.
 - The user's test list holds only unconfirmed items (`docs/handoff/verify_list.md`).
