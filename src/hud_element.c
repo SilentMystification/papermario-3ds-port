@@ -2357,6 +2357,7 @@ void hud_element_set_script(s32 id, HudScript* anim) {
     hudElement->flags &= ~HUD_ELEMENT_FLAG_ANIMATION_FINISHED;
     hudElement->uniformScale = 1.0f;
     hudElement->flags &= ~(HUD_ELEMENT_FLAG_SCALED | HUD_ELEMENT_FLAG_TRANSPARENT | HUD_ELEMENT_FLAG_RESIZING | HUD_ELEMENT_FLAG_REPEATED);
+    hudElement->flags &= ~(HUD_ELEMENT_FLAG_FMT_CI4 | HUD_ELEMENT_FLAG_FMT_IA8 | HUD_ELEMENT_FLAG_CUSTOM_SIZE | HUD_ELEMENT_FLAG_MEMOFFSET);
     hud_element_load_script(hudElement, anim);
 
     while (hud_element_update(hudElement) != 0) {}
