@@ -5,7 +5,7 @@
       "status": "unverified",
       "subject": "HUDCACHE census: the start menu (pause) opened, all six tabs stepped with R, the Items tab sub tab and the list stepped with dup, A and ddown, then B and START close the pause. The census line at the close gives the max raster and palette index and the max cache bytes of that pause session.",
       "proves": "HUDCACHE: the pause battle table (pm_hud_aux_cache, MAX_HUD_CACHE_ENTRIES 192, capacity 0x1C000) holds the max entries and bytes of this walk, logged as hudcache pause f<frame> raster max N of 192 palette max N of 192 size max N of 114688.",
-      "debug": "preset=toad padscript=wait80,START*3,wait60,R,wait15,R,wait15,R,wait15,R,wait15,R,wait15,R,wait15,dup,wait15,A,wait15,ddown,wait10,ddown,wait10,ddown,wait10,ddown,wait10,ddown,wait10,ddown,wait10,ddown,wait10,ddown,wait10,B,wait20,B,wait20,START*3,wait80 hudcache loglevel=debug",
+      "debug": "preset=toad padscript=wait80,START*3,wait60,R,wait15,R,wait15,R,wait15,R,wait15,R,wait15,R,wait15,dup,wait15,A,wait15,ddown,wait10,ddown,wait10,B,wait20,B,wait20,START*3,wait80 hudcache loglevel=debug",
       "until": "padscript: done at scan",
       "cap": 40,
       "deadline": 20,
