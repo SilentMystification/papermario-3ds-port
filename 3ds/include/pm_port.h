@@ -409,8 +409,12 @@ typedef struct {
     unsigned cap_cpu;             /* BTLWIPE: CPU reads of the colour buffer (cfb_capture_prev path cpu) */
     unsigned rst_b; struct { const void* k; unsigned n, t; } dc[4]; /* MTX0 */
     unsigned pff_n;               /* MTX2: map file reads served from the prefetch thread (pm_pf_fopen) */
+    unsigned spd_n, spd_t;        /* BTLLAG: spawn_drops calls and ticks (the battle reward coins, hearts, flowers) */
 } PmXf;
 extern PmXf pm_xf;
+void pm_xfer_btx_begin(void);                     /* BTLLAG: set_game_mode(GAME_MODE_END_BATTLE): the battle exit line */
+unsigned pm_xfer_spd_begin(void);                 /* BTLLAG: spawn_drops bracket (ticks, 0 when no line is open) */
+void pm_xfer_spd_end(unsigned t0);
 void pm_xfer_map_begin(void);                     /* set_game_mode(GAME_MODE_CHANGE_MAP) */
 void pm_xfer_map_load(int area, int map);         /* __wrap_load_map_by_IDs: the target */
 void pm_xfer_door(int state);                     /* rooms.c SetDoorState: 1 entering, 2 exiting, 0 idle */

@@ -7275,6 +7275,22 @@
       "gates": []
     },
     {
+      "name": "xfer_bexit_enc",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "BTLLAG: the battle exit after a standing encounter on kmr_09 (forced battle end): the xfer bexit lines and the reward spawn cost.",
+      "scenario": "xfer_bexit_enc",
+      "cap": 45,
+      "until": "xfer7 bexit",
+      "tags": [
+        "azahar",
+        "xfer",
+        "battle"
+      ],
+      "gates": []
+    },
+    {
       "name": "xfer_battle_enc",
       "kind": "azahar_stream",
       "speed": "normal",
