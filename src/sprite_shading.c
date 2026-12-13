@@ -427,6 +427,7 @@ void appendGfx_shading_palette(
 }
 
 void func_801491E4(Matrix4f mtx, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 alpha) {
+    nd_pso_cyc(G_CYC_1CYCLE); /* LEAK: PM_CC_WINDOW_5 and PM_CC_02 are 1-cycle combines; the cycle is set here, not inherited */
     nd_val_prim(0, 0, 0, 0, 0, alpha);
 
     if (alpha == 255) {
