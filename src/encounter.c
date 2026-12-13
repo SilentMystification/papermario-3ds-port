@@ -1387,6 +1387,7 @@ void update_encounters_pre_battle(void) {
                 return;
             }
 
+            { extern void pm_btl_prefetch_files(s32 battleID, s32 stageID); pm_btl_prefetch_files(currentEncounter->curEncounter->battle, currentEncounter->curEncounter->stage); } /* BTLPF: the stage's shape files are read on core 1 from the encounter start, before the wipe */
             { extern void pm_xfer_btl_begin(void); pm_xfer_btl_begin(); } /* BTLWIPE: the xfer battle line starts with the star wipe */
             // start battle music
             if (currentEncounter->songID <= AU_SONG_NONE) {

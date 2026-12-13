@@ -1,5 +1,5 @@
 /* MAPX-4: the map prefetch. A map change knows its target at CHANGE_MAP_INIT (set_game_mode(GAME_MODE_CHANGE_MAP), pm_map.c), about 15 steps
- * before the load. A core-1 thread (lowest priority, below the audio threads) fills two side buffers allocated from the heap when the job is
+ * before the load. A core-1 thread (lowest priority, below the audio threads) fills side buffers (two for a map; three for a battle: shape, hit, bg) allocated from the heap when the job is
  * posted (skipped when the allocation fails): slot 0 reads romfs:/shape/<map>_shape.nds (MAPROMFS: no Yay0 decode of a shape), slot 1 Yay0-decodes
  * <map>_hit from the asset bytes in the RAM ROM image. decode_yay0 (pm_map.c) takes a buffer whose source bytes and size match (and, for the shape,
  * the name): it waits for the job (it is done long before the load), copies the bytes and does the fix-ups and invalidation as before. The bytes are
@@ -22,22 +22,22 @@ int pm_yay0_raw(const unsigned char* src, unsigned src_len, unsigned char* dst, 
 int pm_shape_load_nds(unsigned char* buf, unsigned size, const char* name); /* pm_map.c */
 void pm_log_prof_line(const char* fmt, ...);
 
-#define PF_N 2
-static const unsigned pf_cap[PF_N] = { 0x40000u, 0x20000u }; /* shape (the shape buffer size), hit */
+#define PF_N 3
+static const unsigned pf_cap[PF_N] = { 0x40000u, 0x20000u, 0x20000u }; /* shape (the shape buffer size), hit, bg (BTLPF: the stage background of a battle) */
 static unsigned char* pf_buf[PF_N]; /* heap, game thread only: set in post, freed in take or the next post */
 typedef struct { char name[24]; const unsigned char* src; unsigned clen, dec; volatile int st; } PfSlot; /* st: 0 empty, 1 posted, 2 ready, 3 failed */
 static PfSlot pf[PF_N];
 static Thread pf_th;
 static LightEvent pf_go, pf_done;
 static volatile int pf_busy; /* a posted job not yet ended */
+static volatile int pf_claim; /* BTLPF: 1 once a thread (core 1 or the game thread) starts the posted job; the other one does not run it */
 static volatile int pf_song = -1; /* BTLWIPE F4: a posted song pre-decode (song id), -1 none */
 int au_song_samples(int songID, DspaSample* out, int max); /* dsp_voice.c */
 void pm_dspa_predecode(const DspaSample* list, int n); /* pm_dspaud.c */
 #define PF_SMP 64
 static DspaSample pf_smp[PF_SMP]; /* worker only */
 
-static void pf_maps(void) { /* the posted map job, if any (pf_busy is set after its slots, cleared after they ran) */
-    if (!__atomic_load_n(&pf_busy, __ATOMIC_ACQUIRE)) return;
+static void pf_run_slots(void) { /* the posted slots, run by the one thread that claimed the job */
     for (int i = 0; i < PF_N; i++) {
         PfSlot* s = &pf[i];
         if (s->st != 1) continue;
@@ -45,6 +45,13 @@ static void pf_maps(void) { /* the posted map job, if any (pf_busy is set after 
     }
     __atomic_store_n(&pf_busy, 0, __ATOMIC_RELEASE);
     LightEvent_Signal(&pf_done);
+}
+/* the posted map job, if any (pf_busy is set after its slots, cleared after they ran). BTLPF: the claim makes the job run once, on core 1 or
+ * on the game thread (pf_wait), so a job that core 1 has not started (lowest priority, starved) does not hold the game thread. */
+static void pf_maps(void) {
+    if (!__atomic_load_n(&pf_busy, __ATOMIC_ACQUIRE)) return;
+    if (__atomic_exchange_n(&pf_claim, 1, __ATOMIC_ACQ_REL)) return;
+    pf_run_slots();
 }
 #define PFF_N 3 /* MTX2: the .nds header (16 B), the .seam, the .dlc of one shape */
 static char pff_path[PFF_N][48]; static unsigned char* pff_buf[PFF_N]; static unsigned pff_len[PFF_N]; static volatile int pff_busy; static LightEvent pff_done; /* MTX2 */
@@ -92,8 +99,13 @@ void pm_prefetch_song(int songID) {
     __atomic_store_n(&pf_song, songID, __ATOMIC_RELEASE);
     LightEvent_Signal(&pf_go);
 }
+/* BTLPF: a posted job that no thread has claimed yet runs here, on the game thread, instead of waiting for core 1 (a starved core-1 job
+ * made the game thread spin in the 16 ms wait). A job core 1 claimed is waited for as before. */
 static void pf_wait(void) {
-    while (__atomic_load_n(&pf_busy, __ATOMIC_ACQUIRE)) { LightEvent_WaitTimeout(&pf_done, 16000000LL); pm_audio_pump(); /* AUHITCH */ }
+    while (__atomic_load_n(&pf_busy, __ATOMIC_ACQUIRE)) {
+        if (!__atomic_exchange_n(&pf_claim, 1, __ATOMIC_ACQ_REL)) { pf_run_slots(); break; }
+        LightEvent_WaitTimeout(&pf_done, 16000000LL); pm_audio_pump(); /* AUHITCH */
+    }
 }
 static void pf_release(int i) {
     free(pf_buf[i]);
@@ -101,13 +113,13 @@ static void pf_release(int i) {
     pf[i].st = 0;
 }
 /* Game thread, at the start of a map change: names and sources of the two assets (src: their bytes in the ROM image, NULL when not resident). */
-void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl, unsigned sdec, const char* hit, const unsigned char* hsrc, unsigned hcl, unsigned hdec) {
+void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl, unsigned sdec, const char* hit, const unsigned char* hsrc, unsigned hcl, unsigned hdec, const char* bg, const unsigned char* bsrc, unsigned bcl, unsigned bdec) {
     pf_wait();
     for (int i = 0; i < PF_N; i++) pf_release(i);
     if (!pf_start()) return;
-    const char* nm[PF_N] = { shape, hit };
-    const unsigned char* sr[PF_N] = { ssrc, hsrc };
-    const unsigned dc[PF_N] = { sdec, hdec }, cl[PF_N] = { scl, hcl };
+    const char* nm[PF_N] = { shape, hit, bg };
+    const unsigned char* sr[PF_N] = { ssrc, hsrc, bsrc };
+    const unsigned dc[PF_N] = { sdec, hdec, bdec }, cl[PF_N] = { scl, hcl, bcl };
     int any = 0;
     for (int i = 0; i < PF_N; i++) {
         PfSlot* s = &pf[i];
@@ -119,6 +131,7 @@ void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl
     }
     if (!any) return;
     LightEvent_Clear(&pf_done);
+    __atomic_store_n(&pf_claim, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&pf_busy, 1, __ATOMIC_RELEASE);
     LightEvent_Signal(&pf_go);
 }
