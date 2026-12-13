@@ -138,6 +138,7 @@ void state_step_end_battle(void) {
     MapConfig* mapConfig;
 
     if (BattleTransitionDelay >= 0) {
+        { extern void nd_warm_step(int per); nd_warm_step(4); } /* COINTEX2: warm loads of the coin frames in the covered steps */
         BattleTransitionDelay--;
         if (BattleTransitionDelay == 0) {
             BattleTransitionDelay = -1;

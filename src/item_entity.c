@@ -105,6 +105,7 @@ s16 PickupHeaderWindowHeight[] = { 32, 40 };
 s16 PickupMessageWindowYOffsets[] = { 8, 4 };
 #endif
 
+extern void nd_warm_note_src(const void* src); /* COINTEX2: nd_warm.c */
 void sparkle_script_init(ItemEntity* item, SparkleScript* script) {
     item->sparkleReadPos = (s32*)script;
     item->sparkleNextUpdate = 1;
@@ -131,6 +132,7 @@ s32 sparkle_script_step(ItemEntity* item) {
             item->sparkleNextUpdate = *readPos++;
             item->sparkleRaster  = (IMG_PTR)*readPos++;
             item->sparklePalette = (PAL_PTR)*readPos++;
+            nd_warm_note_src(item->sparkleRaster); /* COINTEX2: the sparkle frame's first bind is recorded and warmed at the next battle end */
             item->sparkleWidth = *readPos++;
             item->sparkleHeight = *readPos++;
             item->sparkleReadPos = readPos;
@@ -165,11 +167,19 @@ void draw_coin_sparkles(ItemEntity* item) {
     z = CoinSparkleCenterZ;
     angle = clamp_angle(180.0f - gCameras[gCurrentCamID].curYaw);
 
-    guTranslateF(sp18, x, y, z);
-    guTranslateF(sp58, item->pos.x, item->pos.y + 12.0f, item->pos.z);
-    guRotateF(sp98, angle, 0.0f, 1.0f, 0.0f);
-    guMtxCatF(sp18, sp98, sp98);
-    guMtxCatF(sp98, sp58, spD8);
+    { /* COINTEX2: the center translate times the camera yaw rotation is the same for every coin of a frame: built once per (x, y, z, angle) */
+        static Matrix4f memo;
+        static f32 mx, my, mz, ma;
+        static s32 memo_ok;
+        if (!memo_ok || mx != x || my != y || mz != z || ma != angle) {
+            guTranslateF(sp18, x, y, z);
+            guRotateF(sp98, angle, 0.0f, 1.0f, 0.0f);
+            guMtxCatF(sp18, sp98, memo);
+            mx = x; my = y; mz = z; ma = angle; memo_ok = true;
+        }
+        guTranslateF(sp58, item->pos.x, item->pos.y + 12.0f, item->pos.z);
+        guMtxCatF(memo, sp58, spD8);
+    }
     guMtxF2L(spD8, &gDisplayContext->matrixStack[gMatrixListPos]);
 
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
@@ -336,6 +346,7 @@ void item_entity_load(ItemEntity* item) {
                     i++;
                 }
                 ASSERT(i < MAX_ITEM_ENTITIES);
+                if (gGameStatusPtr->context == CONTEXT_WORLD) nd_warm_note_src(gHudElementCacheTableRaster[i].data); /* COINTEX2: its binds are recorded and warmed at the next battle end */
 
                 entry = gHudElementCacheTablePalette;
                 i = 0;

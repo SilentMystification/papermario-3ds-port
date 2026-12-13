@@ -12,6 +12,7 @@ void pm_tex_set_offscreen(int i, const void* base, unsigned stride, void* c3d_te
 void pm_tex_clear_offscreen(void);
 int pm_tex_i8(int aux);       /* FX2a: the bound tile 0 (or tile 1 with aux) texture is an 8 bit slot */
 int pm_tex_off_idx(void);     /* FX2a: slot index of the bound tile 0 texture, -1 if it is not a slot */
+void pm_tex_pin_cur(unsigned frames); /* COINTEX2: the slot of the last load stays cached for frames frames */
 int pm_tex_cur_idx(void);     /* C1: resident cache slot for tile 0, -1 if off-screen or none */
 int pm_tex_aux_off_idx(void); /* same for tile 1 */
 /* V05: texel offset of the last loaded image inside its off-screen texture (0, 0 for an ordinary texture) */

@@ -372,6 +372,7 @@ int nd_tex_bind_desc(const NdBindDesc* d, int n) {
         nd_bo.cur = n;
         return 0;
     }
+    nd_warm_record(d); /* COINTEX2 */
     pm_gpu_flush();
     pm_tex_set_wrap(d->wrap[0], d->wrap[1], d->wrap[2], d->wrap[3]);
     if (d->fmt == 0 && d->siz == 2) grab_cur(d->src, d->w, d->h);
