@@ -7,7 +7,7 @@
       "default": false,
       "purpose": "NREC4: drec.txt of the nd_parts_add effects, frames 412 to 676 step 44 (cold det start). Two runs of one build byte-equal.",
       "scenario": "fxparts_drec",
-      "cap": 25,
+      "cap": 45,
       "until": "drec f676 draws [1-9]\\d* bytes \\d+",
       "tags": [
         "azahar",
