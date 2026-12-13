@@ -414,7 +414,7 @@ static void mm_done(MmEnt* e, const uint32_t* r, unsigned keep, uint32_t* p, uns
     else { mm_store(e, r, keep, p); if (mm_cen) { const unsigned ix = (unsigned)(e - mm_t); memcpy(mm_sk[ix], mm_sp, sizeof mm_sp); memcpy(mm_skw[ix], mm_snw, sizeof mm_snw); memcpy(mm_rkw[ix], mm_rcw, sizeof mm_rcw); mm_sk_ok[ix] = 1; } }
 }
 void nd_rec_ndev(const NdNDev* e) { /* NTABFIND: a copy (nd_gtab.h); NAT5T: its units as a raw alt range at rec[10], rec[11] */
-    uint32_t rec[2u * ND_NDEV_REC_UNITS]; nd_ndev_pack(rec, e, (uint32_t)(uintptr_t)__builtin_return_address(0)); nd_rec_ew(&nd_ds); /* NC0B */ nd_rec_napi(nd_ndev_rec, rec, ND_NDEV_REC_UNITS);
+    uint32_t rec[2u * ND_NDEV_REC_UNITS]; nd_ndev_pack(rec, e, (uint32_t)(uintptr_t)__builtin_return_address(0)); nd_rec_ew(&nd_ds); /* NC0B */ nd_snap_alt(&nd_ds, 0); /* BOX1: the snap of this draw (a copy snap, as nd_cg_draws) in front of the record; the record keeps the arm (napi_s). Without it the draw ran with the state of the draw before: no snap armed (nd_ndev_rec saw arm 0), no render state applied */ nd_rec_napi_s(nd_ndev_rec, rec, ND_NDEV_REC_UNITS);
     uint32_t* const pay = nd_rec_last_pay(); uint32_t* const br = nd_alt_open(); nd_alt_raw_on = 1;
     nd_ds_units(nd_alt_scr_on(), e, e->u, e->nu);
     nd_alt_raw_on = 0; nd_alt_scr_off(); nd_alt_close(br, pay + 10); pay[9] = (uint32_t)(uintptr_t)nd_alt_et_end(pay[11]); /* NAT5T: the entity copy, as nd_rec_ntab pay[5] */ }
