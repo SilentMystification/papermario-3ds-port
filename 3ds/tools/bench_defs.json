@@ -7275,6 +7275,24 @@
       "gates": []
     },
     {
+      "name": "xfer_bexit_det",
+      "kind": "azahar_pic",
+      "speed": "normal",
+      "default": false,
+      "purpose": "BTLLAG gate: byte compare of the battle exit (world frames 580 to 600 after the forced end on kmr_09).",
+      "scenario": "xfer_bexit_det",
+      "cap": 45,
+      "until": "shot \\d+ frame 600\\b",
+      "tags": [
+        "azahar",
+        "pic",
+        "det",
+        "battle"
+      ],
+      "log_metrics": [],
+      "gates": []
+    },
+    {
       "name": "xfer_bexit_enc",
       "kind": "azahar_stream",
       "speed": "normal",
