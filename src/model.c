@@ -453,6 +453,10 @@ u8 ShroudTintB = 0;
  * so a room never blackens the window background. */
 u8 RoomShroudAmt = 0;
 static u8 mdl_shroud_model_amt(void) { return ShroudTintAmt > RoomShroudAmt ? ShroudTintAmt : RoomShroudAmt; }
+/* WINBG3: the colour of the amount above. A room at the larger amount has colour 0 (the old room setter set the colour to 0 too). */
+static u8 mdl_shroud_model_col(u8 c) {
+    return RoomShroudAmt > ShroudTintAmt ? 0 : c;
+}
 
 u8 DepthTintBaseR = 0;
 u8 DepthTintBaseG = 0;
@@ -1308,7 +1312,7 @@ void appendGfx_model(void* data) {
             }
             rFlags |= 2 | 16;
             fogColW = ND_NR_RGBA(gFogSettings->color.r, gFogSettings->color.g, gFogSettings->color.b, mdl_shroud_model_amt());
-            rBlend = ND_NR_RGBA(ShroudTintR, ShroudTintG, ShroudTintB, 255);
+            rBlend = ND_NR_RGBA(mdl_shroud_model_col(ShroudTintR), mdl_shroud_model_col(ShroudTintG), mdl_shroud_model_col(ShroudTintB), 255);
             fogPosW = ND_NR_FOGPOS(970, 1000);
             break;
         case RENDER_CLASS_FOG_SHROUD:
@@ -1375,9 +1379,9 @@ void appendGfx_model(void* data) {
             }
 
             // lerp between scene fog and shroud fog based on mdl_shroud_model_amt()
-            fogR = (gFogSettings->color.r * (255 - mdl_shroud_model_amt()) + ShroudTintR * mdl_shroud_model_amt()) / 255;
-            fogG = (gFogSettings->color.g * (255 - mdl_shroud_model_amt()) + ShroudTintG * mdl_shroud_model_amt()) / 255;
-            fogB = (gFogSettings->color.b * (255 - mdl_shroud_model_amt()) + ShroudTintB * mdl_shroud_model_amt()) / 255;
+            fogR = (gFogSettings->color.r * (255 - mdl_shroud_model_amt()) + mdl_shroud_model_col(ShroudTintR) * mdl_shroud_model_amt()) / 255;
+            fogG = (gFogSettings->color.g * (255 - mdl_shroud_model_amt()) + mdl_shroud_model_col(ShroudTintG) * mdl_shroud_model_amt()) / 255;
+            fogB = (gFogSettings->color.b * (255 - mdl_shroud_model_amt()) + mdl_shroud_model_col(ShroudTintB) * mdl_shroud_model_amt()) / 255;
 
             fogMin = (gFogSettings->startDistance * (255 - mdl_shroud_model_amt()) + 900 * mdl_shroud_model_amt()) / 255;
             fogMax = (gFogSettings->endDistance * (255 - mdl_shroud_model_amt()) + 1000 * mdl_shroud_model_amt()) / 255;
