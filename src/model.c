@@ -448,6 +448,11 @@ u8 ShroudTintAmt = 0;
 u8 ShroudTintR = 0;
 u8 ShroudTintG = 0;
 u8 ShroudTintB = 0;
+/* WINBG2: the room visibility ramp (rooms.c RoomVisibilityToggleImpl) writes this, not ShroudTintAmt. Models read the larger of the
+ * two (mdl_shroud_model_amt), so a room at 255 still hides the shroud-class models. The sky (background.c) reads ShroudTintAmt only,
+ * so a room never blackens the window background. */
+u8 RoomShroudAmt = 0;
+static u8 mdl_shroud_model_amt(void) { return ShroudTintAmt > RoomShroudAmt ? ShroudTintAmt : RoomShroudAmt; }
 
 u8 DepthTintBaseR = 0;
 u8 DepthTintBaseG = 0;
@@ -938,7 +943,7 @@ void appendGfx_model(void* data) {
     specialTex = textureHeader != nullptr && (extraTileType == EXTRA_TILE_AUX_INDEPENDENT || extraTileType == EXTRA_TILE_4)
         && get_model_property(modelNode, MODEL_PROP_KEY_SPECIAL) != nullptr;
     /* S3G-2: every model is a record. The shroud tint at 255 draws nothing and returns before the record (the old early return). */
-    if ((renderClass == RENDER_CLASS_1CYC_SHROUD || renderClass == RENDER_CLASS_2CYC_SHROUD) && ShroudTintAmt == 255) return;
+    if ((renderClass == RENDER_CLASS_1CYC_SHROUD || renderClass == RENDER_CLASS_2CYC_SHROUD) && mdl_shroud_model_amt() == 255) return;
     /* SR2: w1 = pmSlot (bits 0 to 7), static matrix (bit 8: finalMtx is savedMtx, not billboard), pmMtxVer (bits 16 to 31).
      * M4-2: bit 9 = the model has a producer record (pm_gbi.c rec_run). S3F-4: no header op; the value goes to the record (R1 w1). */
     hdrW1 = (u32)model->pmSlot
@@ -1235,7 +1240,7 @@ void appendGfx_model(void* data) {
             break;
         case RENDER_CLASS_1CYC_SHROUD:
         case RENDER_CLASS_2CYC_SHROUD:
-            if (ShroudTintAmt == 255) {
+            if (mdl_shroud_model_amt() == 255) {
                 return;
             }
             renderModeIdx = RENDER_MODE_IDX_10;
@@ -1302,7 +1307,7 @@ void appendGfx_model(void* data) {
                 rShC2 = shroudC2; rFlags |= 32;
             }
             rFlags |= 2 | 16;
-            fogColW = ND_NR_RGBA(gFogSettings->color.r, gFogSettings->color.g, gFogSettings->color.b, ShroudTintAmt);
+            fogColW = ND_NR_RGBA(gFogSettings->color.r, gFogSettings->color.g, gFogSettings->color.b, mdl_shroud_model_amt());
             rBlend = ND_NR_RGBA(ShroudTintR, ShroudTintG, ShroudTintB, 255);
             fogPosW = ND_NR_FOGPOS(970, 1000);
             break;
@@ -1369,13 +1374,13 @@ void appendGfx_model(void* data) {
                     break;
             }
 
-            // lerp between scene fog and shroud fog based on ShroudTintAmt
-            fogR = (gFogSettings->color.r * (255 - ShroudTintAmt) + ShroudTintR * ShroudTintAmt) / 255;
-            fogG = (gFogSettings->color.g * (255 - ShroudTintAmt) + ShroudTintG * ShroudTintAmt) / 255;
-            fogB = (gFogSettings->color.b * (255 - ShroudTintAmt) + ShroudTintB * ShroudTintAmt) / 255;
+            // lerp between scene fog and shroud fog based on mdl_shroud_model_amt()
+            fogR = (gFogSettings->color.r * (255 - mdl_shroud_model_amt()) + ShroudTintR * mdl_shroud_model_amt()) / 255;
+            fogG = (gFogSettings->color.g * (255 - mdl_shroud_model_amt()) + ShroudTintG * mdl_shroud_model_amt()) / 255;
+            fogB = (gFogSettings->color.b * (255 - mdl_shroud_model_amt()) + ShroudTintB * mdl_shroud_model_amt()) / 255;
 
-            fogMin = (gFogSettings->startDistance * (255 - ShroudTintAmt) + 900 * ShroudTintAmt) / 255;
-            fogMax = (gFogSettings->endDistance * (255 - ShroudTintAmt) + 1000 * ShroudTintAmt) / 255;
+            fogMin = (gFogSettings->startDistance * (255 - mdl_shroud_model_amt()) + 900 * mdl_shroud_model_amt()) / 255;
+            fogMax = (gFogSettings->endDistance * (255 - mdl_shroud_model_amt()) + 1000 * mdl_shroud_model_amt()) / 255;
 
             rFlags |= 2; /* S3G-2: the fog words of the record (fog after the render mode) */
             fogColW = ND_NR_RGBA(fogR, fogG, fogB, gFogSettings->color.a);
@@ -1958,6 +1963,7 @@ void clear_model_data(void) {
         gCurrentModelTreeNodeInfo = &wModelTreeNodeInfo;
         gBackgroundTintModePtr = &wBackgroundTintMode;
         ShroudTintAmt = 0;
+        RoomShroudAmt = 0;
         ShroudTintR = 0;
         ShroudTintG = 0;
         ShroudTintB = 0;
@@ -3568,6 +3574,14 @@ void mdl_set_shroud_tint_params(u8 r, u8 g, u8 b, u8 a) {
     ShroudTintG = g;
     ShroudTintB = b;
     ShroudTintAmt = a;
+}
+
+u8 mdl_get_model_shroud_amt(void) { /* WINBG2: the amount models use (room ramp included) */
+    return mdl_shroud_model_amt();
+}
+
+void mdl_set_room_shroud_amt(u8 a) { /* WINBG2: the room visibility ramp only */
+    RoomShroudAmt = a;
 }
 
 void mdl_get_shroud_tint_params(u8* r, u8* g, u8* b, u8* a) {

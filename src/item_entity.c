@@ -905,9 +905,8 @@ void appendGfx_item_entity(void* data) {
             alpha = (item->alpha * alpha) / 255;
         }
         if (item->flags & ITEM_ENTITY_FLAG_HIDING) {
-            u8 r, g, b, a;
+            u8 a = mdl_get_model_shroud_amt();
 
-            mdl_get_shroud_tint_params(&r, &g, &b, &a);
             alpha = (alpha * (255 - a)) / 255;
         }
     }
@@ -1143,7 +1142,7 @@ void render_item_entities(void) {
                                 alpha = item->alpha * alpha / 255;
                             }
                             if (item->flags & ITEM_ENTITY_FLAG_HIDING) {
-                                mdl_get_shroud_tint_params(&r1, &g1, &b1, &a1);
+                                a1 = mdl_get_model_shroud_amt(); /* WINBG2: the room ramp hides items too */
                                 alpha = alpha * (255 - a1) / 255;
                             }
                             if (item->flags & (ITEM_ENTITY_FLAG_TRANSPARENT | ITEM_ENTITY_FLAG_HIDING)) {
