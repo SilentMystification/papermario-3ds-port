@@ -19,7 +19,7 @@
 #include "pm_livesrv.h"
 #include "pm_cpulim.h"
 
-#define RING 262144u /* LOGX1: 256 KB, a power of two (index = count % RING) */
+#define RING 131072u /* LOGX1: 128 KB, a power of two (index = count % RING); MEMCUT: 256 KB cost the O3DS XL static margin */
 /* PI6: bytes waiting for log.txt (fb) and for the bottom console (cb). The writer copies into them, the sink thread writes them out.
  * fb_head and fb_tail count bytes (never wrap): index = count & (FB_SIZE - 1). Both are written under fb_lock. */
 #define FB_SIZE (128u * 1024u)
