@@ -1059,6 +1059,7 @@ def linux_azt_run(names, row, lane, speed, env):
     build_name = lane or "main"
     x = outdir / "pm_3ds.3dsx"
     rc_all = 0
+    want = None  # BASESLOT: the slot of the first start of this list; the later starts ask for it (one kept slot per list)
     for name in names:
         s = scenario(name)
         got, msg = linux_azt_args(s, speed)
@@ -1080,6 +1081,8 @@ def linux_azt_run(names, row, lane, speed, env):
             renv["PM_LANE"] = lane
         else:
             renv.pop("PM_LANE", None)
+        if want:
+            renv["PM_AZ_WANT_SLOT"] = want  # BASESLOT
         r = subprocess.run(["sh", "3ds/run_azahar.sh", "-x", str(x), "-o", str(log)] + rargs, cwd=REPO, env=renv, capture_output=True, text=True)
         out = r.stdout + r.stderr
         # BASESLOT: the slot of the start is known only from run_azahar.sh ("Azahar slot N taken."). Its folder name carries it
@@ -1091,6 +1094,7 @@ def linux_azt_run(names, row, lane, speed, env):
             slot.rename(named)
             slot = named
             log = slot / "last_log.txt"
+            want = mslot.group(1)  # BASESLOT
         OUT.mkdir(parents=True, exist_ok=True)
         (OUT / ("azahar_%s.txt" % name)).write_text(out, encoding="utf-8")
         print("\n".join(out.splitlines()[-12:]))

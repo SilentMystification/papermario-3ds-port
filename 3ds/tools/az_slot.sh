@@ -22,6 +22,20 @@ azslot_fd() { echo $((6 + $1)); } # dash takes one-digit fd numbers only: slots 
 azslot_take() {
     mkdir -p "$AZSLOT_DIR" || return 1
     AZ_SLOT_N=$(azslot_n)
+    # BASESLOT: PM_AZ_WANT_SLOT (a list's later start) asks for its first start's slot: that slot is waited for (900 s), then any slot.
+    if [ -n "${PM_AZ_WANT_SLOT:-}" ] && [ "$PM_AZ_WANT_SLOT" -ge 1 ] 2>/dev/null && [ "$PM_AZ_WANT_SLOT" -le "$AZ_SLOT_N" ]; then
+        want=$PM_AZ_WANT_SLOT; waited=0
+        while :; do
+            fd=$(azslot_fd "$want")
+            eval "exec $fd>\"\$AZSLOT_DIR/slot$want.lock\"" || return 1
+            if flock -n "$fd"; then AZ_SLOT=$want; return 0; fi
+            eval "exec $fd>&-"
+            if [ $((waited % 30)) -eq 0 ]; then echo "waiting for azahar slot $want (wanted by this run, waited $waited s)" >&2; fi
+            if [ "$waited" -ge 900 ]; then break; fi
+            sleep 1
+            waited=$((waited + 1))
+        done
+    fi
     waited=0
     while :; do
         k=1
