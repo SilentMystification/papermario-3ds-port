@@ -1,0 +1,56 @@
+#!/bin/sh
+# AZSLOT host test (no Azahar, no flatpak): dummy commands take a slot from 3ds/tools/az_slot.sh. Five parallel dummies, each holds
+# its slot 3 s: all 5 start and end, at most 3 overlap, 3 do overlap, the 4th and 5th wait with the status line. Second case: a
+# dummy killed with SIGKILL while it holds a slot frees it (flock frees on process death). Prints "azslot test: ok" or
+# "azslot test: FAIL <check>".
+set -e
+cd "$(dirname "$0")/../../.."
+ROOT=$(pwd)
+T="$ROOT/build3ds/out/azslot_test"
+rm -rf "$T"; mkdir -p "$T/rec"
+export PM_AZSLOT_DIR="$T/slots" PM_AZ_SLOTS=3
+fail() { echo "azslot test: FAIL $1"; exit 1; }
+cat > "$T/dummy.sh" <<'DUM'
+#!/bin/sh
+. "$ROOT/3ds/tools/az_slot.sh"
+azslot_take || exit 11
+echo "start $AZ_SLOT $(date +%s%N)" >> "$T/rec/$1"
+sleep "${HOLD:-3}" 7>&- 8>&- 9>&- # the child does not inherit the slot: a killed holder frees its slot at once
+echo "end $AZ_SLOT $(date +%s%N)" >> "$T/rec/$1"
+azslot_release
+DUM
+export ROOT T
+
+# Five parallel runs. Each writes its status (stderr) to rec/<n>.err.
+for i in 1 2 3 4 5; do sh "$T/dummy.sh" r$i 2>"$T/rec/r$i.err" & done
+wait
+for i in 1 2 3 4 5; do
+    grep -q "^start " "$T/rec/r$i" || fail "dummy r$i did not start"
+    grep -q "^end " "$T/rec/r$i" || fail "dummy r$i did not end"
+done
+cat "$T"/rec/r? | awk '$1=="start"{print $3, 1} $1=="end"{print $3, 0}' | sort -k1,1n -k2,2n > "$T/events.txt"
+maxov=$(awk '{ if ($2==1) c++; else c--; if (c>m) m=c } END{print m+0}' "$T/events.txt")
+echo "5 dummies, 3 slots: max overlap $maxov (events in $T/events.txt)"
+[ "$maxov" -le 3 ] || fail "overlap $maxov > 3"
+[ "$maxov" -eq 3 ] || fail "overlap $maxov, want 3 (the slots were not all used)"
+waits=$(cat "$T"/rec/r?.err | grep -c "waiting for azahar slot" || true)
+[ "$waits" -ge 1 ] || fail "no waiting status line on stderr"
+echo "status lines on stderr while waiting: $waits"
+# Slots used: the lock files exist and no slot is held after the runs (a free lock is taken with flock -n).
+for k in 1 2 3; do
+    [ -f "$T/slots/slot$k.lock" ] || fail "slot $k lock file missing"
+    flock -n "$T/slots/slot$k.lock" true || fail "slot $k still held after the runs"
+done
+
+# Killed holder: a dummy takes slot 1 of 1 and is SIGKILLed; the next dummy must get the slot at once.
+rm -rf "$T/slots" "$T/rec"; mkdir -p "$T/rec"
+export PM_AZ_SLOTS=1
+sh "$T/dummy.sh" k1 2>/dev/null &
+kp=$!
+sleep 1
+kill -9 "$kp" 2>/dev/null || true
+wait "$kp" 2>/dev/null || true
+kout=$(HOLD=0 timeout 20 sh "$T/dummy.sh" k2 2>&1) || fail "after a killed holder the next dummy did not get the slot: $kout"
+grep -q "^end " "$T/rec/k2" || fail "dummy k2 did not end after the killed holder"
+echo "killed holder: the next dummy took the slot and ended"
+echo "azslot test: ok"
