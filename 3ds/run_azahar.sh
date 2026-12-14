@@ -34,8 +34,9 @@ azah_stop() { # kills this run's Azahar only: its flatpak instance (found by aza
     AZ_INST=""; rm -f "$SR/inst"
 }
 azah_find() { # $1 the slot's XDG_DATA_HOME: the instance id whose environment has it (only this slot's Azahar)
-    flatpak ps --columns=instance,application,pid 2>/dev/null | awk -v a="$APP" '$2==a {print $1, $3}' | while read -r inst pid; do
-        if tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx "XDG_DATA_HOME=$1"; then echo "$inst"; break; fi
+    flatpak ps --columns=instance,application,pid 2>/dev/null | awk -v a="$APP" '$2==a && $3>0 {print $1, $3}' | while read -r inst pid; do
+        # pid 0 (instance still starting) has no /proc entry: skipped, and the 2>/dev/null covers the < redirect too
+        if { tr '\0' '\n' < "/proc/$pid/environ"; } 2>/dev/null | grep -qx "XDG_DATA_HOME=$1"; then echo "$inst"; break; fi
     done
 }
 echo "Azahar slot: waiting for a free slot (max ${PM_AZ_SLOTS:-3}, env PM_AZSLOT_DIR)" >&2
