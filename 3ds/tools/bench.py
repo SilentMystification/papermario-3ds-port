@@ -2484,7 +2484,23 @@ def base_drop(a):
     return 0
 
 
+def base_row_of(a):
+    """TOOLFIX: the budget row of a base run is --row, else PM_ROW, else the worktree folder build3ds/wt/<row> of this
+    tool, else the shared BASE_ROW (only a run from the main folder)."""
+    if a.row:
+        return a.row
+    if os.environ.get("PM_ROW"):
+        return os.environ["PM_ROW"]
+    parts = Path(__file__).resolve().parts
+    if "wt" in parts:
+        i = len(parts) - 1 - parts[::-1].index("wt")
+        if i + 1 < len(parts):
+            return parts[i + 1]
+    return BASE_ROW
+
+
 def cmd_base(a):
+    a.row = base_row_of(a)
     if a.adopt:  # BASEREUSE
         return base_adopt(a)  # BASEREUSE
     if a.fill:
@@ -3322,7 +3338,7 @@ def main(argv):
     x.add_argument("--cold", action="store_true", help="base --check: rebuild the entry of --commit (else a random one) cold, compare the 3dsx bytes")
     x.add_argument("--shots", action="store_true", help="base --check: run one random stored bench again, compare the shots")
     x.add_argument("--adopt", metavar="ROW"); x.add_argument("--parent")  # BASEREUSE
-    x.add_argument("--commit"); x.add_argument("--row", default=BASE_ROW); x.set_defaults(f=cmd_base)
+    x.add_argument("--commit"); x.add_argument("--row", default=None); x.set_defaults(f=cmd_base)
     x = sub.add_parser("cmp"); x.add_argument("bench"); x.add_argument("--row", required=True); x.add_argument("--commit"); x.add_argument("--expect", help="MCOPY1: a DIFF of drec.txt passes when the log has `WORD f<m>` with m at or before its frame")
     x.set_defaults(f=cmd_cmp)
     x = sub.add_parser("selftest-expect"); x.set_defaults(f=cmd_selftest_expect)
