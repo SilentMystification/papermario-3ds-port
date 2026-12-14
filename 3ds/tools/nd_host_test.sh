@@ -17,6 +17,8 @@ cd "$(dirname "$0")/../.." || exit 2
 # Folders of older runs (more than 1 day) are removed at the start.
 RUN=$(printf '%s' "${PM_LANE:-${PM_ROW:-run}}" | tr -c 'A-Za-z0-9_' _)_$$
 find build3ds/out -maxdepth 1 \( -name 'hs_run_*' -o -name 'hostkey_*' -o -name 'host_run_*' \) -mtime +1 -exec rm -rf {} + 2>/dev/null
+# DISKGC: each hostkey folder holds a 47 MB tar, so only the newest 2 are kept (a run here has the newest mtime).
+ls -dt build3ds/out/hostkey_*/ 2>/dev/null | tail -n +3 | while IFS= read -r d; do rm -rf -- "$d"; done
 t0=$(date +%s); stage() { now=$(date +%s); echo "STAGE $1 $((now - t0)) s" >&2; t0=$now; }
 ROOT=$(pwd -W 2>/dev/null || pwd)
 # WTASSETS: assets/us and ver/us/build are git-ignored. A worktree without them reads them from the main worktree (read

@@ -14,6 +14,7 @@
 # Hang guard: a watchdog kills this run's container after PM_BUILD_CAP seconds (default 600).
 set -e
 cd "$(dirname "$0")/.."
+sh 3ds/tools/disk_guard.sh || exit $? # DISKGC: free space check first (cleanup below 40 GB, stop below 15 GB)
 TB=$(date +%s)
 # WTASSETS: assets/us and ver/us/build are git-ignored ROM-derived inputs, read from the main worktree when this one has none.
 MAIN_ROOT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)

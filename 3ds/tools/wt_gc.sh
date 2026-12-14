@@ -109,6 +109,16 @@ for w in build3ds/wt/*/; do
 done
 if [ $APPLY = 1 ]; then echo "asset copies removed from kept worktrees: $asset_mb MB"; else echo "asset copies in kept worktrees: $asset_mb MB would be freed"; fi
 run git worktree prune
+# MERGELANE (DISKGC): --only <row> (merge_row.sh, after a merge) always removes the row's lane folder build3ds/lane-<row>, its Azahar
+# copies and its shot folders, and the asset copies in its worktree, also when the worktree itself is kept (dirty).
+if [ -n "$ONLY" ]; then
+    mrow=$(printf '%s' "$ONLY" | tr -d ,)
+    if [ -d "build3ds/lane-$mrow" ]; then echo "remove lane build3ds/lane-$mrow"; run rm -rf -- "build3ds/lane-$mrow"; fi
+    drop_lane_copies "$mrow"
+    for d in assets/us ver/us/build; do
+        if [ -d "build3ds/wt/$mrow/$d" ]; then echo "asset copy build3ds/wt/$mrow/$d"; run rm -rf -- "build3ds/wt/$mrow/$d"; fi
+    done
+fi
 # Lane loop: skipped with --only (it names worktrees only). A build-at folder (bench.py scratch_build writes
 # .build_at_in_use at its start, and removes the folder at its end) is kept while the marker is under 12 h old:
 # a build-at running now uses its folder and its volumes (wt_gc --apply removed one mid-run on 2026-11-08).

@@ -145,6 +145,7 @@ adtxt=$(${BASE_ADOPT:-$PY 3ds/tools/bench.py base --adopt} "$row" --commit "$(gi
 # 6. remove the row worktree (wt_gc) and the branch (-d: only when merged)
 if [ -n "${WT_GC:-}" ]; then sh "$WT_GC" --apply --only "$row"; else sh 3ds/tools/wt_gc.sh --apply --only "$row"; fi
 gcrc=$?
+sh 3ds/tools/disk_guard.sh || echo "merge_row: disk guard rc $? (DISKGC)" # DISKGC: after a merge, the guard runs (a low disk is printed, the merge stands)
 if git branch -d "$row" >/dev/null 2>&1; then bstate=deleted; else bstate=kept; fi
 
 # 8. POSTASYNC: the post-merge check of the new main commit (3ds/tools/post_merge.sh) runs detached: postmerge_bg.sh queues it
