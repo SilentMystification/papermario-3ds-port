@@ -1082,6 +1082,15 @@ def linux_azt_run(names, row, lane, speed, env):
             renv.pop("PM_LANE", None)
         r = subprocess.run(["sh", "3ds/run_azahar.sh", "-x", str(x), "-o", str(log)] + rargs, cwd=REPO, env=renv, capture_output=True, text=True)
         out = r.stdout + r.stderr
+        # BASESLOT: the slot of the start is known only from run_azahar.sh ("Azahar slot N taken."). Its folder name carries it
+        # (run<pid>_slot<N>), so the record log path names the slot and base_run compares the slots of two runs.
+        mslot = re.search(r"Azahar slot (\d+) taken\.", out)
+        if mslot:
+            named = outdir / ("run%d_slot%s" % (os.getpid(), mslot.group(1)))
+            shutil.rmtree(named, ignore_errors=True)
+            slot.rename(named)
+            slot = named
+            log = slot / "last_log.txt"
         OUT.mkdir(parents=True, exist_ok=True)
         (OUT / ("azahar_%s.txt" % name)).write_text(out, encoding="utf-8")
         print("\n".join(out.splitlines()[-12:]))
@@ -2247,8 +2256,8 @@ def base_build_run(bds, commit, row):
                 print("base %s: no %s after the build. Nothing stored." % (short, posix(src3dsx)))
                 return 5
             lane_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src3dsx, lane_dir / "pm_3ds.3dsx")
-            if src3dsx.with_name("pm_3ds.elf").exists(): shutil.copy2(src3dsx.with_name("pm_3ds.elf"), lane_dir / "pm_3ds.elf")  # TOOLB7: crash symbols of a base run
+            fresh_copy(src3dsx, lane_dir / "pm_3ds.3dsx")  # BASESLOT
+            if src3dsx.with_name("pm_3ds.elf").exists(): fresh_copy(src3dsx.with_name("pm_3ds.elf"), lane_dir / "pm_3ds.elf")  # TOOLB7: crash symbols of a base run
             why = "base store at %s: the bench shots of the merge-base, the byte reference for cmp; no other run gives them" % short
             os.environ["PM_BENCH_DIRTY"] = "0"  # a commit archive: dirty false
             try:
@@ -2272,6 +2281,13 @@ def base_build_run(bds, commit, row):
             pass
 
 
+def fresh_copy(src, dst):
+    """BASESLOT: copy2 over an existing dst fails when dst is read-only: a store entry keeps the mode of its source, and the
+    copy keeps it too (a second copy into the same lane folder: PermissionError). dst is removed first (its folder is ours)."""
+    Path(dst).unlink(missing_ok=True)
+    shutil.copy2(src, dst)
+
+
 def basebin_build(commit, gitdir, scratch, lane, row, src3dsx):
     """BASEBIN: the base build of commit. From the basebin store when an entry of its content key passes its check (no build),
     else scratch_build, then the 3dsx, the elf and the build number go into the store. Returns (rc, build number); src3dsx and
@@ -2279,8 +2295,8 @@ def basebin_build(commit, gitdir, scratch, lane, row, src3dsx):
     ent = bb.get(basebin_root(), basebin_key(commit))
     if ent:
         src3dsx.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ent / "pm_3ds.3dsx", src3dsx)
-        shutil.copy2(ent / "pm_3ds.elf", src3dsx.with_name("pm_3ds.elf"))
+        fresh_copy(ent / "pm_3ds.3dsx", src3dsx)  # BASESLOT
+        fresh_copy(ent / "pm_3ds.elf", src3dsx.with_name("pm_3ds.elf"))
         print("base %s: build from the basebin store (entry %s), no build" % (commit[:9], ent.name))
         return 0, int((ent / "build_no.txt").read_text(encoding="utf-8").strip())
     rc, build_no = scratch_build(commit, gitdir, scratch, lane, row)
