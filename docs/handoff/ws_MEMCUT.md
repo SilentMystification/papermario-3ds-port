@@ -27,3 +27,10 @@ Edit only that line. Do not change SLOTS, LINE_MAX or the fb size.
 - Any gate fails, a base run fails, or budget 4 Azahar starts is spent: hand back with the output path. Do not change other buffers.
 ## Hand-back (one SubagentHandback)
 `MEMCUT <tip>: memcheck static <a> margin <b> (was 21968 / 18); host PASS; c0gate 0/0/0; spot_mac01_drec <n>/<n> byte-equal.` One short last line.
+
+## Handoff (MEMCUT2)
+- Ring commit: 2e1674bff1 (pm_log.c RING 131072u). Gates done: memcheck static 21840 margin 146; host PASS; c0gate 0/0/0.
+- Tool fixes: 6e11568faa, 22e14d6074 (run scripts from main), 7c800cef1f (slot options.ini copy from user sdmc).
+- Gate left: base, run, cmp spot_mac01_drec byte-equal. Blocker: bench.py:2084 slot regex on log_path (no slot in record); waits for BASESLOT.
+- Commands: PM_ROW=MEMCUT2 PM_LANE=MEMCUT2 python3 3ds/tools/bench.py base spot_mac01_drec --commit $(git merge-base HEAD main) --row MEMCUT2; then bench.py run spot_mac01_drec --row MEMCUT2 --why "MEMCUT ring 128 KB"; then bench.py cmp spot_mac01_drec --row MEMCUT2.
+- Then delete docs/handoff/ws_MEMCUT.md in the last commit.
