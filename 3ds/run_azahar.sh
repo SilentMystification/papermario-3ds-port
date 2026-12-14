@@ -58,6 +58,8 @@ used=$(awk -F, -v r="$ROW" '$2==r && /,start,,/' $B | wc -l) # a comma in the sw
 if [ "$used" -ge "$MAX" ]; then echo "BUDGET: row $ROW used $used runs. Stop and report what blocks you."; exit 9; fi
 echo "Azahar slot $AZ_SLOT taken."
 SD=$SR/data/azahar-emu/sdmc/3ds/PaperMario
+# The ROM is read from the user's sdmc once per slot (the slot sdmc is not copied): without it Azahar logs "ROM missing".
+mkdir -p "$SD"; [ -f "$SD/papermario.z64" ] || cp -f "$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario/papermario.z64" "$SD/papermario.z64"
 sha=$(sha256sum "$X" | cut -c1-64); stamp=$(date +%Y-%m-%dT%H:%M:%S)
 echo "$stamp,$ROW,$sha,x=$X d=$(printf %s "$D" | tr , ';'),start,," >> $B
 rm -rf "$SD/shots" "$(dirname "$O")/shots"   # the "shots" switch writes $SD/shots; golden.py reads it next to the log
@@ -96,8 +98,8 @@ fi
 # in the launcher, so only this script holds the slot.
 fdc=$(azslot_fd "$AZ_SLOT")
 ( eval "exec $fdc>&-"; exec xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
-    --env=XDG_CONFIG_HOME=$SR/config --env=XDG_DATA_HOME=$SR/data --env=XDG_CACHE_HOME=$SR/cache --env=XDG_STATE_HOME=$SR/state $ENVS \
-    $APP "$RUN" >"$SR/stdout.txt" 2>&1 ) &
+    $ENVS --command=sh $APP -c 'export XDG_CONFIG_HOME=$0 XDG_DATA_HOME=$1 XDG_CACHE_HOME=$2 XDG_STATE_HOME=$3; exec azahar-launcher "$4"' \
+    "$SR/config" "$SR/data" "$SR/cache" "$SR/state" "$RUN" >"$SR/stdout.txt" 2>&1 ) &
 PID=$!
 # The instance id of this start (the one whose XDG_DATA_HOME is the slot's): kept in the slot folder for the next start's reap.
 i=0
