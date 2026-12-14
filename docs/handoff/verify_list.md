@@ -27,3 +27,15 @@ User: on an O3DS the C-Stick dead zone, ZL, ZR and C-Stick map rows are hidden. 
 ## e. Crystal ball depth mask (NAT3D)
 Fix: Merge NAT3D (nd_geom.c gv_epoch_enter: no walker render sync on an epoch with no snap; the snap memo holds the target role, so the zmark turns off at the next role change).
 User: in Toad Town, in the house with the crystal ball (Merlon), look at the ball: it draws whole, and the walls behind it show no depth holes.
+## f. Faults of 12 and 13 Dec (merged, not confirmed)
+Console build 8364 has the rows up to WINBG2 and SUPERHAM. The rows marked (next push) need a push of main (the push of eb6a5ba9eb failed).
+Proof strings: docs/handoff/push_strings.txt.
+- Battle lag (BTLLAG exit prefetch; BTLPF, BTLSTG, COINTEX2 next push). User: in Goomba Road kmr_09, start a battle and win it. The wipe into the
+  battle and the return to the field with the coins run without a long stop.
+- Pause icon flicker (MENUFLK). User: open the pause menu, go through Items, Badges and Stats. The icons do not flash.
+- Wake (WAKE61). User: in 30 FPS mode close the lid and open it. The game does not run fast for a moment.
+- Pause icon colours and key items (HUDCACHE2; KEYICON3 next push). User: open Items, then Key Items. Every icon shows its own picture and colours.
+  An empty list shows its own icon.
+- Box around effects (BOX3). User: look at coin sparkles, a pulse stone and a save block. No rectangle shows around them.
+- Super hammer scene (SUPERHAM). User: at the super hammer get (isk_09), the item and the sparkles draw right.
+- Battle sky and room fade (WINBG2; WINBG3 next push). User: start a battle in a room with a fade (a house). The sky behind the battle is not black.
