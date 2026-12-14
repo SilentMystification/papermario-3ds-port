@@ -60,6 +60,8 @@ echo "Azahar slot $AZ_SLOT taken."
 SD=$SR/data/azahar-emu/sdmc/3ds/PaperMario
 # The ROM is read from the user's sdmc once per slot (the slot sdmc is not copied): without it Azahar logs "ROM missing".
 mkdir -p "$SD"; [ -f "$SD/papermario.z64" ] || cp -f "$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario/papermario.z64" "$SD/papermario.z64"
+# The saved options (prof_disk=1: profiling lines reach log.txt) are a copy of the user's options.ini at each start, as the old runs read it.
+[ -f "$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario/options.ini" ] && cp -f "$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario/options.ini" "$SD/options.ini"
 sha=$(sha256sum "$X" | cut -c1-64); stamp=$(date +%Y-%m-%dT%H:%M:%S)
 echo "$stamp,$ROW,$sha,x=$X d=$(printf %s "$D" | tr , ';'),start,," >> $B
 rm -rf "$SD/shots" "$(dirname "$O")/shots"   # the "shots" switch writes $SD/shots; golden.py reads it next to the log
