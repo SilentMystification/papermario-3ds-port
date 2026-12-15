@@ -5,7 +5,7 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 3 INTERP | Mario entering a pipe runs at 30 fps (no motion interpolation). Parakarry shell shot reticle and aim line not interpolated to 60 fps | ws_INTERP.md | Parakarry: fix leaks anchor state into the world pass; oracle plans ws_INTERP3.md (branch INTERP 5dc3b091cf not merged). Pipe: INTERP2 (Sonnet coder) RUNNING
 4 FLICKER | tik_01 stage bricks (Electro Blooper battle) flicker between 1x1 and 2x2. nok_02 bush flowers flicker instead of animating; the cube flickers when moved | ws_FLICKER.md | capture ran; compare shows eq 0 on all records (tool fault suspected); oracle plans ws_FLICKER3.md
 5 MACINT | mac_02 inside Tayce T house: seam. Inside of houses should black out the background | ws_MACINT.md | same cause as FADE2; no coder; user checks go on verify_list.md after FADE2 merge
-6 QUIZMO | Chuck Quizmo circle/X not aligned with widescreen on | ws_QUIZMO.md | QUIZMO2 (Haiku coder) RUNNING
+6 QUIZMO | Chuck Quizmo circle/X not aligned with widescreen on | ws_QUIZMO.md | QUIZMO2 code done (759f9361be, host test passes); gate blocked by noisy base spot_mac01_det; BASENOISE coder on it
 7 SEED | mac_01 flower girl first talk: magical seed not shown in dialog box | SEED2 (Haiku coder) RUNNING
 8 MERLIN | Merlin crystal ball still does not render properly | MERLIN2 (Haiku coder) RUNNING (cause is a GUESS: oracle did not know the exact fault; ask the user what the ball shows if it stays wrong)
 9 MENULAG | 3D on: start menu laggy when switching pages | STUCK: oracle plans ws_MENULAG2.md
