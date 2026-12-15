@@ -1,0 +1,19 @@
+{
+  "benches": [
+    {
+      "name": "pipe_curl_interp",
+      "kind": "azahar_pic",
+      "speed": "normal",
+      "default": false,
+      "purpose": "INTERP2: the pipe curl vertices are lerped at the t = 0.5 walk (ivtx line with subst above 0).",
+      "scenario": "pipe_curl_interp",
+      "cap": 25,
+      "until": "ivtx f\\d+ slots [1-9]\\d* subst [1-9]\\d*",
+      "tags": [
+        "azahar",
+        "fps60"
+      ],
+      "gates": []
+    }
+  ]
+}
