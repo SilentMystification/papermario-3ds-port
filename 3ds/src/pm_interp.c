@@ -48,6 +48,15 @@ static short* ptab; /* prev leaf index + 1 by hash(node, idx) */
 static short* ntab; /* prev node index + 1 by node id */
 static short* otab; /* GD1: index + 1 of the last node with this (parent, a, b) */
 static unsigned short* nocc; /* GD1: occurrence of each node */
+/* INTERP2: vertex pairs. pm_interp_vtx (core 1, record time) keeps copies of the vertices drawn this step and the step before. pm_interp_lerp(t)
+ * builds a lerped copy per slot, pm_interp_vfind (core 0, t = 0.5 walk) hands the copy to a vertex load that lies inside the slot. */
+#define VSLOTS 4
+#define VMAX 256
+typedef struct { const Vtx* base; unsigned n; } VSlot;
+static VSlot vslot[VSLOTS];
+static Vtx* vmem; /* per slot: VMAX cur, VMAX prev, VMAX out */
+static int nvslot, vlerped;
+static unsigned vsubst, vlog;
 static int skipped, nleaf, nnode, depth, recording, pnleaf, pnnode;
 static int stack[MAX_DEPTH];
 static unsigned frames, tot_leaves, tot_nodes, peak, peak_nodes, over_leaves, over_nodes, pair_leaves, pair_total;
@@ -100,7 +109,8 @@ void pm_interp_start(void) {
     if (!pm_interp_on) return;
     if (!leaves) {
         leaves = malloc(2 * MAX_LEAVES * sizeof(Leaf) + 2 * MAX_NODES * sizeof(Node) + RT_SIZE * sizeof(RT) +
-                        MAX_LEAVES * 64 + (PT_SIZE + NT_SIZE) * sizeof(short) + OT_SIZE * sizeof(short) + MAX_NODES * sizeof(unsigned short));
+                        MAX_LEAVES * 64 + (PT_SIZE + NT_SIZE) * sizeof(short) + OT_SIZE * sizeof(short) + MAX_NODES * sizeof(unsigned short) +
+                        VSLOTS * VMAX * 3 * sizeof(Vtx));
         if (!leaves) { pm_log_e("f06: no memory for the tables, fps60 off"); pm_interp_on = 0; return; }
         pleaves = leaves + MAX_LEAVES;
         nodes = (Node*)(pleaves + MAX_LEAVES);
@@ -111,7 +121,10 @@ void pm_interp_start(void) {
         ntab = ptab + PT_SIZE;
         otab = ntab + NT_SIZE;
         nocc = (unsigned short*)(otab + OT_SIZE);
+        vmem = (Vtx*)(nocc + MAX_NODES);
     }
+    nvslot = 0;
+    vlerped = 0;
     nleaf = 0;
     nnode = 0;
     depth = 0;
@@ -135,9 +148,47 @@ const float (*pm_interp_find(const void* m))[4] {
 
 static unsigned ik_lv, ik_pr, ik_st, ik_rn, ik_rl; /* IK0 */
 void pm_interp_ik(unsigned o[5]) { o[0] = ik_lv; o[1] = ik_pr; o[2] = ik_st; o[3] = ik_rn; o[4] = ik_rl; } /* IK0 */
+void pm_interp_vtx(const void* cur_, const void* prev_, unsigned n) {
+    const Vtx *cur = (const Vtx*)cur_, *prev = (const Vtx*)prev_;
+    if (!recording || !vmem || !cur || !prev || n == 0 || n > VMAX || nvslot >= VSLOTS) return;
+    Vtx* m = vmem + nvslot * 3 * VMAX;
+    memcpy(m, cur, n * sizeof(Vtx));
+    memcpy(m + VMAX, prev, n * sizeof(Vtx));
+    vslot[nvslot].base = cur;
+    vslot[nvslot].n = n;
+    nvslot++;
+}
+
+const void* pm_interp_vfind(const void* v_, unsigned n) {
+    const Vtx* v = (const Vtx*)v_;
+    if (!vlerped) return v_;
+    for (int s = 0; s < nvslot; s++) {
+        const Vtx* b = vslot[s].base;
+        if (v >= b && n <= vslot[s].n && (unsigned)(v - b) <= vslot[s].n - n) { vsubst++; return vmem + s * 3 * VMAX + 2 * VMAX + (v - b); }
+    }
+    return v_;
+}
+
+static void vtx_lerp(float t) {
+    vlerped = 0;
+    if (!vmem) return;
+    for (int s = 0; s < nvslot; s++) {
+        Vtx* c = vmem + s * 3 * VMAX;
+        const Vtx* p = c + VMAX;
+        Vtx* o = c + 2 * VMAX;
+        for (unsigned i = 0; i < vslot[s].n; i++) {
+            o[i] = c[i];
+            for (int k = 0; k < 3; k++) o[i].v.ob[k] = (s16)(p[i].v.ob[k] + (c[i].v.ob[k] - p[i].v.ob[k]) * t);
+        }
+    }
+    vlerped = nvslot > 0;
+    if (++vlog % 60 == 0) pm_log("ivtx f%u slots %d subst %u", frames, nvslot, vsubst);
+}
+
 void pm_interp_lerp(float t) {
     int paired = 0;
     memset(rtab, 0, RT_SIZE * sizeof(RT));
+    vtx_lerp(t);
     if (!recording || !pnleaf) return;
     memset(ptab, 0, PT_SIZE * sizeof(short));
     memset(ntab, 0, NT_SIZE * sizeof(short));

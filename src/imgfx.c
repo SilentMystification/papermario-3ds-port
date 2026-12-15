@@ -98,6 +98,7 @@ typedef struct ImgFXState {
     /* 0x70 */ uint32_t* gfxBufs[2]; /* typed units, 2 words each */
     /* 0x78 */ s32 otherModeL;
     /* 0x7C */ NdNDev gfxDev[2]; /* NIMGM: the device entry of each gfxBufs[i] (units in place, no copy) */
+    Vtx* prevVtx; /* INTERP2: the vertices drawn at the step before (a heap copy), for the 60 fps lerp */
 } ImgFXState;
 
 typedef struct ImgFXCacheEntry {
@@ -461,7 +462,15 @@ ImgFXState* imgfx_get_instance(s32 idx) {
     return &(*ImgFXInstances)[idx];
 }
 
+static void imgfx_free_prev(ImgFXState* state) { /* INTERP2 */
+    if (state->prevVtx != nullptr) {
+        heap_free(state->prevVtx);
+        state->prevVtx = nullptr;
+    }
+}
+
 void imgfx_cache_instance_data(ImgFXState* state) {
+    imgfx_free_prev(state);
     if (state->curAnimOffset != nullptr) {
         state->curAnimOffset = nullptr;
     }
@@ -486,6 +495,7 @@ void imgfx_cache_instance_data(ImgFXState* state) {
 }
 
 void imgfx_clear_instance_data(ImgFXState* state) {
+    state->prevVtx = nullptr;
     state->curAnimOffset = nullptr;
     state->vtxBufs[0] = nullptr;
     state->vtxBufs[1] = nullptr;
@@ -1259,6 +1269,7 @@ ImgFXAnimHeader* imgfx_load_anim(ImgFXState* state) {
         anim->keyframesCount = __builtin_bswap16(anim->keyframesCount);
         anim->flags = __builtin_bswap16(anim->flags);
 
+        imgfx_free_prev(state);
         if (state->vtxBufs[0] != nullptr) {
             imgfx_add_to_cache(state->vtxBufs[0], 1);
             state->vtxBufs[0] = nullptr;
@@ -1825,6 +1836,20 @@ void imgfx_appendGfx_mesh_anim(ImgFXState* state, Matrix4f mtx) {
     { static int s_shc; if (s_shc < 12) { s_shc++; pm_log_evt("shivcen f%u shaded %d rt %d fl %08x w %d h %d", pm_frame_count(), shaded, (int)state->renderType, (unsigned)state->flags, (int)ImgFXCurrentTexturePtr->tex.width, (int)ImgFXCurrentTexturePtr->tex.height); } } /* BOX0 census, 12 lines per boot */
     nd_rec_ndev(&state->gfxDev[gCurrentDisplayContextIndex]);
     nd_xf_pop(G_MTX_MODELVIEW);
+    if (pm_interp_on > 0) { /* INTERP2: pair the drawn vertices with the ones of the step before, then keep them for the next step */
+        const unsigned vn = (unsigned)state->lastVtxIdx + 1u;
+        const Vtx* cur = state->vtxBufs[gCurrentDisplayContextIndex];
+        if (state->prevVtx == nullptr) {
+            state->prevVtx = heap_malloc(vn * sizeof(Vtx));
+            if (state->prevVtx != nullptr) {
+                memcpy(state->prevVtx, cur, vn * sizeof(Vtx));
+            }
+        }
+        if (state->prevVtx != nullptr) {
+            pm_interp_vtx(cur, state->prevVtx, vn);
+            memcpy(state->prevVtx, cur, vn * sizeof(Vtx));
+        }
+    }
 }
 
 void imgfx_appendGfx_mesh_strip(ImgFXState* state, Matrix4f mtx) {
