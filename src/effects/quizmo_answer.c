@@ -33,7 +33,9 @@ EffectInstance* quizmo_answer_main(s32 arg0, f32 arg1, f32 arg2, f32 arg3) {
     }
 
     nd_pso_scis(G_SC_NON_INTERLACE, 0, 0, 320, 240);
-    nd_rect_tex(512, 304, 768, 560, G_TX_RENDERTILE, 0, 1024, 1024, 1024);
+    { Camera* cam = &gCameras[CAM_DEFAULT]; const s32 d = pm_wide_cam(cam) ? 853 : 1024; /* QUIZMO2: 1024 * 5 / 6 */
+      nd_rect_tex(pm_wide_n64_pt(cam, 512, 640), pm_wide_n64_pt(cam, 304, 480), pm_wide_n64_pt(cam, 768, 640), pm_wide_n64_pt(cam, 560, 480),
+                  G_TX_RENDERTILE, 0, 1024, d, d); }
     nd_val_seg(0x00, nullptr);
 
     remove_effect(effect);
