@@ -8,4 +8,4 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 6 QUIZMO | Chuck Quizmo circle/X not aligned with widescreen on | ws_QUIZMO.md | STUCK: oracle plans ws_QUIZMO2.md (after MACINT2)
 7 SEED | mac_01 flower girl first talk: magical seed not shown in dialog box | STUCK: oracle plans ws_SEED2.md
 8 MERLIN | Merlin crystal ball still does not render properly | STUCK: oracle plans ws_MERLIN2.md
-9 MENULAG | 3D on: start menu laggy when switching pages | RUNNING
+9 MENULAG | 3D on: start menu laggy when switching pages | STUCK: oracle plans ws_MENULAG2.md
