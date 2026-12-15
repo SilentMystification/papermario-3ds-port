@@ -9,3 +9,5 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 7 SEED | mac_01 flower girl first talk: magical seed not shown in dialog box | SEED2 stuck (3 candidate causes, no run allowed to diagnose); oracle plans SEED3
 8 MERLIN | Merlin crystal ball still does not render properly | MERLIN2 DONE-unmerged (1c9e3c8856): host pass, 4:3 compare 8/8 byte-equal; user check after merge: wide crystal ball shows the magnified room over the whole ball
 9 MENULAG | 3D on: start menu laggy when switching pages | STUCK: oracle plans ws_MENULAG2.md
+10 WINDOWS | Going into a house: background black, except windows must still show the background (builds on FADE2; do not merge FADE2 before the window design) | oracle plans ws_WINDOWS.md | QUEUED
+11 DIMBG | Many background dimming faults: cutscenes that dim the stage and the background do not dim the background. Fix the root cause class (all writers vs all readers of the dim) | oracle plans ws_DIMBG.md | QUEUED
