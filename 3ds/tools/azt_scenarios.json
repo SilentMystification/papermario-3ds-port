@@ -15214,6 +15214,30 @@
         }
       ],
       "reason": "S6T field check on the main byte scene (mac_01), as hc4_t4chk_mac01; the s6chk line at frame 200 is the until (about 12 s cold to the warp). Cap 30 s."
+    },
+    {
+      "name": "pipe_curl_interp",
+      "status": "unverified",
+      "subject": "INTERP2: kmr_20 entry 4 (the player enters the vertical pipe with the pipe curl vertex animation), 60 fps mode on. pm_interp_lerp logs `ivtx f<n> slots <k> subst <m>` on the second lerp with a vertex slot and then every 60th.",
+      "proves": "The pipe curl vertices are lerped at the t = 0.5 walk: slots above 0 and subst above 0 while the curl runs.",
+      "debug": "warp=kmr_20:4 fps60 loglevel=info",
+      "until": "ivtx f\\d+ slots [1-9]\\d* subst [1-9]\\d*",
+      "cap": 25,
+      "deadline": 20,
+      "first_marker": "warp: kmr_20 entry 4",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "warp",
+          "regex": "warp: kmr_20 entry 4"
+        },
+        {
+          "name": "ivtx",
+          "regex": "ivtx f\\d+ slots [1-9]\\d* subst [1-9]\\d*"
+        }
+      ],
+      "reason": "INTERP2 gate: the vertex substitution runs while the curl plays."
     }
   ]
 }

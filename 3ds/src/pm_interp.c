@@ -182,7 +182,7 @@ static void vtx_lerp(float t) {
         }
     }
     vlerped = nvslot > 0;
-    if (++vlog % 60 == 0) pm_log("ivtx f%u slots %d subst %u", frames, nvslot, vsubst);
+    if (nvslot && vlog++ % 60 == 1) pm_log("ivtx f%u slots %d subst %u", frames, nvslot, vsubst);
 }
 
 void pm_interp_lerp(float t) {
