@@ -51,3 +51,6 @@ EVERY TURN: 0 A user question is TOP PRIORITY: answer it first. A state the user
   every turn that starts or ends an agent. The hook line "0 coders" next to a non-empty QUEUED is a fault: start work at once.
 - A coder hand-back with no fix (blocked, open) is answered in the same turn: a decision to the coder, or AskUserQuestion to the user.
 - Console tasks: first `devlink.py`, then FTP (5000). Never spend a turn on network theory while a coder task is free to start.
+
+## Escalation (user rule)
+- Every fault goes to a Haiku coder first. When the coder finds no cause quickly and hands back stuck, the item goes to the one Opus oracle for a plan page. A Haiku coder then does the plan; Sonnet only if the page says so.
