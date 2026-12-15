@@ -3,7 +3,7 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 1 FADE | Level fades wrong: background doors do not fade (seen in many places). Find root cause and the same class (other background faults). Includes: Toad Town sewers background dims on item use, item block hit, and randomly while moving | ws_FADE.md | STUCK: oracle plans ws_FADE2.md
 2 FIREFX3 | kkj_27 peach castle tunnel: candle flames missing (similar to Dry Dry Ruins fire). Open branch FIREFX2 | ws_FIREFX3.md | RUNNING
 3 INTERP | Mario entering a pipe runs at 30 fps (no motion interpolation). Parakarry shell shot reticle and aim line not interpolated to 60 fps | ws_INTERP.md | RUNNING
-4 FLICKER | tik_01 stage bricks (Electro Blooper battle) flicker between 1x1 and 2x2. nok_02 bush flowers flicker instead of animating; the cube flickers when moved | ws_FLICKER.md | RUNNING
+4 FLICKER | tik_01 stage bricks (Electro Blooper battle) flicker between 1x1 and 2x2. nok_02 bush flowers flicker instead of animating; the cube flickers when moved | ws_FLICKER.md | STUCK: oracle plans ws_FLICKER2.md (after FADE2)
 5 MACINT | mac_02 inside Tayce T house: seam. Inside of houses should black out the background | ws_MACINT.md | RUNNING
 6 QUIZMO | Chuck Quizmo circle/X not aligned with widescreen on | ws_QUIZMO.md | RUNNING
 7 SEED | mac_01 flower girl first talk: magical seed not shown in dialog box | QUEUED
