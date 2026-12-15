@@ -54,3 +54,4 @@ EVERY TURN: 0 A user question is TOP PRIORITY: answer it first. A state the user
 
 ## Escalation (user rule)
 - Every fault goes to a Haiku coder first. When the coder finds no cause quickly and hands back stuck, the item goes to the one Opus oracle for a plan page. A Haiku coder then does the plan; Sonnet only if the page says so.
+- TESTS (user rule): the proof of a fix is the code read (file, line, value) and the host unit tests (nd_host). No agent starts Azahar to look at behavior or to find a cause. A page never plans a capture run. A byte compare runs only when the page names it as the one mechanical gate.
