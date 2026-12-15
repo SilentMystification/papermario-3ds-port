@@ -2,10 +2,10 @@
 Format: id | issue | page | state (RUNNING/QUEUED)
 1 FADE | Level fades wrong: background doors do not fade (seen in many places). Find root cause and the same class (other background faults). Includes: Toad Town sewers background dims on item use, item block hit, and randomly while moving | ws_FADE.md | FADE2 (Haiku coder) RUNNING: room door ramp must write the world shroud; the sky reads it
 2 FIREFX3 | kkj_27 peach castle tunnel: candle flames missing (similar to Dry Dry Ruins fire). Open branch FIREFX2 | ws_FIREFX3.md | STUCK: oracle plans ws_FIREFX4.md
-3 INTERP | Mario entering a pipe runs at 30 fps (no motion interpolation). Parakarry shell shot reticle and aim line not interpolated to 60 fps | ws_INTERP.md | Parakarry: INTERP coder deciding the K-frame compare DIFF. Pipe: INTERP2 (Sonnet coder) RUNNING
+3 INTERP | Mario entering a pipe runs at 30 fps (no motion interpolation). Parakarry shell shot reticle and aim line not interpolated to 60 fps | ws_INTERP.md | Parakarry: fix leaks anchor state into the world pass; oracle plans ws_INTERP3.md (branch INTERP 5dc3b091cf not merged). Pipe: INTERP2 (Sonnet coder) RUNNING
 4 FLICKER | tik_01 stage bricks (Electro Blooper battle) flicker between 1x1 and 2x2. nok_02 bush flowers flicker instead of animating; the cube flickers when moved | ws_FLICKER.md | FLICKER2 (Haiku coder) RUNNING: capture only, no fix yet
 5 MACINT | mac_02 inside Tayce T house: seam. Inside of houses should black out the background | ws_MACINT.md | same cause as FADE2; no coder; user checks go on verify_list.md after FADE2 merge
 6 QUIZMO | Chuck Quizmo circle/X not aligned with widescreen on | ws_QUIZMO.md | QUIZMO2 (Haiku coder) RUNNING
 7 SEED | mac_01 flower girl first talk: magical seed not shown in dialog box | STUCK: oracle plans ws_SEED2.md
-8 MERLIN | Merlin crystal ball still does not render properly | STUCK: oracle plans ws_MERLIN2.md
+8 MERLIN | Merlin crystal ball still does not render properly | MERLIN2 (Haiku coder) RUNNING (cause is a GUESS: oracle did not know the exact fault; ask the user what the ball shows if it stays wrong)
 9 MENULAG | 3D on: start menu laggy when switching pages | STUCK: oracle plans ws_MENULAG2.md
