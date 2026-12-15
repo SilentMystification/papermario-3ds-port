@@ -12253,6 +12253,29 @@
       "reason": "BT1 cheat proof: one boss launch, 60 settle frames and a 600-frame window so a full round (Mario, partner, enemy) runs, then the return to the world. Until line at 11.6 s warm (run 34827). Cap 25 s."
     },
     {
+      "name": "seed_minht",
+      "status": "unverified",
+      "subject": "Mac plaza (mac_01) Minh T first talk. MSG_MAC_Plaza_0066 holds the Bubulb talk picture (sprite 0x99, rasters 0x22 0x1E 0x21). SEED2: msgspr line per draw.",
+      "proves": "SEED2: the sprite 0x99 raster info at the anim-sprite talk draw (ok, w, h, loaded).",
+      "debug": "warp=mac_01:0 story=ch0_toad_town pos=150:20:455 padscript=wait60,A,wait90 msgspr loglevel=debug",
+      "until": "msgspr f\\d+",
+      "cap": 25,
+      "deadline": 20,
+      "first_marker": "warp: mac_01",
+      "expects": "warp",
+      "expected_events": [
+        {
+          "name": "warp",
+          "regex": "warp: mac_01"
+        },
+        {
+          "name": "msgspr",
+          "regex": "msgspr f\\d+"
+        }
+      ],
+      "reason": "SEED2 first talk picture probe. Until line is the first msgspr line. Cap 25 s."
+    },
+    {
       "name": "msgbox_talk",
       "status": "unverified",
       "subject": "Yard (kmr_20). uishow=talk opens MSG_MAC_Plaza_0000 (style right box at the top; its first page waits with the next-page star) and the tattle bubble MSG_EntityTattle_HammerBlock1_CanBreak with its origin at x -30 (the bubble clamps to the left edge). Shot at frame 330. Wide on.",
