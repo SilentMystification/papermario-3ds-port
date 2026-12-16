@@ -6,6 +6,13 @@ extern void pm_interp_close(void);
 #define FI_OPEN(n, t) pm_interp_open((unsigned)(n), (unsigned)(t))
 #define FI_CLOSE() pm_interp_close()
 extern void pm_interp_copy(void* dst, const void* src); /* IMOV1: Mtx copy with interp leaf */
+#if !defined(PM_GU_NO_SITE)
+extern unsigned pm_interp_site;
+#ifndef PM_SITE
+#define PM_SITE ((unsigned)__LINE__ * 2654435761u ^ (unsigned)(unsigned long)__FILE__)
+#endif
+#define pm_interp_copy(d, s) (pm_interp_site = PM_SITE, pm_interp_copy(d, s))
+#endif
 /* PaperBoat TAG_ENTRY: object index and id packed in the key */
 #define FI_ENTRY(id, idx) (((((unsigned)(idx)) << 16) & 0x0FFF0000u) | ((((unsigned)(id)) << 8) & 0x0000FF00u))
 #define FI_TAG(kind, id, idx) ((unsigned)(kind) | FI_ENTRY(id, idx))
