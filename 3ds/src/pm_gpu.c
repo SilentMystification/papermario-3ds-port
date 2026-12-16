@@ -2372,7 +2372,7 @@ static void dump_shot(void) {
     /* TOOLDET T5: the CPU reads a GPU copy of the buffer (the direct VRAM read showed a stale picture in Azahar). The queue is empty
      * here (C3D_FrameBegin ran), so the copy records alone. */
     { gxCmdQueue_s* q = (gxCmdQueue_s*)__C3D_Context;
-      if (!shot_lin) shot_lin = (unsigned char*)linearAlloc(240u * 400u * 4u);
+      if (!shot_lin) shot_lin = (unsigned char*)pm_linear_alloc(240u * 400u * 4u);
       if (shot_lin && q->numEntries == 0) {
           GX_TextureCopy((u32*)src, GX_BUFFER_DIM(7680 / 16, 0), (u32*)shot_lin, GX_BUFFER_DIM(7680 / 16, 0), 240u * 400u * 4u, BIT(3));
           gxCmdQueueRun(q); gxCmdQueueWait(q, -1); gxCmdQueueStop(q); gxCmdQueueClear(q);
