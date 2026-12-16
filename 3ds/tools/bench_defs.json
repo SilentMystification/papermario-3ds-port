@@ -5828,7 +5828,7 @@
       "default": false,
       "purpose": "SEED2: Minh T first talk picture raster info (msgspr line). Log only.",
       "scenario": "seed_minht",
-      "cap": 25,
+      "cap": 45,
       "until": "msgspr f\\d+",
       "tags": [
         "azahar",
