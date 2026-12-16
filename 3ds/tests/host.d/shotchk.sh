@@ -31,5 +31,24 @@ resf=$($N/tf) || { echo "shotchk FAIL run fault"; exit 1; }
 s=$(awk '/^static void dump_shot\(void\)/ {on=1} on {print} on && /^}/ {exit}' 3ds/src/pm_gpu.c | tr -d '\r')
 echo "$s" | grep -q "GX_RequestDma(" || { echo "shotchk FAIL no GX_RequestDma in dump_shot"; fail=1; }
 echo "$s" | grep -q "GX_TextureCopy" && { echo "shotchk FAIL GX_TextureCopy in dump_shot"; fail=1; }
+# case 4 (TOOLDET4): shot_fnv gives equal values for equal buffers and another value for a change in the last byte.
+cat > $N/t4.c <<'EOT'
+#include <stdio.h>
+#include "pm_shotchk.h"
+int main(void) {
+    static unsigned char a[400], b[400], c[400];
+    unsigned i;
+    for (i = 0; i < 400; i++) { a[i] = (unsigned char)(i * 7); b[i] = a[i]; c[i] = a[i]; }
+    c[399] ^= 0x01;
+    printf("%d %d\n", shot_fnv(a, 400) == shot_fnv(b, 400), shot_fnv(a, 400) != shot_fnv(c, 400));
+    return 0;
+}
+EOT
+gcc -m32 -w -I3ds/include -o $N/t4 $N/t4.c || { echo "shotchk FAIL build t4"; exit 1; }
+res4=$($N/t4) || { echo "shotchk FAIL run t4"; exit 1; }
+[ "$res4" = "1 1" ] || { echo "shotchk FAIL case 4 ($res4)"; fail=1; }
+gcc -m32 -w -DSHOTCHK_FAULT2 -I3ds/include -o $N/t4f $N/t4.c || { echo "shotchk FAIL build t4 fault"; exit 1; }
+res4f=$($N/t4f) || { echo "shotchk FAIL run t4 fault"; exit 1; }
+[ "$res4f" != "1 1" ] || { echo "shotchk seed FAULT2 not caught"; fail=1; }
 [ "$fail" = 0 ] || exit 1
 echo "shotchk ok"
