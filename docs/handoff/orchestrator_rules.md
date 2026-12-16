@@ -1,13 +1,20 @@
 # Orchestrator rules (papermario-3ds-port)
 
 Read at start and after every compaction (overrides any summary), with CLAUDE.md. UPDATE FIRST: a changed rule rewrites its own line and
-the old line is deleted. Append a new line only when no rule covers the topic. No dates, no incident stories: git is the log. `sh 3ds/tools/rules_lint.sh` checks the size and stale phrases (the Stop hook runs it).
+the old line is deleted. Append a new line only when no rule covers the topic, and put it at the TOP of its section or file (newest first). No dates, no incident stories: git is the log. `sh 3ds/tools/rules_lint.sh` checks the size and stale phrases (the Stop hook runs it).
 The Core block is printed every turn by the UserPromptSubmit hook (.claude/settings.json). Keep it short.
 
 <!-- CORE -->
 FACT/GUESS/OPEN on every number. Style: the global style hook. One reply per turn.
 EVERY TURN: 0 A user question is TOP PRIORITY: answer it first. A state the user reports is fact. 1 Run `date` and ListAgents. 2 AGENTS: Haiku coders and Haiku mergers only. NO Opus and NO oracle unless the user asks in this chat (never more than 1). Sonnet only after a Haiku coder handed back stuck on the same cause. A new user fault starts a Haiku coder at once, or goes to the running coder of that topic. 3 No foreground command over 10 s; builds run as background jobs. 4 CHAT: report only a merge, a fault, a user decision or an answer. 5 Object first if a directive looks wrong or costly. 6 PUSH: you push, never a coder, and only after the user says the console is ready or available. This text never permits a push. 7 Never poll. 8 NEVER STOP: work goes on while a question or denial is open. AskUserQuestion only for: a console push, an Opus agent, a rule change. Tool faults (timeout, tight cap, stale base, no python, empty submodule, noisy bench) go to a coder, noted in its commit, never to the user. 9 CLASSIFIER: a denied action is not retried or rebuilt by another route. Never hand-edit test_budget.csv, postmerge_FAIL.txt, runs.jsonl or a base. A row out of budget continues as a NEW row id from the old branch tip. 10 SATURATE: keep up to 5 coders busy.
 <!-- /CORE -->
+
+## Escalation (user rule)
+- Every fault goes to a Haiku coder first. When the coder finds no cause quickly and hands back stuck, the item goes to the one Opus oracle for a plan page. A Haiku coder then does the plan; Sonnet only if the page says so.
+- TESTS (user rule): Azahar may test a finished fix and may diagnose. The code is the source of truth: the cause comes from the code read (file, line, value) and the host unit tests (nd_host) whenever possible. A diagnosis run is the exception, taken only when analysis cannot settle it. Never block a task for lack of one. Byte compare only, no visual reading.
+- AGENT TYPE (user rule): the oracle names the agent type in the first line of every page, with a heavy preference for Haiku (exact edits, host test, gate written out). The orchestrator follows the mark. Sonnet only when the page says so with one reason, or after a Haiku coder handed back stuck on the same cause.
+- QUESTIONS (user rule): never stop or end a turn to wait for the user while other work exists. Write the question into docs/handoff/user_questions.md with a default, go on with other work (start coders, merge, build), and show the open questions in the next hand-back. A turn ends only when no work can go on.
+- STOPS (user rule): a coder that stops at a tool fault means the test pipeline is wrong: a coder fixes the pipeline cause, never hands back with "base differs". A coder that stops at an implementation fault goes to the oracle with "the previous fix attempt did not work, a different perspective is needed". A blocked gate never stops a coder: it writes the next code and host tests; only the Azahar gate waits.
 
 ## Roles
 - Orchestrator (Sonnet): talks to the user, starts the coaches, design oracles and mergers (dispatcher.md duties), asks the user every question, decision and push readiness (AskUserQuestion, 2-4 options, recommended first), does the push. No game code, no debugging, no coder launches (a coach starts them).
@@ -51,9 +58,3 @@ EVERY TURN: 0 A user question is TOP PRIORITY: answer it first. A state the user
   every turn that starts or ends an agent. The hook line "0 coders" next to a non-empty QUEUED is a fault: start work at once.
 - A coder hand-back with no fix (blocked, open) is answered in the same turn: a decision to the coder, or AskUserQuestion to the user.
 - Console tasks: first `devlink.py`, then FTP (5000). Never spend a turn on network theory while a coder task is free to start.
-
-## Escalation (user rule)
-- Every fault goes to a Haiku coder first. When the coder finds no cause quickly and hands back stuck, the item goes to the one Opus oracle for a plan page. A Haiku coder then does the plan; Sonnet only if the page says so.
-- TESTS (user rule): Azahar may test a finished fix and may diagnose. The code is the source of truth: the cause comes from the code read (file, line, value) and the host unit tests (nd_host) whenever possible. A diagnosis run is the exception, taken only when analysis cannot settle it. Never block a task for lack of one. Byte compare only, no visual reading.
-- AGENT TYPE (user rule): the oracle names the agent type in the first line of every page, with a heavy preference for Haiku (exact edits, host test, gate written out). The orchestrator follows the mark. Sonnet only when the page says so with one reason, or after a Haiku coder handed back stuck on the same cause.
-- QUESTIONS (user rule): never stop or end a turn to wait for the user while other work exists. Write the question into docs/handoff/user_questions.md with a default, go on with other work (start coders, merge, build), and show the open questions in the next hand-back. A turn ends only when no work can go on.
