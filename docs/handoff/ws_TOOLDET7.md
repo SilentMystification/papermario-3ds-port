@@ -3,7 +3,7 @@ Model: Haiku (2 bench.py lines, 1 log field, 1 host case; then fresh base pairs)
 ## Facts
 - The frozen h 53b94dc5 is the FNV-1a of 384000 zero bytes (FACT: shot_fnv, pm_shotchk.h:17-23, computed on the host). So the DMA copy
   lands (lost 0) and reads a target that holds only zeros, the value of the clear `C3D_RenderTargetClear(target, C3D_CLEAR_ALL, 0, 0)`
-  (pm_gpu.c:2744), while draws_prev is 87 (mac_01) and the draw counts match the good run (FACT, sewerdim4_base.txt, INTERP7 logs).
+  (pm_gpu.c:379, :997, :2746, :3106, :3547), while draws_prev is 87 (mac_01) and the draw counts match the good run (FACT, sewerdim4_base.txt, INTERP7 logs).
   The same zero buffer comes in mac_01 det, mac_01 fps60 and the sewer: it is no scene picture.
 - The read time is right: C3D_FrameBegin waits for the GX queue of the last frame (pm_gpu.c:3268), and dump_shot runs after it (:3274,
   :3440). The display transfer only reads the target. A late read gives the last frame (a new h per shot), not one h for 290 frames.
