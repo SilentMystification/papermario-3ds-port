@@ -547,6 +547,12 @@ s32 pm_wide_draw_x(Camera* camera, s32 x) {
     return pm_wout_cam(camera) ? (s32) (x * 1.25f) - 40 : x;
 }
 
+/* QUIZMO2: a fixed N64 screen place of the 3D view (10.2 or pixel units, centre c = 160 or 120 in the same units) in the grown wide
+ * view (pm_wide_cam): the 3D content is 240 / 200 = 6 / 5 of its N64 size about the centre. Other views: v unchanged. */
+s32 pm_wide_n64_pt(Camera* camera, s32 v, s32 c) {
+    return pm_wide_cam(camera) ? c + (v - c) * 6 / 5 : v;
+}
+
 /* TATTLEAR: the 3D game x that lands on the 2D game x with wide (3D 1.25 x, pm_gpu.c:230; 2D 40 + x, pm_gpu_rect.c:161). up 1 rounds up. */
 s32 pm_wide_x3d(s32 x, s32 up) {
     return ((x + 40) * 4 + (up ? 4 : 0)) / 5;
