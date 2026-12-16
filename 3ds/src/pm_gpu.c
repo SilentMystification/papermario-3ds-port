@@ -4021,6 +4021,10 @@ int pm_gpu_grange_would(const float m[4][4], unsigned nidx, const unsigned short
 /* DLC1: 1 when the ring has room for n more vertices (and the path is on) */
 int pm_gpu_gv_room(unsigned n) { return gs.gpu_vtx_on && gs.gpu_ok && nb.gring_n + n <= GRING_VTX; }
 int pm_gpu_gvtx_load(const void* vtx, unsigned n) {
+    if (pm_interp_repl) { /* INTERP2: a vertex animation draws its lerped copy; the K frame walks its own key vertices */
+        const void* r = pm_interp_vfind(vtx, n);
+        if (r != vtx) { vtx = r; pm_gpu_kc_cut(); }
+    }
     if (!gs.gpu_vtx_on || !gs.gpu_ok || nb.gring_n + n > GRING_VTX) return -1;
     memcpy(nb.gring + nb.gring_n * 16, vtx, n * 16);
     unsigned b = nb.gring_n;
