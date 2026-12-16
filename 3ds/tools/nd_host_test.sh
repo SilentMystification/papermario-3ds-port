@@ -212,6 +212,7 @@ __attribute__((weak)) void nd_oml_run(const uint32_t* q) { (void)q; } __attribut
   echo "stubs compile"
   python3 3ds/tools/nd_stream_cmp.py --selftest
   python3 3ds/tools/asset_census.py --selftest || { echo "FAIL asset_census selftest"; fail=1; }
+  python3 3ds/tools/rom_pack.py --selftest || { echo "FAIL rom_pack selftest"; fail=1; }
   sh 3ds/package.sh --selftest || { echo "FAIL package selftest"; fail=1; }
   stage L30
   FP="-msse2 -mfpmath=sse -ffp-contract=off"
