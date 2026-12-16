@@ -1194,6 +1194,48 @@
       "reason": "MOVE gate: DET cold start (-NoWarm, a cold start takes 12 to 16 s to the first marker, as nok11_det). Cap 35 s, deadline 30 s. Picture is the subject; the prof scene line is the until."
     },
     {
+      "name": "sewer_noitem_det",
+      "status": "unverified",
+      "subject": "Sewer tik_01, Mario placed at warp entry 0, cold det start (no item). Shots every 10 frames 60 to 300.",
+      "proves": "SEWERDIM: the sewer picture per shot is a function of the build (det); the item draw (SetSpriteShading path) dims or does not dim the picture when a real item entity is beside Mario.",
+      "debug": "warp=tik_01:0 shots shotwin=60:300:10 loglevel=debug det psochk",
+      "extra": [],
+      "until": "shot \\d+ frame 300\\b",
+      "cap": 45,
+      "deadline": 30,
+      "first_marker": "warp: tik_01 entry 0",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "shot",
+          "regex": "shot \\d+ frame 300\\b"
+        }
+      ],
+      "reason": "SEWERDIM diagnosis: cap 45 s, until the last shot of the window (frame 300). Byte compare only, no picture gate."
+    },
+    {
+      "name": "sewer_item_det",
+      "status": "unverified",
+      "subject": "Sewer tik_01, Mario placed at warp entry 0, cold det start with testitem=m (item entity at scene frame 30). Shots every 10 frames 60 to 300.",
+      "proves": "SEWERDIM: the sewer picture per shot is a function of the build (det); the item draw (SetSpriteShading path) dims or does not dim the picture when a real item entity is beside Mario.",
+      "debug": "warp=tik_01:0 shots shotwin=60:300:10 loglevel=debug det psochk testitem=m",
+      "extra": [],
+      "until": "shot \\d+ frame 300\\b",
+      "cap": 45,
+      "deadline": 30,
+      "first_marker": "warp: tik_01 entry 0",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "shot",
+          "regex": "shot \\d+ frame 300\\b"
+        }
+      ],
+      "reason": "SEWERDIM diagnosis: cap 45 s, until the last shot of the window (frame 300). Byte compare only, no picture gate."
+    },
+    {
       "name": "sten_enter_det",
       "status": "unverified",
       "subject": "Toad Town mac_01, Mario placed at pos 0 0 200 (warp entry 0), cold det start, no prof switch. The Mario stencil fade-in: 12 shots at frames 37 to 48 (step 1), until frame 48.",
