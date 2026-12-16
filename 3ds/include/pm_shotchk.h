@@ -13,4 +13,14 @@ static inline int shot_lost(const unsigned char* p, unsigned n, unsigned char pa
     return n > 0;
 #endif
 }
+/* TOOLDET4: FNV-1a 32 bit over n bytes. The shot log holds it, so two shots of equal bytes give equal hashes. */
+static inline unsigned shot_fnv(const unsigned char* p, unsigned n) {
+    unsigned h = 2166136261u, i;
+#ifdef SHOTCHK_FAULT2
+    for (i = 0; i + 1 < n; i++) { h ^= p[i]; h *= 16777619u; } /* host test only: skips the last byte */
+#else
+    for (i = 0; i < n; i++) { h ^= p[i]; h *= 16777619u; }
+#endif
+    return h;
+}
 #endif
