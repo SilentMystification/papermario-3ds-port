@@ -532,6 +532,7 @@ void nd_rec_ent(const void* rec) {
 }
 void nd_snap_mesh(void); /* NDR0E2: prototype (fix: implicit declaration warning); strong in nd_snap.c */
 void nd_snap_rect(void); /* NDR1C: strong in nd_snap.c */
+int nd_anchor_mark; /* INTERP3: 1 while a HUD anchor is open (core 1, hud_element.c); the texrect records of it carry p[1] = 1 */
 void nd_rec_texrect(uint32_t w0, uint32_t w1, uint32_t hs, uint32_t hd) {
     NDT_B(tq); /* PROF2 */
     nd_snap_rect(); /* NDR1C: the snap of every texture rectangle (memo: one per new input) */
@@ -539,7 +540,7 @@ void nd_rec_texrect(uint32_t w0, uint32_t w1, uint32_t hs, uint32_t hd) {
     uint32_t* p = rec_take(6);
     ndc_n[NDC_TEXRECT]++;
     p[0] = NDC_HDR(NDC_TEXRECT, 2, 0);
-    p[1] = 0;
+    p[1] = (uint32_t)nd_anchor_mark; /* INTERP3 */
     p[2] = w0;
     p[3] = w1;
     p[4] = hs;

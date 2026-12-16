@@ -2677,29 +2677,23 @@ void hud_element_set_aux_cache(void* base, s32 size) {
     }
 }
 
-/* F06-4: screen anchor (PaperBoat ScreenAnchorPatches). Inside an anchor a texture rectangle becomes a quad under a matrix
- * that frame interpolation can move. Only with fps60: without it begin does nothing and every rectangle stays a rectangle. */
+/* F06-4, INTERP3: screen anchor. Inside an anchor the rectangles stay texture rectangles: begin opens the frame interpolation key and
+ * pushes a translate, and marks the rectangles recorded until end (nd_anchor_mark, nd_rec_texrect). The t = 0.5 pass shifts a marked rectangle by the
+ * translate difference of the interpolated and the key matrix (nd_anchor_dxy), so the key frame is the same words as without an anchor.
+ * Only with fps60: without it begin does nothing. */
 extern int pm_interp_on;
+extern int nd_anchor_mark;
 static s32 sAnchorOpen;
-static s32 sAnchorX;
-static s32 sAnchorY;
-static Vp sAnchorViewport = { .vp = { .vscale = { SCREEN_WIDTH * 2, SCREEN_HEIGHT * 2, G_MAXZ / 2, 0 }, .vtrans = { SCREEN_WIDTH * 2, SCREEN_HEIGHT * 2, G_MAXZ / 2, 0 } } };
 
 void pm_anchor_begin(const void* key, unsigned idx, int x, int y) {
     if (pm_interp_on <= 0) {
         return;
     }
     FI_OPEN(key, idx);
-    guOrtho(&gDisplayContext->matrixStack[gMatrixListPos], 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, -1.0f, 1.0f, 1.0f);
-    nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
     guTranslate(&gDisplayContext->matrixStack[gMatrixListPos], x, y, 0.0f);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-    nd_xf_viewport(&sAnchorViewport);
-    nd_pso_geom_load(0);
-    nd_tex_on(-1, -1, 0, G_TX_RENDERTILE, G_ON);
     sAnchorOpen = true;
-    sAnchorX = x;
-    sAnchorY = y;
+    nd_anchor_mark = 1;
 }
 
 void pm_anchor_end(void) {
@@ -2709,38 +2703,13 @@ void pm_anchor_end(void) {
     nd_xf_pop(G_MTX_MODELVIEW);
     FI_CLOSE();
     sAnchorOpen = false;
+    nd_anchor_mark = 0;
 }
 
+/* The caller draws the normal texture rectangle. */
 int pm_anchor_rect(int ulx, int uly, int lrx, int lry, int tile, int s, int t, int dsdx, int dtdy) {
-    Vtx_t* vtx;
-    s16 corners[4][4];
-    s32 i;
-
-    if (!sAnchorOpen) {
-        return false;
-    }
-    vtx = (Vtx_t*) nd_rec_data(4 * sizeof(Vtx)); /* DIRECT D9: the corner vertices are stream data */
-
-    corners[0][0] = corners[3][0] = (ulx >> 2) - sAnchorX;
-    corners[0][1] = corners[1][1] = (uly >> 2) - sAnchorY;
-    corners[1][0] = corners[2][0] = (lrx >> 2) - sAnchorX;
-    corners[2][1] = corners[3][1] = (lry >> 2) - sAnchorY;
-    corners[0][2] = corners[3][2] = s;
-    corners[0][3] = corners[1][3] = t;
-    corners[1][2] = corners[2][2] = ((s << 7) + dsdx * (lrx - ulx)) >> 7;
-    corners[2][3] = corners[3][3] = ((t << 7) + dtdy * (lry - uly)) >> 7;
-    for (i = 0; i < 4; i++) {
-        vtx[i].ob[0] = corners[i][0];
-        vtx[i].ob[1] = corners[i][1];
-        vtx[i].ob[2] = 0;
-        vtx[i].flag = 0;
-        vtx[i].tc[0] = corners[i][2];
-        vtx[i].tc[1] = corners[i][3];
-        vtx[i].cn[0] = vtx[i].cn[1] = vtx[i].cn[2] = vtx[i].cn[3] = 255;
-    }
-    nd_mesh_vtx(vtx, 4, 0);
-    nd_mesh_tri2(0, 3, 1, 0, 3, 2, 1, 0);
-    return true;
+    (void)ulx, (void)uly, (void)lrx, (void)lry, (void)tile, (void)s, (void)t, (void)dsdx, (void)dtdy;
+    return false;
 }
 
 int pm_anchor_on(void) { return sAnchorOpen; } /* S3MSG: draw_digit takes the NdTRect path only with no open anchor */
