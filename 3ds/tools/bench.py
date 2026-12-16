@@ -1382,7 +1382,26 @@ def cmd_slow(a):
               "%.1f" % sorted(v["w"])[len(v["w"]) // 2] if v["w"] else "-", v["broken"], until or "-", fm.group(1) if fm else "-"))
 
 
-def cmd_run(a):
+def cmd_run(a):  # TOOLDET7: a single azahar run whose new shot record is frozen or zero is a tool fault: up to 3 starts in total
+    bd = None if "," in a.bench else bench_def(a.bench)
+    if not bd or not bd["kind"].startswith("azahar"):
+        return cmd_run_once(a)
+    prev = row_shots_run(bd["name"], a.row)
+    rc = cmd_run_once(a)
+    for n in (1, 2):
+        rec = row_shots_run(bd["name"], a.row)
+        if not retry_needed(rec, prev):
+            break
+        print("retry %d: %s" % (n, frozen(rec)))
+        prev, rc = rec, cmd_run_once(a)
+    return rc
+
+
+def retry_needed(rec, prev):  # TOOLDET7: rec is a new log_pass run (not prev) whose shots read a frozen or zero target
+    return bool(rec) and rec is not prev and rec.get("shot_path") != (prev or {}).get("shot_path") and rec.get("result") == "log_pass" and bool(frozen(rec))
+
+
+def cmd_run_once(a):
     if "," in a.bench:
         return run_azahar_list(a)
     bd = bench_def(a.bench)
@@ -1399,7 +1418,7 @@ def cmd_run(a):
         if not s:
             print("scenario %s is not in azt_scenarios.json. Nothing was run." % bd["scenario"])
             return 5
-        if re.search(r"\bshots\b", s.get("debug", "")): env["PM_AZ_EXCL"] = "1"; env["PM_GAPI"] = "0"  # TOOLDET6: a shot run holds every Azahar slot (frozen shot reads under host load); TOOLDET7: shots from the software renderer
+        if re.search(r"\bshots\b", s.get("debug", "")): env["PM_AZ_EXCL"] = "1"  # TOOLDET6: a shot run holds every Azahar slot (frozen shot reads under host load)
         a.lane = default_lane(a.lane)
         if lane_problem(a.lane):
             print("%s. Nothing was run." % lane_problem(a.lane))
@@ -2105,13 +2124,13 @@ def shots_diff_all(a, b):
 
 
 BASE_TWICE = 2  # a base is stored only when this many warm runs of its scenario in one list are byte-equal on every shot
-BASE_MAX_RUNS = 4  # BASEKEY: a list of 2, then single runs until two warm runs pass
+BASE_MAX_RUNS = 6  # BASEKEY: a list of 2, then single runs until two warm runs pass (TOOLDET7: up to 3 attempts per run of the pair)
 
 
 def base_warm(bd, row, label, commit, since):
     """BASEKEY: (recs, warm): the run records of bd since since, and those of them that are log_pass and warm."""
     recs = base_records(bd["name"], row, label, commit, since)
-    warm = [r for r in recs if r.get("result") == "log_pass" and r.get("warm") == 1]
+    warm = [r for r in recs if r.get("result") == "log_pass" and r.get("warm") == 1 and not frozen(r)]  # TOOLDET7: a frozen or zero run is retried, not warm
     return recs, warm
 
 
@@ -2126,7 +2145,6 @@ def base_run(bds, commit, build_no, row, lane, label, why):
     since = now_iso()
     os.environ["PM_BASE_SNAP"] = str(snap)
     os.environ["PM_AZ_EXCL"] = "1"  # TOOLDET6: base runs are shot runs: exclusive Azahar
-    os.environ["PM_GAPI"] = "0"  # TOOLDET7
     try:
         rc = cmd_run(argparse.Namespace(bench=",".join([name] * BASE_TWICE), row=row, why=why, label=label, build=build_no, commit=commit,
                                         speed=None, lane=lane))
@@ -2141,6 +2159,9 @@ def base_run(bds, commit, build_no, row, lane, label, why):
                     and all(r.get("result") == "log_pass" for r in base_warm(bd, row, label, commit, since)[0])]
             if not need:
                 break
+            nf = sum(1 for bd in bds for r in base_warm(bd, row, label, commit, since)[0] if r.get("result") == "log_pass" and r.get("warm") == 1 and frozen(r))
+            if nf:
+                print("retry %d: frozen/zero" % nf)  # TOOLDET7
             rc = cmd_run(argparse.Namespace(bench=",".join(b["name"] for b in need), row=row, why=why, label=label, build=build_no,
                                             commit=commit, speed=None, lane=lane))
             n += 1
@@ -2148,7 +2169,6 @@ def base_run(bds, commit, build_no, row, lane, label, why):
         os.environ.pop("PM_BASE_SNAP", None)
         os.environ.pop("PM_AZT_BASE_SLOT", None)  # TOOLB4
         os.environ.pop("PM_AZ_EXCL", None)  # TOOLDET6
-        os.environ.pop("PM_GAPI", None)  # TOOLDET7
     bad = 0
     for bd in bds:
         s = scenario(bd["scenario"])

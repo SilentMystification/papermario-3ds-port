@@ -82,5 +82,28 @@ print("ok" if t and t.startswith("zero: shot 1 seq 21 draws 87") and f is None e
 EOT
 res6=$(python3 -I $N/t6.py $N/t6) || { echo "shotchk FAIL run t6"; exit 1; }
 [ "$res6" = "ok" ] || { echo "shotchk FAIL case 6 ($res6)"; fail=1; }
+# case 7 (TOOLDET7): bench.py retry_needed retries only a new log_pass run whose shots are frozen or zero. The seed: a stale record
+# (the same shot folder as the previous run) is frozen too, so a naive frozen() check would retry it: the rule must not.
+cat > $N/t7.py <<'EOT'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("bench", "3ds/tools/bench.py")
+b = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(b)
+base = sys.argv[1]
+def rec(name, zero, result="log_pass", shot="sp_%s" % 1):
+    p = base + "_%s_%s.log" % (name, zero)
+    open(p, "w").write("shot read dma q 0 retry 0 lost 0 draws 87 seq 21 h 53b94dc5 zero %s\n" % zero)
+    return {"log_path": p, "shot_path": shot, "result": result}
+new = rec("new", 1)
+stale = rec("stale", 1, shot="sp_old")
+ok = (b.retry_needed(new, None)
+      and not b.retry_needed(stale, stale)
+      and not b.retry_needed(rec("fail", 1, result="fail:6"), None)
+      and not b.retry_needed(rec("clean", 0), None))
+naive_stale = bool(b.frozen(stale))
+print("ok" if ok and naive_stale else "bad %r %r %r" % (ok, naive_stale, b.retry_needed(stale, stale)))
+EOT
+res7=$(python3 -I $N/t7.py $N/t7) || { echo "shotchk FAIL run t7"; exit 1; }
+[ "$res7" = "ok" ] || { echo "shotchk FAIL case 7 ($res7)"; fail=1; }
 [ "$fail" = 0 ] || exit 1
 echo "shotchk ok"
