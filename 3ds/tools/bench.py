@@ -1789,7 +1789,7 @@ def store_base(commit, bench, scenario_name, shots, log, info):
 
 BASE_ADOPT_MAX = 4  # BASEREUSE: after this many adoptions of a bench the next row runs a full base (base_adopt)
 NONINPUT = ("docs/", "3ds/logs/", "build3ds/out/", ".claude/", "CLAUDE.md")  # BASEREUSE: paths that no run or base reads (inputs_equal); build3ds/out holds the gate outputs the gate commit adds with git add -f
-MEASURE_TOOLS = ("3ds/tools/bench.py", "3ds/tools/basebin.py", "3ds/tools/bench_defs.json", "3ds/tools/azt_scenarios.json", "3ds/tools/azahar/qt-config.ini", "3ds/tools/azahar/options.ini")  # BASEREUSE: the tools of a measure (tools_hash)
+MEASURE_TOOLS = ("3ds/tools/bench.py", "3ds/tools/basebin.py", "3ds/tools/bench_defs.json", "3ds/tools/azt_scenarios.json", "3ds/tools/azahar/qt-config.ini", "3ds/tools/azahar/options.ini", "3ds/run_azahar.sh", "3ds/tools/azcfg_det.sh")  # BASEREUSE; TOOLDET4: the Azahar config tools: the tools of a measure (tools_hash)
 
 
 def changed_paths(a, b):  # BASEREUSE: the paths that differ between commits a and b; None when git cannot compare them
@@ -2017,6 +2017,16 @@ def gst_cmp(a, b):
     return (0 if nd else 1), ["  gst %d draws equal" % nd if nd else "  gst.txt has no draw"]
 
 
+def shot_hashes(log):  # TOOLDET4: (distinct, n) of the h values in the "shot read dma" lines of a run log
+    hs = []
+    try:
+        for ln in Path(log or "x").read_text(errors="replace").splitlines():
+            m = re.search(r"shot read dma .* h ([0-9a-f]{8})", ln)
+            if m: hs.append(m.group(1))
+    except OSError:
+        pass
+    return len(set(hs)), len(hs)
+
 def shots_diff(a, b):
     """"" when the two shot folders hold the same shot names with the same bytes, else a text for the first difference."""
     an = shot_names(a)
@@ -2118,6 +2128,8 @@ def base_run(bds, commit, build_no, row, lane, label, why):
         # ISEED: a log-only bench (needs_picture false) makes no shot folder; the stored base is its log (store_base copies run.log)
         logonly = not s.get("needs_picture", True) and not Path(last.get("shot_path") or "x").is_dir()
         diff = "" if logonly else shots_diff(first.get("shot_path") or "", last.get("shot_path") or "")
+        ha, hb = shot_hashes(first.get("log_path")), shot_hashes(last.get("log_path"))  # TOOLDET4
+        print("base %s: hashes a %d/%d b %d/%d" % (bd["name"], ha[0], ha[1], hb[0], hb[1]))
         if diff:
             # BASEKEEP: keep both shot sets of the pair and name every differing shot
             fails = shots_diff_all(first.get("shot_path") or "", last.get("shot_path") or "")
