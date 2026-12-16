@@ -1399,7 +1399,7 @@ def cmd_run(a):
         if not s:
             print("scenario %s is not in azt_scenarios.json. Nothing was run." % bd["scenario"])
             return 5
-        if re.search(r"\bshots\b", s.get("debug", "")): env["PM_AZ_EXCL"] = "1"  # TOOLDET6: a shot run holds every Azahar slot (frozen shot reads under host load)
+        if re.search(r"\bshots\b", s.get("debug", "")): env["PM_AZ_EXCL"] = "1"; env["PM_GAPI"] = "0"  # TOOLDET6: a shot run holds every Azahar slot (frozen shot reads under host load); TOOLDET7: shots from the software renderer
         a.lane = default_lane(a.lane)
         if lane_problem(a.lane):
             print("%s. Nothing was run." % lane_problem(a.lane))
@@ -2035,10 +2035,34 @@ def shot_hashes(rec):  # TOOLDET4/TOOLDET6: (distinct h, n, seqs) of the "shot r
         pass
     return len(set(hs)), len(hs), seqs, (hs[0] if hs else "")
 
+def shot_zero_lines(rec):  # TOOLDET7: the first "shot read dma" line with zero 1 and draws above 0, as (index, seq, draws), else None
+    cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
+             str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
+    log = next((p for p in cands if p and p != ".log" and Path(p).is_file()), None)
+    try:
+        lines = Path(log or "x").read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    i = 0
+    for ln in lines:
+        if "shot read dma " not in ln:
+            continue
+        i += 1
+        if re.search(r"\bzero 1\b", ln):
+            d = re.search(r"draws (\d+)", ln)
+            sq = re.search(r"seq (\d+)", ln)
+            dr = int(d.group(1)) if d else 0
+            if dr > 0:
+                return (i, int(sq.group(1)) if sq else -1, dr)
+    return None
+
 def frozen(rec):  # TOOLDET6: a run whose shots all show one h while the game advanced (2 or more seq values) read a frozen buffer
     d, n, seqs, h = shot_hashes(rec)
     if n >= 3 and d == 1 and len(set(seqs)) >= 2:
         return "frozen: %d shots h %s seq %d-%d" % (n, h, min(seqs), max(seqs))
+    zs = shot_zero_lines(rec)  # TOOLDET7: a zero target (the clear value) is no scene picture
+    if zs:
+        return "zero: shot %d seq %d draws %d" % zs
     return None
 
 def shots_diff(a, b):
@@ -2102,6 +2126,7 @@ def base_run(bds, commit, build_no, row, lane, label, why):
     since = now_iso()
     os.environ["PM_BASE_SNAP"] = str(snap)
     os.environ["PM_AZ_EXCL"] = "1"  # TOOLDET6: base runs are shot runs: exclusive Azahar
+    os.environ["PM_GAPI"] = "0"  # TOOLDET7
     try:
         rc = cmd_run(argparse.Namespace(bench=",".join([name] * BASE_TWICE), row=row, why=why, label=label, build=build_no, commit=commit,
                                         speed=None, lane=lane))
@@ -2123,6 +2148,7 @@ def base_run(bds, commit, build_no, row, lane, label, why):
         os.environ.pop("PM_BASE_SNAP", None)
         os.environ.pop("PM_AZT_BASE_SLOT", None)  # TOOLB4
         os.environ.pop("PM_AZ_EXCL", None)  # TOOLDET6
+        os.environ.pop("PM_GAPI", None)  # TOOLDET7
     bad = 0
     for bd in bds:
         s = scenario(bd["scenario"])
