@@ -5829,7 +5829,7 @@
       "purpose": "SEED2: Minh T first talk picture raster info (msgspr line). Log only.",
       "scenario": "seed_minht",
       "cap": 45,
-      "until": "msgspr f\\d+",
+      "until": "msgspr draw f\\d+",
       "tags": [
         "azahar",
         "seed"
