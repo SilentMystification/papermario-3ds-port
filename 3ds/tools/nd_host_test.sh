@@ -211,6 +211,7 @@ __attribute__((weak)) void nd_oml_run(const uint32_t* q) { (void)q; } __attribut
   stage L28
   echo "stubs compile"
   python3 3ds/tools/nd_stream_cmp.py --selftest
+  python3 3ds/tools/asset_census.py --selftest || { echo "FAIL asset_census selftest"; fail=1; }
   stage L30
   FP="-msse2 -mfpmath=sse -ffp-contract=off"
   gcc -m32 -Wall -Wextra -Werror $FP -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndseam 3ds/tools/nd_seam_test.c 3ds/src/nd_mtx.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c -lm
