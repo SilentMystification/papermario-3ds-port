@@ -62,7 +62,7 @@ SD=$SR/data/azahar-emu/sdmc/3ds/PaperMario
 # The ROM is read from the user's sdmc once per slot (the slot sdmc is not copied): without it Azahar logs "ROM missing".
 mkdir -p "$SD"; [ -f "$SD/papermario.z64" ] || cp -f "$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario/papermario.z64" "$SD/papermario.z64"
 # The saved options (prof_disk=1: profiling lines reach log.txt) are a copy of the user's options.ini at each start, as the old runs read it.
-[ -f "$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario/options.ini" ] && cp -f "$HOME/.var/app/$APP/data/azahar-emu/sdmc/3ds/PaperMario/options.ini" "$SD/options.ini"
+[ -f 3ds/tools/azahar/options.ini ] && cp -f 3ds/tools/azahar/options.ini "$SD/options.ini"   # pinned copy (T1): the run never reads the user's file
 sha=$(sha256sum "$X" | cut -c1-64); stamp=$(date +%Y-%m-%dT%H:%M:%S)
 echo "$stamp,$ROW,$sha,x=$X d=$(printf %s "$D" | tr , ';'),start,," >> $B
 rm -rf "$SD/shots" "$(dirname "$O")/shots"   # the "shots" switch writes $SD/shots; golden.py reads it next to the log
@@ -74,8 +74,8 @@ trap 'azah_stop; azslot_release; exit 130' INT TERM
 # OpenGL (graphics_api=1, PM_GAPI overrides). PM_N3DS=true|false sets the console model.
 # The slot's config is a copy of the user's file at each start: the user's file is never written.
 QC=$SR/config/azahar-emu/qt-config.ini
-UQC=$HOME/.var/app/$APP/config/azahar-emu/qt-config.ini
-[ -f "$UQC" ] && cp -f "$UQC" "$QC"
+UQC=3ds/tools/azahar/qt-config.ini
+[ -f "$UQC" ] && cp -f "$UQC" "$QC"   # pinned copy (T1): the run never reads the user's file
 # The user's file names the user's sdmc and nand folders: the slot uses its own.
 [ -f "$QC" ] && sed -i -e "s|^sdmc_directory=.*|sdmc_directory=$SR/data/azahar-emu/sdmc/|" -e "s|^nand_directory=.*|nand_directory=$SR/data/azahar-emu/nand/|" "$QC"
 sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-1}/" -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' "$QC"
