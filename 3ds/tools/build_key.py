@@ -313,6 +313,8 @@ def build_key(lines, env):
     t.append("assets %s" % env["AHASH"])
     t.append("shape %s" % env["SHAPE_E"])
     t.append("img %s %s" % (env["IMGID"], env["HIMGID"]))
+    if E.get("PM_ROMPAK") == "1":  # S3: the all-in-one build holds rom.pak (made from the ROM): a build without it has another key
+        t.append("rompak 1 %s" % env["ROMSHA"])
     return sha1b(("\n".join(t) + "\n").encode("utf-8", "surrogateescape"))
 
 
