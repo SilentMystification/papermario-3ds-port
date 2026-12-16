@@ -1,4 +1,5 @@
 #include "pm_wide.h"
+#include "pm_interp_fi.h" /* INTERP9: PM_ARECT */
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_screen_render_util_157, 0xfcffffff, 0xffff7dbe, 0x00080c00, 0x00504340, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0);
 ND_PSO_DESC(pe_screen_render_util_181, 0xfcffb7ff, 0xff6f9fcf, 0x00080c00, 0x00504340, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0);
@@ -232,9 +233,9 @@ void appendGfx_darkness_stencil(bool isWorld, s32 posX, s32 posY, f32 alpha, f32
     sShift = (rectLeft - camera->viewportStartX) * 32.0f / texScale;
 
     if (!isWorld) {
-        nd_rect_tex(rectLeft * 4, camera->viewportStartY * 4, rectRight * 4, (camera->viewportStartY + camera->viewportH) * 4, G_TX_RENDERTILE, (12 - posX) * 32.0f / texScale + 16.0f + 1024.0f + sShift, (19 - posY) * 32.0f / texScale + 16.0f + 1024.0f, 1024.0f / texScale, 1024.0f / texScale);
+        PM_ARECT(camera, 0, rectLeft, camera->viewportStartY, rectRight - rectLeft, camera->viewportH, nd_rect_tex(rectLeft * 4, camera->viewportStartY * 4, rectRight * 4, (camera->viewportStartY + camera->viewportH) * 4, G_TX_RENDERTILE, (12 - posX) * 32.0f / texScale + 16.0f + 1024.0f + sShift, (19 - posY) * 32.0f / texScale + 16.0f + 1024.0f, 1024.0f / texScale, 1024.0f / texScale));
     } else {
-        nd_rect_tex(rectLeft * 4, camera->viewportStartY * 4, rectRight * 4, (camera->viewportStartY + camera->viewportH) * 4, G_TX_RENDERTILE, (9 - posX) * 32.0f / texScale + 1024.0f + sShift, (32 - posY) * 32.0f / texScale + 1024.0f, 1024.0f / texScale, 1024.0f / texScale);
+        PM_ARECT(camera, 1, rectLeft, camera->viewportStartY, rectRight - rectLeft, camera->viewportH, nd_rect_tex(rectLeft * 4, camera->viewportStartY * 4, rectRight * 4, (camera->viewportStartY + camera->viewportH) * 4, G_TX_RENDERTILE, (9 - posX) * 32.0f / texScale + 1024.0f + sShift, (32 - posY) * 32.0f / texScale + 1024.0f, 1024.0f / texScale, 1024.0f / texScale));
     }
 }
 

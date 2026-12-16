@@ -34,6 +34,7 @@ static const NdTRect* dimg_tpl = 0;
 #define nd_trect_rec(...) ((void)0)
 #define nd_tex_load_tile(...) ((void)0)
 #define nd_tex_load_tile_4b(...) ((void)0)
+#define PM_ARECT(key, idx, x, y, w, h, stmt) do { stmt; } while (0) /* INTERP9: the anchor leaf is not under test here */
 static s32 nd_calls = 0;
 static s32 rc[64][4];
 static s32 rs[64];

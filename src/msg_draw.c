@@ -1,4 +1,5 @@
 #include "pm_wide.h"
+#include "pm_interp_fi.h" /* INTERP9: PM_ARECT */
 void nd_c0fb_note(unsigned src, unsigned why); /* NAT5D: nd_direct.c */
 #include "nd_gtab.h"
 #include "common.h"
@@ -2173,7 +2174,7 @@ void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 pal
                 nd_pso_cc(G_CC_PRIMITIVE, G_CC_PRIMITIVE);
                 nd_val_prim(0, 0, r, g, b, bgAlpha);
                 if (posX + sizeX - 8 > 0) {
-                    nd_rect_sfill(posX + 8, posY + 8, posX + sizeX - 8, posY + sizeY - 8);
+                    PM_ARECT(msg_draw_frame, style << 8 | 16, posX + 8, posY + 8, sizeX - 16, sizeY - 16, nd_rect_sfill(posX + 8, posY + 8, posX + sizeX - 8, posY + sizeY - 8));
                 }
                 break;
             case MSG_STYLE_INSPECT:
@@ -2191,9 +2192,9 @@ void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 pal
 
                 nd_tex_load_block_4b(ui_msg_background_png, G_IM_FMT_I, 64, 64, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 6, 6, G_TX_NOLOD, G_TX_NOLOD);
                 if (style == MSG_STYLE_INSPECT) {
-                    nd_rect_scis((posX + 3) * 4, (posY + 3) * 4, (posX + sizeX - 3) * 4, (posY + sizeY - 3) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400);
+                    PM_ARECT(msg_draw_frame, 17, posX + 3, posY + 3, sizeX - 6, sizeY - 6, nd_rect_scis((posX + 3) * 4, (posY + 3) * 4, (posX + sizeX - 3) * 4, (posY + sizeY - 3) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
                 } else {
-                    nd_rect_scis((posX + 5) * 4, (posY + 5) * 4, (posX + sizeX - 5) * 4, (posY + sizeY - 5) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400);
+                    PM_ARECT(msg_draw_frame, 18, posX + 5, posY + 5, sizeX - 10, sizeY - 10, nd_rect_scis((posX + 5) * 4, (posY + 5) * 4, (posX + sizeX - 5) * 4, (posY + sizeY - 5) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
                 }
                 break;
         }
@@ -2352,7 +2353,7 @@ void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 pal
     for (i = 0; i < ARRAY_COUNT(textures); i++) {
         if (textures[i] != nullptr && quads[i].ulx < 10000) {
             nd_tex_load_tile_4b(textures[i], G_IM_FMT_CI, 8, 8, 0, 0, 7, 7, 0, G_TX_WRAP, G_TX_WRAP, 3, 3, G_TX_NOLOD, G_TX_NOLOD);
-            nd_rect_scis(quads[i].ulx, quads[i].uly, quads[i].lrx, quads[i].lry, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
+            PM_ARECT(quads, i, quads[i].ulx >> 2, quads[i].uly >> 2, (quads[i].lrx - quads[i].ulx) >> 2, (quads[i].lry - quads[i].uly) >> 2, nd_rect_scis(quads[i].ulx, quads[i].uly, quads[i].lrx, quads[i].lry, G_TX_RENDERTILE, 0, 0, 0x400, 0x400));
         }
     }
 
