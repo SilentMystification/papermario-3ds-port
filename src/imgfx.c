@@ -99,6 +99,7 @@ typedef struct ImgFXState {
     /* 0x78 */ s32 otherModeL;
     /* 0x7C */ NdNDev gfxDev[2]; /* NIMGM: the device entry of each gfxBufs[i] (units in place, no copy) */
     Vtx* prevVtx; /* INTERP2: the vertices drawn at the step before (a heap copy), for the 60 fps lerp */
+    u16 prevVtxN; /* INTERP7: the vertex count of prevVtx */
 } ImgFXState;
 
 typedef struct ImgFXCacheEntry {
@@ -466,6 +467,7 @@ static void imgfx_free_prev(ImgFXState* state) { /* INTERP2 */
     if (state->prevVtx != nullptr) {
         heap_free(state->prevVtx);
         state->prevVtx = nullptr;
+        state->prevVtxN = 0; /* INTERP7 */
     }
 }
 
@@ -496,6 +498,7 @@ void imgfx_cache_instance_data(ImgFXState* state) {
 
 void imgfx_clear_instance_data(ImgFXState* state) {
     state->prevVtx = nullptr;
+    state->prevVtxN = 0; /* INTERP7 */
     state->curAnimOffset = nullptr;
     state->vtxBufs[0] = nullptr;
     state->vtxBufs[1] = nullptr;
@@ -1727,6 +1730,18 @@ void imgfx_appendGfx_mesh_basic(ImgFXState* state, Matrix4f mtx) {
     }
 }
 
+static void imgfx_interp_pair(ImgFXState* state, const Vtx* cur, unsigned vn) { /* INTERP7 */
+    if (state->prevVtx != nullptr && state->prevVtxN != vn) imgfx_free_prev(state);
+    if (state->prevVtx == nullptr) {
+        state->prevVtx = heap_malloc(vn * sizeof(Vtx));
+        if (state->prevVtx == nullptr) return;
+        memcpy(state->prevVtx, cur, vn * sizeof(Vtx));
+        state->prevVtxN = (u16)vn;
+    }
+    pm_interp_vtx(cur, state->prevVtx, vn);
+    memcpy(state->prevVtx, cur, vn * sizeof(Vtx));
+}
+
 void imgfx_appendGfx_mesh_grid(ImgFXState* state, Matrix4f mtx) {
     s32 i, j;
     s32 firstVtxIdx;
@@ -1785,6 +1800,8 @@ void imgfx_appendGfx_mesh_grid(ImgFXState* state, Matrix4f mtx) {
             nd_mesh_tri2(0, 2, 1, 0, 1, 2, 3, 0);
         }
     }
+    if (pm_interp_on > 0 && state->lastAnimCmd == IMGFX_SET_WAVY) /* INTERP7: the wavy mesh lerps like the anim mesh */
+        imgfx_interp_pair(state, &imgfx_vtxBuf[state->firstVtxIdx], (unsigned)(state->lastVtxIdx - state->firstVtxIdx) + 1u);
 }
 
 void imgfx_appendGfx_mesh_anim(ImgFXState* state, Matrix4f mtx) {
@@ -1836,20 +1853,7 @@ void imgfx_appendGfx_mesh_anim(ImgFXState* state, Matrix4f mtx) {
     { static int s_shc; if (s_shc < 12) { s_shc++; pm_log_evt("shivcen f%u shaded %d rt %d fl %08x w %d h %d", pm_frame_count(), shaded, (int)state->renderType, (unsigned)state->flags, (int)ImgFXCurrentTexturePtr->tex.width, (int)ImgFXCurrentTexturePtr->tex.height); } } /* BOX0 census, 12 lines per boot */
     nd_rec_ndev(&state->gfxDev[gCurrentDisplayContextIndex]);
     nd_xf_pop(G_MTX_MODELVIEW);
-    if (pm_interp_on > 0) { /* INTERP2: pair the drawn vertices with the ones of the step before, then keep them for the next step */
-        const unsigned vn = (unsigned)state->lastVtxIdx + 1u;
-        const Vtx* cur = state->vtxBufs[gCurrentDisplayContextIndex];
-        if (state->prevVtx == nullptr) {
-            state->prevVtx = heap_malloc(vn * sizeof(Vtx));
-            if (state->prevVtx != nullptr) {
-                memcpy(state->prevVtx, cur, vn * sizeof(Vtx));
-            }
-        }
-        if (state->prevVtx != nullptr) {
-            pm_interp_vtx(cur, state->prevVtx, vn);
-            memcpy(state->prevVtx, cur, vn * sizeof(Vtx));
-        }
-    }
+    if (pm_interp_on > 0) imgfx_interp_pair(state, state->vtxBufs[gCurrentDisplayContextIndex], (unsigned)state->lastVtxIdx + 1u); /* INTERP2, INTERP7: pair with the step before */
 }
 
 void imgfx_appendGfx_mesh_strip(ImgFXState* state, Matrix4f mtx) {
