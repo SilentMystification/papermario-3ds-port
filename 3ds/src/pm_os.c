@@ -239,7 +239,10 @@ int pm_rom_init(void) {
     ro_on = pm_debug_has("romorder");
     ro_t0 = svcGetSystemTick();
     const char* path = "papermario.z64";
-    FILE* f = fopen(path, "rb");
+    /* S3: romfs:/rom.pak (3ds/tools/rom_pack.py, the all-in-one build) is the packed image itself (PM_ROM_PACKED bytes, the ranges of
+     * pm_rom_keep back to back). When it is in the romfs, the SD ROM is not read. Its header FNV is checked by rom_pack.py at pack time. */
+    FILE* pk = fopen("romfs:/rom.pak", "rb");
+    FILE* f = pk ? pk : fopen(path, "rb");
     if (!f) f = fopen(path = "baserom.us.z64", "rb");
     if (!f) return rom_fail(NULL, "ROM missing. Copy the US Paper Mario ROM to sdmc:/3ds/PaperMario/papermario.z64 (big-endian .z64).");
     if (fseek(f, 0, SEEK_END) != 0) return rom_fail(f, "Cannot read the ROM size. Check the SD card.");
@@ -264,10 +267,10 @@ int pm_rom_init(void) {
         } else if (magic != 0x80371240u) {
             snprintf(msg, sizeof(msg), "File is not an N64 ROM (header %08x).", (unsigned)magic);
             bad = 1;
-        } else if (sz != (long)PM_ROM_FULL) {
-            snprintf(msg, sizeof(msg), "ROM size is %ld bytes, expected %u. Use the US 1.0 ROM.", sz, (unsigned)PM_ROM_FULL);
+        } else if (sz != (long)(pk ? PM_ROM_PACKED : PM_ROM_FULL)) {
+            snprintf(msg, sizeof(msg), "ROM size is %ld bytes, expected %u. Use the US 1.0 ROM.", sz, (unsigned)(pk ? PM_ROM_PACKED : PM_ROM_FULL));
             bad = 1;
-        } else if (h != ROM_HEAD_FNV) {
+        } else if (!pk && h != ROM_HEAD_FNV) {
             snprintf(msg, sizeof(msg), "Wrong ROM version (header check %08x). Use the US 1.0 ROM.", (unsigned)h);
             bad = 1;
         }
@@ -275,7 +278,7 @@ int pm_rom_init(void) {
         rewind(f);
     }
     /* M01: keep only the ranges in pm_rom_keep, packed back to back. Offsets the game uses stay the original ones. */
-    int can_pack = sz == (long)PM_ROM_FULL && !pm_debug_has("romfull");
+    int can_pack = pk || (sz == (long)PM_ROM_FULL && !pm_debug_has("romfull"));
     unsigned need = can_pack ? PM_ROM_PACKED : (unsigned)sz;
     /* ROMFIT: heap left for the game after packed ROM alloc (3584KB was 94KB short of PM_ROM_PACKED on O3DS). */
     unsigned leave = 3458u * 1024u;
@@ -291,6 +294,20 @@ int pm_rom_init(void) {
     if (need > cap) { low_mem_hint(nomem, sizeof(nomem), memforce); return rom_fail(f, nomem); }
     u8* block = (u8*)memalign(16, (size_t)need);
     if (!block) { low_mem_hint(nomem, sizeof(nomem), memforce); return rom_fail(f, nomem); }
+    if (pk) {
+        /* S3: the packed image from romfs:/rom.pak is read whole, no SD stream. Readers see pm_rs_all = 1 (the image is complete). */
+        size_t got = fread(block, 1, need, f);
+        fclose(f);
+        if (got != need) { free(block); return rom_fail(NULL, "Cannot read rom.pak. Rebuild the package with rom_pack.py."); }
+        rom_size = PM_ROM_FULL;
+        rom_remap = 1;
+        rom_bytes = block;
+        __atomic_store_n(&pm_rs_all, 1, __ATOMIC_RELEASE);
+        pm_boot_mark(PMB_ROM_READ, need);
+        pm_log_w("rom resident %uKB of %uKB (packed, rom.pak)", need >> 10, (unsigned)(PM_ROM_FULL >> 10));
+        pm_log_w("rom mode: RAM resident %.2f MB", (float)need / 1048576.f);
+        return 1;
+    }
     fclose(f);
     _Static_assert(sizeof(PmRsSeg) == sizeof(pm_rom_keep[0]), "PmRsSeg is PmRomSeg");
     rom_size = (u32)sz;
