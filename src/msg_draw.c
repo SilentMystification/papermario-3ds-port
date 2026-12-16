@@ -152,6 +152,36 @@ void drawbox_message_delegate(s32 data, s32 baseX, s32 baseY, s32 width, s32 hei
     appendGfx_message(printer, 0, 0, 0, 0, 4, 0);
 }
 
+/* SEED2: msgspr debug line for the anim-sprite talk picture (max 16 lines). */
+extern SpriteAnimData* NpcSpriteData[];
+unsigned pm_frame_count(void); /* SEED2: prototype before first use (build fix) */
+static s32 msg_dbg_spr_info(SpriteRasterInfo* out, s32 npcSpriteID, s32 rasterIndex) {
+    static s32 msgSprLines = 0;
+    s32 ret = spr_get_npc_raster_info(out, npcSpriteID, rasterIndex);
+
+    static s32 msgSprOn = -1;
+    extern int pm_debug_has(const char* word);
+    if (msgSprOn < 0) msgSprOn = pm_debug_has("msgspr") ? 1 : 0;
+    if (msgSprLines < 16 && msgSprOn) {
+        msgSprLines++;
+        pm_log_d("msgspr f%u spr %d ras %d ok %d w %d h %d img %p pal %p loaded %d", pm_frame_count(), npcSpriteID, rasterIndex,
+                 ret, out->width, out->height, (void*) out->raster, (void*) out->defaultPal, NpcSpriteData[npcSpriteID] != nullptr);
+    }
+    return ret;
+}
+
+/* SEED6: msgspr debug line for the draw result of the talk picture (max 16 lines). */
+static void msg_dbg_spr_draw(s32 drawn, s32 x, s32 y, s32 clipLx, s32 clipLy) {
+    static s32 msgSprDrawLines = 0;
+    static s32 msgSprDrawOn = -1;
+    extern int pm_debug_has(const char* word);
+    if (msgSprDrawOn < 0) msgSprDrawOn = pm_debug_has("msgspr") ? 1 : 0;
+    if (msgSprDrawLines < 16 && msgSprDrawOn) {
+        msgSprDrawLines++;
+        pm_log_d("msgspr draw f%u ret %d x %d y %d clip %d %d", pm_frame_count(), drawn, x, y, clipLx, clipLy);
+    }
+}
+
 void draw_message_window(MessagePrintState* printer) {
     f32 scale = 1.0f;
     s32 rotZ = 0;
@@ -993,17 +1023,18 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                             phi_s0_6 = (s32)(sp8E * 0.7);
                         }
 
-                        if (spr_get_npc_raster_info(&sprRasterInfo, (msg_drawState->printBuffer[msg_drawState->drawBufferPos + 1] << 8) |
-                                                    msg_drawState->printBuffer[msg_drawState->drawBufferPos + 2],
-                                                    msg_drawState->printBuffer[msg_drawState->drawBufferPos + 3]) != 0) {
+                        if (msg_dbg_spr_info(&sprRasterInfo, (msg_drawState->printBuffer[msg_drawState->drawBufferPos + 1] << 8) |
+                                             msg_drawState->printBuffer[msg_drawState->drawBufferPos + 2],
+                                             msg_drawState->printBuffer[msg_drawState->drawBufferPos + 3]) != 0) {
                             imgDrawPosX = (s16)((msg_drawState->nextPos[0] + (msg_drawState->textStartPos[0] + (printer->windowBasePos.x + posX))) -
                                        additionalOffsetX);
                             imgDrawPosY = (s16)((msg_drawState->nextPos[1] + (msg_drawState->textStartPos[1] + (printer->windowBasePos.y + posY))) -
                                        additionalOffsetY);
 
-                            draw_ci_image_with_clipping(sprRasterInfo.raster, sprRasterInfo.width, sprRasterInfo.height, G_IM_FMT_CI, G_IM_SIZ_4b, sprRasterInfo.defaultPal, imgDrawPosX, imgDrawPosY,
+                            s32 drawn = draw_ci_image_with_clipping(sprRasterInfo.raster, sprRasterInfo.width, sprRasterInfo.height, G_IM_FMT_CI, G_IM_SIZ_4b, sprRasterInfo.defaultPal, imgDrawPosX, imgDrawPosY,
                                                         msg_drawState->clipX[0], msg_drawState->clipY[0], msg_drawState->clipX[1] - msg_drawState->clipX[0],
                                                         msg_drawState->clipY[1] - msg_drawState->clipY[0], phi_s0_6);
+                            msg_dbg_spr_draw(drawn, imgDrawPosX, imgDrawPosY, msg_drawState->clipX[0], msg_drawState->clipY[0]);
                             msg_drawState->printModeFlags |= MSG_PRINT_FLAG_10;
                         }
                         msg_drawState->drawBufferPos += 4;

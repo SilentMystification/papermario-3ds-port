@@ -5822,6 +5822,21 @@
       "gates": []
     },
     {
+      "name": "seed_minht",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SEED2: Minh T first talk picture raster info (msgspr line). Log only.",
+      "scenario": "seed_minht",
+      "cap": 45,
+      "until": "msgspr draw f\\d+",
+      "tags": [
+        "azahar",
+        "seed"
+      ],
+      "gates": []
+    },
+    {
       "name": "msgbox_talk_pic",
       "kind": "azahar_pic",
       "speed": "normal",
