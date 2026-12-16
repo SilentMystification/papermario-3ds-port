@@ -3,6 +3,8 @@
 candidate and stays. Case 2: a valid entry whose check rerun stores nothing goes back with its index line. Seeded faults:
 CHECK_PURE False removes the case 1 entry, RESTORE_KEPT False loses the case 2 entry. Prints "basecheck ok"."""
 import argparse
+import contextlib
+import io
 import json
 import random
 import shutil
@@ -39,7 +41,9 @@ def run(pure, restore):
     other = entry(root, "c1", "row_bench", "OTHER")
     valid = entry(root, "c1", "main_bench", "K")
     B.save_index({"commits": {"c1": {"short": "c1", "benches": ["row_bench", "main_bench"]}}})
-    B.base_check_shots(argparse.Namespace(row="BASEKEEP2"), ["c1"], random.Random(1))
+    # The rerun stores nothing by design: base_check_shots prints its CACHECHECK FAIL line here. Captured, so the host log holds no fake FAIL.
+    with contextlib.redirect_stdout(io.StringIO()):
+        B.base_check_shots(argparse.Namespace(row="BASEKEEP2"), ["c1"], random.Random(1))
     listed = "main_bench" in B.load_index()["commits"].get("c1", {}).get("benches", [])
     out = (other.exists(), valid.exists() and (valid / "drec.txt").exists(), listed)
     shutil.rmtree(root, ignore_errors=True)
