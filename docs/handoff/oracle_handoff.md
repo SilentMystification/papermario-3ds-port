@@ -1,5 +1,5 @@
 # Oracle handoff (edit in place; a fresh oracle reads this, then CLAUDE.md and .claude/agents/oracle.md)
-State: main d48c076. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
+State: main 15d4f57759. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
 ## Goal
 - User faults from the playtest list (verify_list.md), then static RAM margin, then perf.
 - User rules: the proof is the code read plus host unit tests (nd_host) with a seeded fault. Azahar only gates a finished fix, never diagnoses.
@@ -11,8 +11,9 @@ State: main d48c076. Queue: the orchestrator holds it (playtest list commits). P
 ## Open work (pages on disk, uncommitted until the main folder is clean)
 1. Coder pages: FIREFX5 (Haiku: nd_r11_op takes TEXTURE and GEOM, mo[24]), INTERP5 (Haiku: add det to pipe_curl_interp), INTERP3 (Sonnet:
    anchored texrects), MENULAG2 (Sonnet: off pass split and no stereo replay of off lists), QUIZMO2, MERLIN2 (Haiku), INTERP2 (Sonnet, done on its branch).
-2. Pages committed: INTERP7-9 (9f9aeb05a2), SEWERDIM (waits for TOOLDET4: pair 2 has the noise shape, cause OPEN),
-   TOOLDET4 (slot qt-config async_fs_operations=true and deterministic_async_operations=false; shot read line gets draws, seq, h).
+2. Pages committed: INTERP9 (gMatrixListPos reset in gfx_task_background), TOOLDET6/7/7B merged (frozen or zero shot = tool fault, retry).
+   SEWERFIX part 1: drec=90 pair names the state the item leaks (sewer dim, clean pair in SEWERDIM3 sewerdim_cmp3.txt). On its
+   hand-back write part 2 (the fix) in ws_SEWERFIX.md. Gate: drecins.py PASS (item adds blocks only) and sewer_noitem_det cmp 30/30.
    MENULAG3 (eye-independent off pass skip) is open.
    User decisions: FLICKER3 (model and rate), WINDOWS (map name).
 3. Merge FADE2 (5203f0ebf0) first: DIMBG and WINDOWS depend on it. Delete branch FIREFX3 (probes only). Do not merge FLICKER2 (void benches)
@@ -32,6 +33,7 @@ State: main d48c076. Queue: the orchestrator holds it (playtest list commits). P
 - A run file may hold only the log tail: a missing line there is not evidence. Read log_path in runs.jsonl.
 - The main checkout moves while an oracle reads (merges): grep line numbers again before a page is released.
 - Oracles cannot start coders unless the prompt says COACH.
+- PM_DEBUG_ADD=<switches> adds debug switches to any scenario run (bench.py:1016). drec=<frame> writes per-draw PICA records.
 - Azahar slot config: pm_slots/slot<k>/config/azahar-emu/qt-config.ini, copied from 3ds/tools/azahar/qt-config.ini (run_azahar.sh:78).
 ## What to do first
 1. `git log --oneline -15`. Read the pages named in Open work 2 and ask the orchestrator for the user's answers.
