@@ -35,7 +35,6 @@ static inline int sr_in_span(uint32_t a, uint32_t v, uint32_t p, uint32_t n) { r
 - sr_off_find: found at k in tables of 1, 5 and 32. Returns -1 for a main address and n 0.
 - sr_slot_skip: (1,0)=1, (1,1)=0, (2,0)=0, (0,0)=0. The seed must print `menulag3 FAIL dep` first.
 - sr_in_span(a, 0x1000, 0x18001000, 0x800): a 0x1000=1, 0x17FF=1, 0x1800=0, 0x0FFF=0, 0x18001400=1.
-## Gate (1 build, 2 Azahar runs, base --commit $(git merge-base HEAD main))
-- cmp pause_spin_grab_det_w300_stereo_l and _stereo_r: 40/40 byte-equal each.
+## Gate (1 build, 2 Azahar runs, base --commit $(git merge-base HEAD main)): cmp pause_spin_grab_det_w300_stereo_l and _stereo_r: 40/40 byte-equal each.
 - Hand back: commit, host line, both cmp counts, the `skip` values of the 4 `stereo: replay` lines (skip 0 also passes, the gain is OPEN).
   Stop on a right-eye diff: do not change the dep rule. Hand back the cmp output path and the `skip` values.
