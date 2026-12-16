@@ -38,14 +38,14 @@ Orchestrator: read docs/handoff/orchestrator_rules.md at the start and after eve
    the answer. Hand back only when the task is done, when only the user can decide, or after 90 minutes without a commit.
 6. WORK. One command per step: write a script, not many small commands (every command re-reads your whole context). Grep and
    read line ranges. Write tool output to build3ds/out/ of your own worktree and read the last 20 lines. Run builds and benches
-   in the foreground (timeout up to 600000 ms). Never poll (loops and tail --pid are blocked by a hook). A job the harness moved to the
+   in the foreground (timeout up to 600000 ms); a build or host test that takes over 10 minutes goes to a background job, and the coder ends the turn with the last line `waiting for <job>`. Never poll (loops and tail --pid are blocked by a hook). A job the harness moved to the
    background: end your turn with the last line `waiting for <job>`. The harness notice wakes you (FACT: waiting in a loop is blocked, so
    waiting inside a turn is not possible). Stop every background task you start. Hand back with ONE
    SubagentHandback message (commit hash, gate values, counter change) and one short last line. No hand-back file.
 7. CODE. Commit each finished piece (changed files only). No feature toggles, no stubs, no git push, no git stash. Claude
    attribution lines in commits are allowed. Debug tools may stay. Untested code stays on a branch. Follow
    docs/handoff/hw_guidelines.md (ARM11: hot loops fit 16 KB L1, no division, no double, sequential access).
-8. WORKTREES. One per agent: build3ds/wt/<id>, branch <id>. The orchestrator merges and cleans up. Workstreams own disjoint
+8. WORKTREES. One per agent: build3ds/wt/<id>, branch <id>, made by `sh 3ds/tools/wt_new.sh <id> [<from>]` (never by hand). The orchestrator merges and cleans up. Workstreams own disjoint
    directories, so merges do not conflict. Windows: repo-relative paths, the .ps1 tools, Git Bash for sh tools. build.sh
    generates map_restore_table.c and map_restore*.ld (never committed). Never edit a shared registry (gen_gfx_tab.sh GCONV_SRC
    lines, azt_scenarios.json, bench_defs.json) unless the goal page says so. Do not merge main into your branch unless told.

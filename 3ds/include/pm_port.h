@@ -74,6 +74,8 @@ void pm_interp_open(unsigned a, unsigned b);
 void pm_interp_close(void);
 void pm_interp_lerp(float t); /* F06-2 */
 const float (*pm_interp_find(const void* m))[4];
+void pm_interp_vtx(const void* cur, const void* prev, unsigned n); /* INTERP2, core 1, record time: cur is drawn this step, prev the step before */
+const void* pm_interp_vfind(const void* v, unsigned n); /* INTERP2, core 0, t = 0.5 walk: the lerped copy of v, or v */
 extern int pm_interp_skip;
 extern void pm_interp_skip_count(void);
 extern int pm_interp_repl; /* 1 during the t = 0.5 pass */
