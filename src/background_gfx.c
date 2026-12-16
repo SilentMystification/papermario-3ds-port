@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* INTERP9: PM_ARECT */
 #include "nu/nusys.h"
 #include "ld_addrs.h"
 #include "hud_element.h"
@@ -455,7 +456,7 @@ void gfx_draw_background(void) {
             }
 
             if (!(gGameStatusPtr->backgroundFlags & BACKGROUND_FLAG_TEXTURE)) {
-                nd_rect_fill(backgroundMinX, backgroundMinY, backgroundMaxX - 1, backgroundMaxY - 1);
+                PM_ARECT(&gGameStatusPtr->backgroundMinX, 0, backgroundMinX, backgroundMinY, backgroundMaxX - 1 - backgroundMinX, backgroundMaxY - 1 - backgroundMinY, nd_rect_fill(backgroundMinX, backgroundMinY, backgroundMaxX - 1, backgroundMaxY - 1));
             } else {
                 appendGfx_background_texture();
             }
@@ -465,19 +466,19 @@ void gfx_draw_background(void) {
             nd_val_fill(PACK_FILL_COLOR(0, 0, 0, 1));
 
             if (backgroundMinY > 0) {
-                nd_rect_fill(0, 0, SCREEN_WIDTH - 1, backgroundMinY - 1);
+                PM_ARECT(&gGameStatusPtr->backgroundMinX, 1, 0, 0, SCREEN_WIDTH - 1, backgroundMinY - 1, nd_rect_fill(0, 0, SCREEN_WIDTH - 1, backgroundMinY - 1));
             }
 
             if (backgroundMinX > 0) {
-                nd_rect_fill(0, backgroundMinY, backgroundMinX - 1, backgroundMaxY - 1);
+                PM_ARECT(&gGameStatusPtr->backgroundMinX, 2, 0, backgroundMinY, backgroundMinX - 1, backgroundMaxY - 1 - backgroundMinY, nd_rect_fill(0, backgroundMinY, backgroundMinX - 1, backgroundMaxY - 1));
             }
 
             if (backgroundMaxX < SCREEN_WIDTH) {
-                nd_rect_fill(backgroundMaxX, backgroundMinY, SCREEN_WIDTH - 1, backgroundMaxY - 1);
+                PM_ARECT(&gGameStatusPtr->backgroundMinX, 3, backgroundMaxX, backgroundMinY, SCREEN_WIDTH - 1 - backgroundMaxX, backgroundMaxY - 1 - backgroundMinY, nd_rect_fill(backgroundMaxX, backgroundMinY, SCREEN_WIDTH - 1, backgroundMaxY - 1));
             }
 
             if (backgroundMaxY < SCREEN_HEIGHT) {
-                nd_rect_fill(0, backgroundMaxY, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1);
+                PM_ARECT(&gGameStatusPtr->backgroundMinX, 4, 0, backgroundMaxY, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1 - backgroundMaxY, nd_rect_fill(0, backgroundMaxY, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1));
             }
             if (pm_stretch) nd_mark(G_PM_ND_SCENE2D, 0); /* FSUI3 */
             break;

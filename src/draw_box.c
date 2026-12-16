@@ -1,4 +1,5 @@
 #include "pm_wide.h"
+#include "pm_interp_fi.h" /* INTERP9: PM_ARECT */
 #include "common.h"
 #include "nu/nusys.h"
 #include "include_asset.h"
@@ -699,16 +700,16 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                 } else {
                     switch (idx) {
                         case 0:
-                            nd_rect_scis(posX * 4, posY * 4, (posX + width / 2) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, 0, 0, 0x400, 0x400);
+                            PM_ARECT(drawContentsArg0, 0, posX, posY, width / 2, height / 2, nd_rect_scis(posX * 4, posY * 4, (posX + width / 2) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, 0, 0, 0x400, 0x400));
                             break;
                         case 1:
-                            nd_rect_scis((posX + width / 2) * 4, posY * 4, (posX + width) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, (width / 2) * 32, 0, 0x400, 0x400);
+                            PM_ARECT(drawContentsArg0, 1, posX + width / 2, posY, width - width / 2, height / 2, nd_rect_scis((posX + width / 2) * 4, posY * 4, (posX + width) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, (width / 2) * 32, 0, 0x400, 0x400));
                             break;
                         case 2:
-                            nd_rect_scis(posX * 4, (posY + height / 2) * 4, (posX + width / 2) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, (height / 2) * 32, 0x400, 0x400);
+                            PM_ARECT(drawContentsArg0, 2, posX, posY + height / 2, width / 2, height - height / 2, nd_rect_scis(posX * 4, (posY + height / 2) * 4, (posX + width / 2) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, (height / 2) * 32, 0x400, 0x400));
                             break;
                         case 3:
-                            nd_rect_scis((posX + width / 2) * 4, (posY + height / 2) * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, (width / 2) * 32, (height / 2) * 32, 0x400, 0x400);
+                            PM_ARECT(drawContentsArg0, 3, posX + width / 2, posY + height / 2, width - width / 2, height - height / 2, nd_rect_scis((posX + width / 2) * 4, (posY + height / 2) * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, (width / 2) * 32, (height / 2) * 32, 0x400, 0x400));
                             break;
                     }
 
@@ -747,7 +748,7 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                 nd_mesh_vtx(&quads[0], 4, 0);
                 nd_mesh_tri2(0, 3, 1, 0, 0, 2, 3, 0);
             } else {
-                nd_rect_scis(posX * 4, posY * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, 0, 0x0400, 0x0400);
+                PM_ARECT(drawContentsArg0, 4, posX, posY, width, height, nd_rect_scis(posX * 4, posY * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, 0, 0x0400, 0x0400));
             }
         }
 

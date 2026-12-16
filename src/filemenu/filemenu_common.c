@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* INTERP9: PM_ARECT */
 #include "nd_gtab.h"
 #include "filemenu.h"
 #include "hud_element.h"
@@ -196,7 +197,7 @@ void filemenu_draw_rect(s32 ulx, s32 uly, s32 lrx, s32 lry, s32 tileIdx, s32 uls
     if (ulx >= 1280 || uly >= 960 || lrx >= 2688 || lry >= 2688) {
         return;
     }
-    nd_rect_scis(ulx, uly, lrx, lry, tileIdx, uls, ult, dsdx, dtdy);
+    PM_ARECT(filemenu_draw_rect, (u32)uls << 16 ^ (u32)ult ^ (u32)tileIdx << 28, ulx >> 2, uly >> 2, (lrx - ulx) >> 2, (lry - uly) >> 2, nd_rect_scis(ulx, uly, lrx, lry, tileIdx, uls, ult, dsdx, dtdy));
 }
 
 void filemenu_set_selected(MenuPanel* menu, s32 col, s32 row) {

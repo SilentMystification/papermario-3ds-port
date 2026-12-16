@@ -48,9 +48,10 @@
 #define nd_pso_scisf(mode, ulx, uly, lrx, lry) nd_nr(ND_FS_W0(ND_FS_SCISSOR, ND_NR_XY12((int)(ulx), (int)(uly))), \
     ND_NR_XY12((int)(lrx), (int)(lry))), (void)(mode)
 #define NDTX_FILL(O, ulx, uly, lrx, lry) O(ND_FS_W0(ND_FS_RECT, ND_NR_XY10(lrx, lry)), ND_NR_XY10(ulx, uly))
-#define nd_rect_fill(ulx, uly, lrx, lry) NDTX_FILL(nd_nr, ulx, uly, lrx, lry)
+extern int nd_anchor_mark; /* INTERP9: 1 while an anchor is open (hud_element.c) */
+#define nd_rect_fill(ulx, uly, lrx, lry) nd_nr(ND_FS_W0(ND_FS_RECT, ND_NR_XY10(lrx, lry)), ND_NR_XY10(ulx, uly) | (nd_anchor_mark ? ND_NR_ANCHOR : 0u))
 #define nd_rect_sfill(ulx, uly, lrx, lry) nd_nr(ND_FS_W0(ND_FS_RECT, ND_NR_XY10(MAX((lrx), 0), MAX((lry), 0))), \
-    ND_NR_XY10(MAX((ulx), 0), MAX((uly), 0)))
+    ND_NR_XY10(MAX((ulx), 0), MAX((uly), 0)) | (nd_anchor_mark ? ND_NR_ANCHOR : 0u))
 #define nd_rect_tex(xl, yl, xh, yh, tile, s, t, dsdx, dtdy) \
     nd_rec_texrect(ND_NR_TR_W0(xh, yh), ND_NR_TXY(tile, xl, yl), ND_TR_H1(s, t), ND_TR_H2(dsdx, dtdy))
 #define nd_rect_scis(xl, yl, xh, yh, tile, s, t, dsdx, dtdy) \

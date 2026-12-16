@@ -1,4 +1,5 @@
 #include "ld_addrs.h"
+#include "pm_interp_fi.h" /* INTERP9: PM_ARECT */
 #include "message_ids.h"
 #include "sprite.h"
 #include "pause_common.h"
@@ -857,7 +858,7 @@ void pause_draw_rect(s32 ulx, s32 uly, s32 lrx, s32 lry, s32 tileIdx, s32 uls, s
     if (ulx >= 1280 || uly >= 960 || lrx >= 2688 || lry >= 2688) {
         return;
     }
-    nd_rect_scis(ulx, uly, lrx, lry, tileIdx, uls, ult, dsdx, dtdy);
+    PM_ARECT(pause_draw_rect, (u32)uls << 16 ^ (u32)ult ^ (u32)tileIdx << 28, ulx >> 2, uly >> 2, (lrx - ulx) >> 2, (lry - uly) >> 2, nd_rect_scis(ulx, uly, lrx, lry, tileIdx, uls, ult, dsdx, dtdy));
 }
 
 void pause_sort_item_list(s16* arr, s32 len, s32 (*compare)(s16*, s16 *)) {

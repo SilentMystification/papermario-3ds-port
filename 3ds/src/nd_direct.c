@@ -317,7 +317,9 @@ void nd_trect_run(const uint32_t* u) {
         const NdPso id = nd_pso_n64(&pd);
         if (nd_direct_bind(id, (r->pad & 1u) ? nd_direct_prim() : r->prim, nd_direct_env())) {
             nd_direct_tex(&d);
-            nd_direct_rect(r->w0, r->w1, r->hs, r->hd);
+            uint32_t w0 = r->w0, w1 = r->w1; /* INTERP9: an anchored resized rectangle maps its corners */
+            if ((r->pad & 2u) && pm_interp_repl) nd_anchor_tr_words(&w0, &w1);
+            nd_direct_rect(w0, w1, r->hs, r->hd);
             nd_direct_end();
             return;
         }
@@ -329,7 +331,9 @@ void nd_trect_run(const uint32_t* u) {
 }
 
 /* NDR2B, core 1: one texture rectangle: its pso snap and record (nd_dir_rec), then the feed of nd_ds. */
-void nd_trect_rec(const NdTRect* r) { nd_uq_sync(); /* L1Q1 */ NdPsoN64 pd; uint32_t au[32]; uint32_t* q = au; trect_pso(r, &pd); trect_emit(r, &q); /* NAT5R */
+void nd_trect_rec(const NdTRect* r0) { nd_uq_sync(); /* L1Q1 */ NdPsoN64 pd; uint32_t au[32]; uint32_t* q = au; NdTRect c_ = *r0; const NdTRect* r = &c_; /* NAT5R */
+    if (nd_anchor_mark) c_.pad |= 2u; /* INTERP9: the rectangle of an open anchor */
+    trect_pso(r, &pd); trect_emit(r, &q);
     nd_dir_rec_alt(nd_trect_run, r, sizeof *r / 8u, &pd, (r->pad & 1u) ? nd_ds.w.prim : r->prim, au, (unsigned)(q - au) / 2u); }
 
 /* S5CHUDA (NATIVEAPI E1): the geometry of one transformed HUD quad on the bound state. nd_dq_on is set for the length of the quad and cleared by
