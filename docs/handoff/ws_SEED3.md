@@ -9,7 +9,7 @@ Model: Haiku (one scenario line edit and one Azahar run on branch SEED2; no game
   PRINT_QUICKLY (msg.c:410-414). Only an A press in the WAITING state goes to the next page (msg.c:286-291).
   The padscript unit is a scan, and 2 scans are 1 game frame (pm_input.c:43). So wait150 is 75 frames between presses. Page 3 has about
   90 characters and a pause (msg:1067-1071), so it prints for more than 75 frames (GUESS: the exact count with the window fade is OPEN).
-  Presses 2 to 5 therefore split between page ends and print skips. The talk stopped at the end of page 3 with no press left.
+  Presses 2 to 5 therefore split between page ends and print skips. The talk stopped before page 4 with no press left (GUESS: it follows from the print time above; no msgspr line is FACT).
   The padscript was done at f459, and the run kept the talk open to f600 (log #274, #289).
 - A held B also advances. In WAITING, `curButtons & BUTTON_B` goes to the next page (msg.c:286). In PRINTING it prints quickly (msg.c:410).
   So a held B runs every page to its end and then goes on. The draw runs every frame, so page 4 is drawn on at least 1 frame, and the
