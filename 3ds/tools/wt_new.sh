@@ -1,16 +1,30 @@
 #!/bin/sh
-# wt_new.sh <row>: a new worktree build3ds/wt/<row> on branch <row> from main, with the .wt_keep file wt_gc.sh reads.
-# Nothing else: no asset copy. build.sh and nd_host_test.sh read assets/us and ver/us/build from the main worktree.
-# Usage (any worktree or the main one): sh 3ds/tools/wt_new.sh <row>
+# wt_new.sh <row> [<from>]: a new worktree build3ds/wt/<row> on branch <row> from <from> (default main), with the .wt_keep file wt_gc.sh reads.
+# Also: the libs/ctr-devkit submodule, and the git-ignored generated files that build.sh writes (copied from the main worktree when present).
+# No asset copy: build.sh and nd_host_test.sh read assets/us and ver/us/build from the main worktree.
+# Usage (any worktree or the main one): sh 3ds/tools/wt_new.sh <row> [<from>]
 set -e
 row=$1
-[ -n "$row" ] || { echo "usage: sh 3ds/tools/wt_new.sh <row>" >&2; exit 2; }
+from=${2:-main}
+[ -n "$row" ] || { echo "usage: sh 3ds/tools/wt_new.sh <row> [<from>]" >&2; exit 2; }
 MAIN=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 cd "$MAIN"
 mkdir -p build3ds/wt
-git worktree add "build3ds/wt/$row" -b "$row" main
-touch "build3ds/wt/$row/.wt_keep"
+git worktree add "build3ds/wt/$row" -b "$row" "$from"
+W="$MAIN/build3ds/wt/$row"
+touch "$W/.wt_keep"
+git -C "$W" -c protocol.file.allow=always submodule update --init libs/ctr-devkit
 # Agents write their tool output here (build3ds/out): it goes away with the worktree.
-mkdir -p "build3ds/wt/$row/build3ds/out"
-echo "worktree build3ds/wt/$row on branch $row (from main)"
+mkdir -p "$W/build3ds/out"
+# GENFILES: git-ignored outputs of build.sh (GEN_FILES and the map_restore files). Copy each one the main worktree has.
+for f in 3ds/src/nd_gfx_tab.c 3ds/src/nd_ntab_descs.c 3ds/src/nd_pso_tab.c 3ds/src/nd_imgfx_tab.c 3ds/include/texkey_patch.h \
+         3ds/src/map_restore_table.c 3ds/ld/map_restore.ld 3ds/ld/map_restore_bss.ld; do
+    if [ -f "$MAIN/$f" ] && [ ! -f "$W/$f" ]; then
+        cp "$MAIN/$f" "$W/$f"
+        echo "copied $f"
+    elif [ ! -f "$MAIN/$f" ]; then
+        echo "not in main, build.sh writes it: $f"
+    fi
+done
+echo "worktree build3ds/wt/$row on branch $row (from $from)"
 echo "build: PM_ROW=$row PM_LANE=$row sh 3ds/build.sh"

@@ -45,7 +45,7 @@ Orchestrator: read docs/handoff/orchestrator_rules.md at the start and after eve
 7. CODE. Commit each finished piece (changed files only). No feature toggles, no stubs, no git push, no git stash. Claude
    attribution lines in commits are allowed. Debug tools may stay. Untested code stays on a branch. Follow
    docs/handoff/hw_guidelines.md (ARM11: hot loops fit 16 KB L1, no division, no double, sequential access).
-8. WORKTREES. One per agent: build3ds/wt/<id>, branch <id>. The orchestrator merges and cleans up. Workstreams own disjoint
+8. WORKTREES. One per agent: build3ds/wt/<id>, branch <id>, made by `sh 3ds/tools/wt_new.sh <id> [<from>]` (never by hand). The orchestrator merges and cleans up. Workstreams own disjoint
    directories, so merges do not conflict. Windows: repo-relative paths, the .ps1 tools, Git Bash for sh tools. build.sh
    generates map_restore_table.c and map_restore*.ld (never committed). Never edit a shared registry (gen_gfx_tab.sh GCONV_SRC
    lines, azt_scenarios.json, bench_defs.json) unless the goal page says so. Do not merge main into your branch unless told.
