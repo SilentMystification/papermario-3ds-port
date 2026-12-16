@@ -81,7 +81,7 @@ UQC=3ds/tools/azahar/qt-config.ini
 sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-$(sed -n 's/^graphics_api=//p' "$QC")}/" -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' "$QC"  # TOOLDET: the pinned file's value unless PM_GAPI is set
 # Async shader compile skips a draw until its shader is ready, so a run with a cold shader cache gives other shots. Off for each run.
 sed -i -e 's/^async_shader_compilation=.*/async_shader_compilation=false/' -e 's/^async_shader_compilation\\default=.*/async_shader_compilation\\default=false/' "$QC"
-sh 3ds/tools/azcfg_det.sh "$QC" || exit 8 # TOOLDET4: file operations on emulated time, det on
+sh 3ds/tools/azcfg_det.sh "$QC" || exit 8 # TOOLDET4 E1a: file operations on emulated time
 [ -n "${PM_N3DS:-}" ] && sed -i -e "s/^is_new_3ds=.*/is_new_3ds=$PM_N3DS/" -e 's/^is_new_3ds\\default=.*/is_new_3ds\\default=false/' "$QC"
 echo "config: $(grep -E '^(graphics_api|is_new_3ds)=' "$QC" | tr '\n' ' ')"
 ENVS=""
