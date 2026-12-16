@@ -4,19 +4,16 @@ Worktree build3ds/wt/SEED6, branch SEED6 from SEED2 tip 65a783ab55. PM_ROW=SEED6
 ## Cause (FACT, code read)
 - SEED5 gave `msgspr f144 spr 153 ras 34 ok 1 w 48 h 56` (FACT, wt/SEED2 log #239). The raster is found, the draw drops it.
 - Speech bubble clip: msg_draw.c:596 `clipX[0] = pm_wide_left(20)`. With pm_wide 1 it is -20 (pm_wide.h:8). clipX is s32 (common_structs.h:1311).
-- The image calls take it as u16 (functions.h:96, draw_img_util.c:15, :73). -20 becomes 65516.
-- draw_img_util.c:86 `if (clipX >= (s16)(posX + width)) return false;` is then always true. No strip draws. Same for ITEM_ICON and INLINE_IMAGE.
+- The image calls take it as u16 (functions.h:96, draw_img_util.c:15, :73). -20 becomes 65516. draw_img_util.c:86 `if (clipX >= (s16)(posX + width)) return false;` is then always true. No strip draws. Same for ITEM_ICON and INLINE_IMAGE.
 - The user plays Widescreen (GUESS, handoff_user_reports.md:30). Native (pm_wide 0) gives clipX 20 and draws (the SEED5 run had wide=0, FACT log #14).
 - A negative rect x is valid: _SHIFTL masks 12 bits (nd_gbi.h:20), nd_direct_rect sign-extends (nd_direct.c:122-125).
 ## Edit 1 (one commit): the 4 clip parameters become s32
 - Sites: include/functions.h:95-96, src/draw_img_util.c:11-12, :14-15, :71-74, src/msg.c:162-163. Change only `u16 clip*` to `s32 clip*`.
-- Before (draw_img_util.c:73-74): `u16 clipX, u16 clipY,` / `u16 clipWidth, u16 clipHeight) {`
-- After: `s32 clipX, s32 clipY,` / `s32 clipWidth, s32 clipHeight) {`
+- Before (draw_img_util.c:73-74): `u16 clipX, u16 clipY,` / `u16 clipWidth, u16 clipHeight) {` After: `s32 clipX, s32 clipY,` / `s32 clipWidth, s32 clipHeight) {`
 - Change no other line. A clip value of 0 or more gives the same result as before (u16 promotes to int in every compare).
 ## Edit 2 (same commit): the draw result in the msgspr output (SEED2 msg_draw.c:1022)
 - Before: `draw_ci_image_with_clipping(sprRasterInfo.raster, ...);` After: `s32 drawn = draw_ci_image_with_clipping(sprRasterInfo.raster, ...);`
-- Then call a new helper next to msg_dbg_spr_info (:158): `msg_dbg_spr_draw(drawn, imgDrawPosX, imgDrawPosY, msg_drawState->clipX[0], msg_drawState->clipY[0]);`
-- It prints, under pm_debug_has("msgspr"), max 16 lines: `msgspr draw f%u ret %d x %d y %d clip %d %d`.
+- Then call a new helper next to msg_dbg_spr_info (:158): `msg_dbg_spr_draw(drawn, imgDrawPosX, imgDrawPosY, msg_drawState->clipX[0], msg_drawState->clipY[0]);` It prints, under pm_debug_has("msgspr"), max 16 lines: `msgspr draw f%u ret %d x %d y %d clip %d %d`.
 ## Edit 3: host test 3ds/tests/host.d/seed6.sh (pattern: fade2.sh)
 - awk-extract draw_image_with_clipping (draw_img_util.c:71 to its closing `}`). Stubs: s16 u16 u8 s8 u32 s32, IMG_PTR const void*, Rect2b,
   `static const NdTRect* dimg_tpl = 0;`, a small NdTRect with the fields the block uses, ND_W0_TR ND_W1_TR ND_TR_H1 ND_TR_H2 as plain
