@@ -23,4 +23,15 @@ static inline unsigned shot_fnv(const unsigned char* p, unsigned n) {
 #endif
     return h;
 }
+/* TOOLDET7: 1 when all n bytes are 0 (the clear value of the colour target), else 0. A zero target is no scene picture. */
+static inline int shot_zero(const unsigned char* p, unsigned n) {
+#ifdef SHOTCHK_FAULT3
+    return n > 0 && p[0] == 0; /* host test only: tests the first byte only */
+#else
+    unsigned i;
+    for (i = 0; i < n; i++)
+        if (p[i] != 0) return 0;
+    return n > 0;
+#endif
+}
 #endif

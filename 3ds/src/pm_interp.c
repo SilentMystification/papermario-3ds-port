@@ -60,6 +60,7 @@ static SO* sotab;
 #define VMAX 256
 typedef struct { const Vtx* base; unsigned n; } VSlot;
 static VSlot vslot[VSLOTS];
+static VSlot vslot_w[VSLOTS]; static int nvslot_w; static unsigned vdrop; /* INTERP7: the walker copy of the table (core 0), and the count of dropped vtx */
 static Vtx* vmem; /* per slot: VMAX cur, VMAX prev, VMAX out */
 static int nvslot, vlerped;
 static unsigned vsubst, vlog;
@@ -132,7 +133,6 @@ void pm_interp_start(void) {
         memset(sotab, 0, SO_N * sizeof(SO));
     }
     nvslot = 0;
-    vlerped = 0;
     nleaf = 0;
     nnode = 0;
     depth = 0;
@@ -158,7 +158,8 @@ static unsigned ik_lv, ik_pr, ik_st, ik_rn, ik_rl; /* IK0 */
 void pm_interp_ik(unsigned o[5]) { o[0] = ik_lv; o[1] = ik_pr; o[2] = ik_st; o[3] = ik_rn; o[4] = ik_rl; } /* IK0 */
 void pm_interp_vtx(const void* cur_, const void* prev_, unsigned n) {
     const Vtx *cur = (const Vtx*)cur_, *prev = (const Vtx*)prev_;
-    if (!recording || !vmem || !cur || !prev || n == 0 || n > VMAX || nvslot >= VSLOTS) return;
+    if (!recording || !vmem || !cur || !prev || n == 0 || n > VMAX) return;
+    if (nvslot >= VSLOTS) { vdrop++; return; } /* INTERP7: a vtx past the table is dropped and counted (ivtx log, pm_interp_drops) */
     Vtx* m = vmem + nvslot * 3 * VMAX;
     memcpy(m, cur, n * sizeof(Vtx));
     memcpy(m + VMAX, prev, n * sizeof(Vtx));
@@ -170,12 +171,21 @@ void pm_interp_vtx(const void* cur_, const void* prev_, unsigned n) {
 const void* pm_interp_vfind(const void* v_, unsigned n) {
     const Vtx* v = (const Vtx*)v_;
     if (!vlerped) return v_;
+#ifdef VSLOT_FAULT /* host seed only: the walker reads the live table (the race of INTERP7) */
     for (int s = 0; s < nvslot; s++) {
         const Vtx* b = vslot[s].base;
         if (v >= b && n <= vslot[s].n && (unsigned)(v - b) <= vslot[s].n - n) { vsubst++; return vmem + s * 3 * VMAX + 2 * VMAX + (v - b); }
     }
     return v_;
+#endif
+    for (int s = 0; s < nvslot_w; s++) { /* INTERP7: the copy made by vtx_lerp, never the live table */
+        const Vtx* b = vslot_w[s].base;
+        if (v >= b && n <= vslot_w[s].n && (unsigned)(v - b) <= vslot_w[s].n - n) { vsubst++; return vmem + s * 3 * VMAX + 2 * VMAX + (v - b); }
+    }
+    return v_;
 }
+
+unsigned pm_interp_drops(void) { return vdrop; } /* INTERP7: vtx dropped for a full table, all records */
 
 static void vtx_lerp(float t) {
     vlerped = 0;
@@ -189,8 +199,9 @@ static void vtx_lerp(float t) {
             for (int k = 0; k < 3; k++) o[i].v.ob[k] = (s16)(p[i].v.ob[k] + (c[i].v.ob[k] - p[i].v.ob[k]) * t);
         }
     }
+    memcpy(vslot_w, vslot, sizeof vslot); nvslot_w = nvslot; /* INTERP7: the walker copy of this step */
     vlerped = nvslot > 0;
-    if (nvslot && vlog++ % 60 == 1) pm_log("ivtx f%u slots %d subst %u", frames, nvslot, vsubst);
+    if (nvslot && vlog++ % 60 == 1) pm_log("ivtx f%u slots %d subst %u drop %u", frames, nvslot, vsubst, vdrop);
 }
 
 #ifdef INTERP8_FAULT /* seeded fault for interp8.sh: the (node, idx) key */
