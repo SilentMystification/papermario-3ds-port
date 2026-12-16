@@ -1,5 +1,5 @@
 #!/bin/sh
-# WTSYNC: wt_sync.sh in a temp repo: a dirty bench-tool file is committed as written (--files) and does not block a merge of main.
+# WTSYNC: run by hand (sh 3ds/tests/wt_sync_test.sh): the host.d image has no git. wt_sync.sh in a temp repo: a dirty bench-tool file is committed as written (--files) and does not block a merge of main.
 # Prints "wt_sync ok", exit 1 on a failure.
 ROOT=$(pwd)
 T=$(mktemp -d /tmp/wtsync.XXXXXX) || exit 1
