@@ -1,5 +1,6 @@
 #include <3ds.h>
 #include "pm_linear.h"
+#include "pm_shotchk.h"
 #include "pm_membytes.h"
 #include "pm_qtm.h"
 #include "nd_srmap.h"
@@ -2005,6 +2006,7 @@ static void jt_result(void) {
 static void gsp_adopt(void* d) { (void)d; if (!pm_thread_name_current()) pm_thread_adopt("gsp"); }
 
 /* CORE2-3a: walker side entry (nd_wq.c): the game thread calls it, the body runs on the walker side. */
+static unsigned char* shot_lin; /* TOOLDET T5: the linear copy of the colour buffer read by the CPU (declared here for pm_gpu_init_w, TOOLDET3) */
 static void pm_gpu_init_w(void);
 typedef struct { int unused; } Wq_pm_gpu_init;
 static void wq_pm_gpu_init(void* a) { Wq_pm_gpu_init* q = (Wq_pm_gpu_init*)a; (void)q; pm_gpu_init_w(); }
@@ -2074,6 +2076,7 @@ static void pm_gpu_init_w(void) {
             GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
     } else pm_log_w("stereo: right eye target failed, mono only");
     full_reserve(); /* VRAM2: the copy block and the full images, after all targets and before the texture cache takes the rest (pm_tex_init) */
+    if (pm_debug_has("shots")) shot_lin = (unsigned char*)pm_linear_alloc(240u * 400u * 4u); /* TOOLDET3: no recycled texture memory */
     dvlb_all = DVLB_ParseFile((u32*)pm_shader4_shbin, pm_shader4_shbin_size); /* the pm4 program (raw Vtx, matrix palette); pm5 has its own DVLB below */
     raw_dvlb_ok = dvlb_all && dvlb_all->numDVLE >= 1;
     pm_log("raw1: pm4 DVLB %s (%d entries)", raw_dvlb_ok ? "on" : "FAILED", dvlb_all ? (int)dvlb_all->numDVLE : 0);
@@ -2356,7 +2359,6 @@ static void shot_decide(void) {
     }
     shot_pending = 1;
 }
-static unsigned char* shot_lin; /* TOOLDET T5: the linear copy of the colour buffer read by the CPU */
 static void dump_shot(void) {
     char path[64];
     char msg[160];
@@ -2371,14 +2373,27 @@ static void dump_shot(void) {
     if (!src) { pm_log_w("shot: no colour buffer (target %p)", (void*)target); return; } /* ROUTE diag */
     /* TOOLDET T5: the CPU reads a GPU copy of the buffer (the direct VRAM read showed a stale picture in Azahar). The queue is empty
      * here (C3D_FrameBegin ran), so the copy records alone. */
+    /* TOOLDET3: the DMA copy (GX_RequestDma) is checked with shot_lost. The buffer holds 0x5A before the copy; a copy that
+     * left every byte at 0x5A is lost, and it is retried once. The direct VRAM read is not used. */
     { gxCmdQueue_s* q = (gxCmdQueue_s*)__C3D_Context;
+      unsigned qn = q->numEntries;
+      int retry, lost = 1;
       if (!shot_lin) shot_lin = (unsigned char*)pm_linear_alloc(240u * 400u * 4u);
-      if (shot_lin && q->numEntries == 0) {
-          GX_TextureCopy((u32*)src, GX_BUFFER_DIM(7680 / 16, 0), (u32*)shot_lin, GX_BUFFER_DIM(7680 / 16, 0), 240u * 400u * 4u, BIT(3));
+      if (!shot_lin) { pm_log_w("shot: no linear buffer"); return; }
+      if (qn) { gxCmdQueueRun(q); gxCmdQueueWait(q, -1); gxCmdQueueStop(q); gxCmdQueueClear(q); }
+      for (retry = 0; retry < 2; retry++) {
+          memset(shot_lin, 0x5A, 240u * 400u * 4u);
+          GSPGPU_FlushDataCache(shot_lin, 240u * 400u * 4u);
+          GX_RequestDma((u32*)src, (u32*)shot_lin, 240u * 400u * 4u);
           gxCmdQueueRun(q); gxCmdQueueWait(q, -1); gxCmdQueueStop(q); gxCmdQueueClear(q);
           GSPGPU_InvalidateDataCache(shot_lin, 240u * 400u * 4u);
-          src = shot_lin;
-      } }
+          lost = shot_lost(shot_lin, 240u * 400u * 4u, 0x5A);
+          if (!lost) break;
+      }
+      if (retry > 1) retry = 1; /* the log holds 1 when the retry ran */
+      pm_log_evt("shot read dma q %u retry %d lost %d", qn, retry, lost);
+      src = shot_lin;
+    }
     mkdir("sdmc:/3ds/PaperMario/shots", 0777); /* the relative mkdir("shots") left no folder (sdmc: prefix as in pm_main.c) */
     { int ma, mm; pm_route_mapid(&ma, &mm); snprintf(path, sizeof path, "sdmc:/3ds/PaperMario/shots/%04u_%d_%d.ppm", shot_n++, ma, mm); }
     f = fopen(path, "wb");
