@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* INTERP9: PM_ARECT */
 #include "nu/nusys.h"
 #include "hud_element.h"
 #include "battle/battle.h"
@@ -804,8 +805,8 @@ void tattle_cam_pre_render(Camera* camera) {
             }
             nd_tex_load_tile(gGameStatusPtr->backgroundRaster + bgWidth * texOffsetY, G_IM_FMT_CI, G_IM_SIZ_8b, bgWidth, 6, 0, 0, 295, 5, 0, G_TX_WRAP, G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
 
-            nd_rect_tex(posX * 4, (lineHeight * i + posY) * 4, (texOffsetX + posX - 1) * 4, (lineHeight * i + lineHeight - 1 + posY) * 4, G_TX_RENDERTILE, bgWidth * 32, 0, 4096, 1024);
-            nd_rect_tex((texOffsetX + posX) * 4, (lineHeight * i + posY) * 4, (bgWidth + posX - 1) * 4, (lineHeight * i + lineHeight - 1 + posY) * 4, G_TX_RENDERTILE, 0, 0, 4096, 1024);
+            PM_ARECT(&gTattleBgTextureYOffset, 2 * i, posX, lineHeight * i + posY, texOffsetX - 1, lineHeight - 1, nd_rect_tex(posX * 4, (lineHeight * i + posY) * 4, (texOffsetX + posX - 1) * 4, (lineHeight * i + lineHeight - 1 + posY) * 4, G_TX_RENDERTILE, bgWidth * 32, 0, 4096, 1024));
+            PM_ARECT(&gTattleBgTextureYOffset, 2 * i + 1, texOffsetX + posX, lineHeight * i + posY, bgWidth - texOffsetX - 1, lineHeight - 1, nd_rect_tex((texOffsetX + posX) * 4, (lineHeight * i + posY) * 4, (bgWidth + posX - 1) * 4, (lineHeight * i + lineHeight - 1 + posY) * 4, G_TX_RENDERTILE, 0, 0, 4096, 1024));
         }
         if (extraHeight != 0) {
             texOffsetY = gTattleBgTextureYOffset + lineHeight * i;
@@ -813,8 +814,8 @@ void tattle_cam_pre_render(Camera* camera) {
                 texOffsetY -= gGameStatusPtr->backgroundMaxY;
             }
             nd_tex_load_tile(gGameStatusPtr->backgroundRaster + bgWidth * texOffsetY, G_IM_FMT_CI, G_IM_SIZ_8b, bgWidth, extraHeight, 0, 0, 295, extraHeight - 1, 0, G_TX_WRAP, G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
-            nd_rect_tex(posX * 4, (i * lineHeight + posY) * 4, (texOffsetX + posX - 1) * 4, (bgHeight + - 1 + posY) * 4, G_TX_RENDERTILE, bgWidth * 32, 0, 4096, 1024);
-            nd_rect_tex((texOffsetX + posX) * 4, (i * lineHeight + posY) * 4, (bgWidth + posX - 1) * 4, (bgHeight - 1 + posY) * 4, G_TX_RENDERTILE, 0, 0, 4096, 1024);
+            PM_ARECT(&gTattleBgTextureYOffset, 2 * i, posX, i * lineHeight + posY, texOffsetX - 1, bgHeight - 1 - i * lineHeight, nd_rect_tex(posX * 4, (i * lineHeight + posY) * 4, (texOffsetX + posX - 1) * 4, (bgHeight + - 1 + posY) * 4, G_TX_RENDERTILE, bgWidth * 32, 0, 4096, 1024));
+            PM_ARECT(&gTattleBgTextureYOffset, 2 * i + 1, texOffsetX + posX, i * lineHeight + posY, bgWidth - texOffsetX - 1, bgHeight - 1 - i * lineHeight, nd_rect_tex((texOffsetX + posX) * 4, (i * lineHeight + posY) * 4, (bgWidth + posX - 1) * 4, (bgHeight - 1 + posY) * 4, G_TX_RENDERTILE, 0, 0, 4096, 1024));
         }
     }
 
@@ -839,13 +840,13 @@ void tattle_cam_pre_render(Camera* camera) {
     nd_pso_cyc(G_CYC_FILL);
     nd_target_begin(osVirtualToPhysical(nuGfxZBuffer), G_IM_SIZ_16b, SCREEN_WIDTH);
     nd_val_fill(PACK_FILL_DEPTH(G_MAXFBZ, 0));
-    nd_rect_fill(cam->viewportStartX, cam->viewportStartY, cam->viewportStartX + cam->viewportW - 1, cam->viewportStartY + cam->viewportH - 1);
+    PM_ARECT(cam, 64, cam->viewportStartX, cam->viewportStartY, cam->viewportW - 1, cam->viewportH - 1, nd_rect_fill(cam->viewportStartX, cam->viewportStartY, cam->viewportStartX + cam->viewportW - 1, cam->viewportStartY + cam->viewportH - 1));
     nd_target_end();
 
     if (!(gGameStatusPtr->backgroundFlags & BACKGROUND_FLAG_TEXTURE)) {
         nd_pso_cyc(G_CYC_FILL);
         nd_val_fill(PACK_FILL_COLOR(cam->bgColor[0], cam->bgColor[1], cam->bgColor[2], 1));
-        nd_rect_fill(cam->viewportStartX, cam->viewportStartY, cam->viewportStartX + cam->viewportW - 1, cam->viewportStartY + cam->viewportH - 1);
+        PM_ARECT(cam, 65, cam->viewportStartX, cam->viewportStartY, cam->viewportW - 1, cam->viewportH - 1, nd_rect_fill(cam->viewportStartX, cam->viewportStartY, cam->viewportStartX + cam->viewportW - 1, cam->viewportStartY + cam->viewportH - 1));
     }
 
     if (pm_wout) { /* TATTLEAR: the scissor of the 3D draws; the 2D fills above keep the scissor of :821 */

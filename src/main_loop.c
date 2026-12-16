@@ -176,6 +176,7 @@ void step_game_loop(void) {
 
 void gfx_task_background(void) {
     gDisplayContext = &D_80164000[gCurrentDisplayContextIndex];
+    gMatrixListPos = 0; /* INTERP9: the background anchors and the world share one count; the world never reuses their slots */
 
     gfx_init_state();
     gfx_draw_background();
@@ -189,8 +190,6 @@ extern void pm_interp_close(void);
 #define FI_CLOSE() pm_interp_close()
 extern int pm_ph_on;
 void gfx_draw_frame(void) {
-    gMatrixListPos = 0;
-
     if (gOverrideFlags & GLOBAL_OVERRIDES_DISABLE_DRAW_FRAME) {
         gCurrentDisplayContextIndex = gCurrentDisplayContextIndex ^ 1;
         return;
