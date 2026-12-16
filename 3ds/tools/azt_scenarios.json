@@ -12259,7 +12259,7 @@
       "proves": "SEED2: the sprite 0x99 raster info at the anim-sprite talk draw (ok, w, h, loaded).",
       "debug": "warp=mac_01:0 story=ch0_toad_town pos=150:20:455 padscript=wait60,A,wait90 msgspr loglevel=debug",
       "until": "msgspr f\\d+",
-      "cap": 25,
+      "cap": 45,
       "deadline": 20,
       "first_marker": "warp: mac_01",
       "expects": "warp",
@@ -12273,7 +12273,7 @@
           "regex": "msgspr f\\d+"
         }
       ],
-      "reason": "SEED2 first talk picture probe. Until line is the first msgspr line. Cap 25 s."
+      "reason": "SEED2 first talk picture probe. Until line is the first msgspr line. Cap 45 s (max): the first run of seed_minht had its first log line at 25.7 s after launch, so cap 25 timed out (SEEDTOOL)."
     },
     {
       "name": "msgbox_talk",
