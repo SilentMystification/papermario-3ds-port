@@ -22,6 +22,16 @@ azslot_fd() { echo $((6 + $1)); } # dash takes one-digit fd numbers only: slots 
 azslot_take() {
     mkdir -p "$AZSLOT_DIR" || return 1
     AZ_SLOT_N=$(azslot_n)
+    if [ "${PM_AZ_EXCL:-0}" = 1 ]; then # TOOLDET6: hold every slot lock, run on slot 1 (shots read a frozen buffer under load)
+        k=1; waited=0
+        while [ "$k" -le "$AZ_SLOT_N" ]; do
+            fd=$(azslot_fd "$k"); eval "exec $fd>\"\$AZSLOT_DIR/slot$k.lock\"" || return 1
+            if flock -n "$fd"; then k=$((k + 1)); continue; fi
+            [ $((waited % 30)) -eq 0 ] && echo "waiting for all azahar slots (exclusive, slot $k busy, waited $waited s)" >&2
+            sleep 1; waited=$((waited + 1))
+        done
+        AZ_SLOT=1; AZ_EXCL=1; return 0
+    fi
     # BASESLOT: PM_AZ_WANT_SLOT (a list's later start) asks for its first start's slot: that slot is waited for (900 s), then any slot.
     if [ -n "${PM_AZ_WANT_SLOT:-}" ] && [ "$PM_AZ_WANT_SLOT" -ge 1 ] 2>/dev/null && [ "$PM_AZ_WANT_SLOT" -le "$AZ_SLOT_N" ]; then
         want=$PM_AZ_WANT_SLOT; waited=0
@@ -59,6 +69,13 @@ azslot_take() {
 
 azslot_release() {
     [ -n "${AZ_SLOT:-}" ] || return 0
+    if [ "${AZ_EXCL:-0}" = 1 ]; then # TOOLDET6: an exclusive take holds every slot: close them all
+        k=1
+        while [ "$k" -le "$AZ_SLOT_N" ]; do eval "exec $(azslot_fd "$k")>&-"; k=$((k + 1)); done
+        AZ_EXCL=0
+        AZ_SLOT=""
+        return 0
+    fi
     eval "exec $(azslot_fd "$AZ_SLOT")>&-"
     AZ_SLOT=""
 }

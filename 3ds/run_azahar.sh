@@ -101,7 +101,7 @@ fi
 # The slot's XDG dirs (config, data, cache, state) keep this instance's files apart from the other slots. The slot's lock fd is closed
 # in the launcher, so only this script holds the slot.
 fdc=$(azslot_fd "$AZ_SLOT")
-( eval "exec $fdc>&-"; exec xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
+( exec 7>&- 8>&- 9>&-; exec xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
     $ENVS --command=sh $APP -c 'export XDG_CONFIG_HOME=$0 XDG_DATA_HOME=$1 XDG_CACHE_HOME=$2 XDG_STATE_HOME=$3; exec azahar-launcher "$4"' \
     "$SR/config" "$SR/data" "$SR/cache" "$SR/state" "$RUN" >"$SR/stdout.txt" 2>&1 ) &
 PID=$!
