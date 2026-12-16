@@ -267,9 +267,11 @@ void nd_model_log(unsigned f) {
  * NDC_MODEL (the nested record, its payload), NDC_JUMP (effect data or the next chunk) and NDC_END (the end of the list, as G_ENDDL). */
 static int nd_r11_op(uint32_t w0, uint32_t w1, int pre, int* pend, int* has_cb, uint32_t* cw, uint32_t* mo, unsigned* nmo) {
     switch (w0 >> 24) {
-    case ND_FS_OMH: case ND_FS_OML: /* HC4b: the typed othermode op goes into the composed mode list as it is */
-        if (*nmo < 4u) { mo[2 * *nmo] = w0; mo[2 * *nmo + 1] = w1; (*nmo)++; } return 1;
+    case ND_FS_OMH: case ND_FS_OML: case ND_FS_GEOM: /* HC4b: the typed othermode op goes into the composed mode list as it is; FIREFX5: a pre list GEOM op goes into the composed list too */
+        if (*nmo >= 12u) return 0;
+        mo[2 * *nmo] = w0; mo[2 * *nmo + 1] = w1; (*nmo)++; return 1;
     case ND_FS_PRIM: case ND_FS_ENV: case ND_FS_BLEND: case ND_FS_FOG: return 1;
+    case ND_FS_TEXTURE: return 1; /* FIREFX5: the walker ran it (nd_recs.c:70); the draw reads ND_TSS */
     case ND_FS_PRIMZ: if (!pre) return 0; *pend = 1; return 1;
     case ND_FS_COMB: cw[0] = ND_FS_COMB_W0(w0); cw[1] = w1; *has_cb = 1; return 1;
     case ND_FS_CALL: if (!pre || (w0 & 1u)) return 0; *pend = 1; return 1; /* HC4d2: a list call, push form (a branch ends the list: not followed) */
@@ -318,7 +320,7 @@ int nd_r11_state(uint32_t addr, const uint32_t** nr, uint32_t* cw, int* has_cb, 
     return nd_r11_walk(addr, 1, nr, cw, has_cb, mo, nmo);
 }
 static int nd_r11_ok(uint32_t addr, int pre) {
-    const uint32_t* nr; uint32_t cw[2], mo[8]; int hcb; unsigned nmo;
+    const uint32_t* nr; uint32_t cw[2], mo[24]; int hcb; unsigned nmo;
     return nd_r11_walk(addr, pre, &nr, cw, &hcb, mo, &nmo);
 }
 int pm_gpu_noise_ok(void);
