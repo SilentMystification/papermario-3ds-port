@@ -21,4 +21,7 @@ extern void pm_anchor_begin(const void* key, unsigned idx, int x, int y);
 extern void pm_anchor_end(void);
 extern int pm_anchor_rect(int ulx, int uly, int lrx, int lry, int tile, int s, int t, int dsdx, int dtdy);
 extern int pm_anchor_on(void);
+/* INTERP9: an anchor with the rectangle's own size (w, h) and pixel x, y: the key leaf is a scale and translate. */
+extern void pm_anchor_begin_s(const void* key, unsigned idx, int x, int y, int w, int h);
+#define PM_ARECT(key, idx, x, y, w, h, stmt) do { pm_anchor_begin_s((const void*)(key), (unsigned)(idx), (x), (y), (w), (h)); stmt; pm_anchor_end(); } while (0)
 #endif

@@ -32,6 +32,9 @@ extern int nd_mv_sp;
 extern float nd_mv_k[ND_MV_DEPTH][4][4]; /* INTERPB1: twin stack of the key frame matrices, valid in the t = 0.5 pass */
 extern float nd_proj_k[4][4];
 uint32_t nd_anchor_shift(uint32_t w, int dx4, int dy4); /* INTERP3: a texrect word moved by dx4, dy4 quarter pixels */
+void nd_anchor_px(int q, int* x0, int* y0, int* x1, int* y1); /* INTERP9: two corners in q units (1 pixel, 4 quarter pixels) mapped by the L and K modelview of the t = 0.5 pass */
+void nd_anchor_tr_words(uint32_t* w0, uint32_t* w1); /* INTERP9: the two words of a texture rectangle (xh, yh in w0; xl, yl in w1) mapped in quarter pixels */
+int nd_anchor_scaled(void); /* INTERP9: 1 when the top modelview size differs from the key size */
 int nd_anchor_dxy(int repl, int* dx4, int* dy4); /* INTERP3: the HUD anchor shift in quarter pixels, L minus K modelview translate; 0 when repl is 0 or no shift */
 extern float nd_proj[4][4];
 extern float nd_proj_wn; /* EYECW: |xyz of the w column of nd_proj|, 0 for an orthographic projection; the stereo convergence is conv * nd_proj_wn */

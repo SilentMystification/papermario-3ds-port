@@ -2701,6 +2701,22 @@ void pm_anchor_begin(const void* key, unsigned idx, int x, int y) {
     nd_anchor_mark = 1;
 }
 
+/* INTERP9: as pm_anchor_begin, the key leaf is the scale w, h and the translate x, y (a sized rectangle; the t = 0.5 pass maps its edges). */
+void pm_anchor_begin_s(const void* key, unsigned idx, int x, int y, int w, int h) {
+    float mf[4][4];
+    if (pm_interp_on <= 0) {
+        return;
+    }
+    if (!pm_anchor_nest_begin(&sAnchorOpen)) {
+        return;
+    }
+    FI_OPEN(key, idx);
+    guScaleF(mf, w > 0 ? w : 1, h > 0 ? h : 1, 1); mf[3][0] = x; mf[3][1] = y;
+    guMtxF2L(mf, &gDisplayContext->matrixStack[gMatrixListPos]);
+    nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    nd_anchor_mark = 1;
+}
+
 void pm_anchor_end(void) {
     if (!pm_anchor_nest_end(&sAnchorOpen)) {
         return;
