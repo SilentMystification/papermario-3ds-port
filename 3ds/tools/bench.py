@@ -1691,11 +1691,12 @@ def basebin_key(commit):
 
 def shots_key(commit, bench):
     """Cache safety: the content key of the stored base shots of bench at commit. Inputs: the base build key, the bench and
-    scenario definitions (all fields), the Azahar program of slot 1 and the runner scripts azt.ps1, run_azahar.ps1, azslot.ps1."""
+    scenario definitions (all fields), the Azahar program of slot 1, the runner scripts azt.ps1, run_azahar.ps1, azslot.ps1 and the Azahar config (run_azahar.sh, azcfg_det.sh, qt-config.ini)."""
     bd = bench_def(bench) or {}
     s = scenario(bd.get("scenario") or "") or {}
     exe = main_root() / "build3ds" / "azslots" / "slot1" / "azahar.exe"
-    run = [REPO / "3ds" / "tools" / "azt.ps1", REPO / "3ds" / "run_azahar.ps1", REPO / "3ds" / "tools" / "azslot.ps1"]
+    run = [REPO / "3ds" / "tools" / "azt.ps1", REPO / "3ds" / "run_azahar.ps1", REPO / "3ds" / "tools" / "azslot.ps1",
+           REPO / "3ds" / "run_azahar.sh", REPO / "3ds" / "tools" / "azcfg_det.sh", REPO / "3ds" / "tools" / "azahar" / "qt-config.ini"]  # TOOLDET4 fix: the Azahar config and its runner are inputs too
     return "\n".join(["shots v1", "build %s" % bb.sha1_bytes(basebin_key(commit).encode("utf-8")),
                       "bench %s" % json.dumps(bd, sort_keys=True), "scenario %s" % json.dumps(s, sort_keys=True),
                       "azahar %s" % (bb.sha1_file(exe) if exe.exists() else "none")]
