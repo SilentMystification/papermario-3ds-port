@@ -194,7 +194,9 @@ void nd_texrect_run(const uint32_t* p) {
     TX_OP(ND_FS_RECT);
     uint32_t w0 = p[2], w1 = p[3];
     int dx4, dy4;
-    if (p[1] && nd_anchor_dxy(pm_interp_repl, &dx4, &dy4)) { /* INTERP3: an anchored rectangle moves with the interpolated translate */
+    if (p[1] && pm_interp_repl && nd_anchor_scaled()) { /* INTERP9: a resized anchor maps its corners */
+        nd_anchor_tr_words(&w0, &w1);
+    } else if (p[1] && nd_anchor_dxy(pm_interp_repl, &dx4, &dy4)) { /* INTERP3: an anchored rectangle moves with the interpolated translate */
         w0 = nd_anchor_shift(w0, dx4, dy4);
         w1 = nd_anchor_shift(w1, dx4, dy4);
     }

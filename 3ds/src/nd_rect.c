@@ -12,6 +12,8 @@
 #include "pm_port.h"
 #include "nd_int.h"
 #include "nd_snap.h" /* NDR0E2 */
+#include "nd_nr.h" /* INTERP9: ND_NR_ANCHOR */
+extern int pm_interp_repl;
 
 /* GLOB: definitions moved here from the former pm_gbi.c (layout only). */
 int fold_axis(int plo, float width, float a0, float a1, float mw, int flip, int negclamp, FoldSeg* out) {
@@ -320,6 +322,7 @@ __attribute__((noinline)) void nd_frect_draw(u32 w0, u32 w1) { /* NWS4B */
     int lry = FILL_SX10(w0 >> 2);
     int ulx = FILL_SX10(w1 >> 14);
     int uly = FILL_SX10(w1 >> 2);
+    if ((w1 & ND_NR_ANCHOR) && pm_interp_repl) { lrx++; lry++; nd_anchor_px(1, &ulx, &uly, &lrx, &lry); lrx--; lry--; } /* INTERP9: an anchor edge maps in the t = 0.5 pass */
     if (ND_ROLE(1) == ROLE_CPUFILL) { nd_fillrect_cpu(ulx, uly, lrx, lry); return; }
     if (ND_ROLE(1) == ROLE_DEPTH) { /* B3: case 5, the z-buffer clear is a depth write */
         pm_gpu_fill_depth(ulx, uly, lrx, lry, depth_of_word(nd_ap->fill)); /* NWS4B */
