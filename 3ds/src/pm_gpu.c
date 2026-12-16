@@ -2356,6 +2356,7 @@ static void shot_decide(void) {
     }
     shot_pending = 1;
 }
+static unsigned char* shot_lin; /* TOOLDET T5: the linear copy of the colour buffer read by the CPU */
 static void dump_shot(void) {
     char path[64];
     char msg[160];
@@ -2368,6 +2369,16 @@ static void dump_shot(void) {
     snprintf(msg, sizeof msg, "%s", shot_msg); /* SHOT1: the shot log line, logged after fclose */
     src = (const unsigned char*)((pm_debug_has("shoteye") && targetR ? targetR : target)->frameBuf.colorBuf); /* shoteye: the right eye */
     if (!src) { pm_log_w("shot: no colour buffer (target %p)", (void*)target); return; } /* ROUTE diag */
+    /* TOOLDET T5: the CPU reads a GPU copy of the buffer (the direct VRAM read showed a stale picture in Azahar). The queue is empty
+     * here (C3D_FrameBegin ran), so the copy records alone. */
+    { gxCmdQueue_s* q = (gxCmdQueue_s*)__C3D_Context;
+      if (!shot_lin) shot_lin = (unsigned char*)pm_linear_alloc(240u * 400u * 4u);
+      if (shot_lin && q->numEntries == 0) {
+          GX_TextureCopy((u32*)src, GX_BUFFER_DIM(7680 / 16, 0), (u32*)shot_lin, GX_BUFFER_DIM(7680 / 16, 0), 240u * 400u * 4u, BIT(3));
+          gxCmdQueueRun(q); gxCmdQueueWait(q, -1); gxCmdQueueStop(q); gxCmdQueueClear(q);
+          GSPGPU_InvalidateDataCache(shot_lin, 240u * 400u * 4u);
+          src = shot_lin;
+      } }
     mkdir("sdmc:/3ds/PaperMario/shots", 0777); /* the relative mkdir("shots") left no folder (sdmc: prefix as in pm_main.c) */
     { int ma, mm; pm_route_mapid(&ma, &mm); snprintf(path, sizeof path, "sdmc:/3ds/PaperMario/shots/%04u_%d_%d.ppm", shot_n++, ma, mm); }
     f = fopen(path, "wb");
