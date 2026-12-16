@@ -1403,10 +1403,15 @@ def cmd_run(a):
         if lane_problem(a.lane):
             print("%s. Nothing was run." % lane_problem(a.lane))
             return 5
-        # AZTFAST: the key check (build_stale: one key-only build.sh, FACT oracle FASTLOOP 11.7-12.3 s) runs during the Azahar run.
-        # A stale build voids the run after it: STALE.txt in its shot folder, and cmd_cmp refuses a folder with STALE.txt.
+        # The key check runs before the start (as in the list path): a stale build starts no Azahar (nothing is spent).
+        # A build that changes during the run is caught by a second check, run during the Azahar run (AZTFAST):
+        # it voids the run after it: STALE.txt in its shot folder, and cmd_cmp refuses a folder with STALE.txt.
         chk = None
         if not (os.environ.get("PM_BASE_SNAP") or a.build is not None):
+            stale = build_stale(a.lane)
+            if stale:
+                print("%s. Nothing was run." % stale)
+                return 5
             prev = row_shots_run(bd["name"], a.row)
             if prev:
                 (Path(prev["shot_path"]) / "STALE.txt").unlink(missing_ok=True)

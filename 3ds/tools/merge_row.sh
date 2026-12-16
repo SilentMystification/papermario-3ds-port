@@ -31,7 +31,11 @@ if [ -z "$msg" ]; then
     } > "$msg"
 fi
 
-# 1. refuse
+# 1. refuse. WTSYNC: the two bench-tool files (test_budget.csv, runs.jsonl) dirty on main are committed as the tool wrote them
+# (wt_sync.sh --files, fixed message) first, so a tool write alone does not refuse the merge.
+if [ "$(git symbolic-ref --short -q HEAD || true)" = main ]; then
+    sh 3ds/tools/wt_sync.sh --files || { echo "merge_row: refused: the bench-tool files could not be committed" >&2; exit 2; }
+fi
 if [ -n "$(git status --porcelain)" ]; then
     echo "merge_row: refused: main folder has uncommitted or untracked files" >&2; exit 2
 fi
