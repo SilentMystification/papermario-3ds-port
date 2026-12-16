@@ -9,10 +9,10 @@
 static const NdTRect* dimg_tpl; /* S5TIMG: the state of draw_ci_image_with_clipping for the strips of its draw (NULL: old ops) */
 
 s32 draw_image_with_clipping(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth, s16 posX, s16 posY,
-                             u16 clipX, u16 clipY, u16 clipWidth, u16 clipHeight);
+                             s32 clipX, s32 clipY, s32 clipWidth, s32 clipHeight);
 
 s32 draw_ci_image_with_clipping(IMG_PTR raster, s32 width, s32 height, s32 fmt, s32 bitDepth, PAL_PTR palette, s16 posX,
-                                s16 posY, u16 clipULx, u16 clipULy, u16 clipLRx, u16 clipRLy, u8 opacity) {
+                                s16 posY, s32 clipULx, s32 clipULy, s32 clipLRx, s32 clipRLy, u8 opacity) {
     s32 ret = 1;
     NdTRect t;
 
@@ -70,8 +70,8 @@ typedef struct Rect2b {
 
 s32 draw_image_with_clipping(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth,
                      s16 posX, s16 posY,
-                     u16 clipX, u16 clipY,
-                     u16 clipWidth, u16 clipHeight) {
+                     s32 clipX, s32 clipY,
+                     s32 clipWidth, s32 clipHeight) {
     Rect2b texRect;
     Rect2b drawRect;
     u8 stopDrawing;
