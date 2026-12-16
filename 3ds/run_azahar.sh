@@ -78,7 +78,7 @@ UQC=3ds/tools/azahar/qt-config.ini
 [ -f "$UQC" ] && cp -f "$UQC" "$QC"   # pinned copy (T1): the run never reads the user's file
 # The user's file names the user's sdmc and nand folders: the slot uses its own.
 [ -f "$QC" ] && sed -i -e "s|^sdmc_directory=.*|sdmc_directory=$SR/data/azahar-emu/sdmc/|" -e "s|^nand_directory=.*|nand_directory=$SR/data/azahar-emu/nand/|" "$QC"
-sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-1}/" -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' "$QC"
+sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-$(sed -n 's/^graphics_api=//p' "$QC")}/" -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' "$QC"  # TOOLDET: the pinned file's value unless PM_GAPI is set
 # Async shader compile skips a draw until its shader is ready, so a run with a cold shader cache gives other shots. Off for each run.
 sed -i -e 's/^async_shader_compilation=.*/async_shader_compilation=false/' -e 's/^async_shader_compilation\\default=.*/async_shader_compilation\\default=false/' "$QC"
 [ -n "${PM_N3DS:-}" ] && sed -i -e "s/^is_new_3ds=.*/is_new_3ds=$PM_N3DS/" -e 's/^is_new_3ds\\default=.*/is_new_3ds\\default=false/' "$QC"
