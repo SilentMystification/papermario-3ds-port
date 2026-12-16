@@ -33,6 +33,11 @@ Worktree build3ds/wt/SEED6, branch SEED6 from SEED2 tip 65a783ab55. PM_ROW=SEED6
 2. `python 3ds/tools/bench.py run msgbox_talk_det --row SEED6 --why "SEED6: s32 clip, Native talk byte gate"`, then
    `python 3ds/tools/bench.py cmp msgbox_talk_det --row SEED6 --commit $(git merge-base HEAD main)`. Pass: byte-equal.
 3. `python 3ds/tools/bench.py run seed_minht --row SEED6 --why "SEED6: wide talk picture draw result"`. Pass: first `msgspr draw` line has `ret 1` and `clip -20`.
+## Gate result (oracle read, tip f8f2e5e10d): PASS. No new edit and no new run.
+- Read the slot log build3ds/azt/logs/seed_minht.txt, not the run summary. The summary shows only the last line (#271).
+- First line #240 `msgspr draw f144 ret 1 x 53 y 0 clip -20 6` (FACT). f144-f156 ret 1. y goes 0, -12, -24, -36, -48 (f147-f151).
+- ret 0 from f157 (y -60, -72, -84) is right. Held B passes `[Wait][Scroll 4]` (msg:1080), so the page scrolls up.
+  draw_img_util.c `clipY >= posY + height` (6 >= -60 + 56) drops the picture after it leaves the box. Retail does the same.
 ## Stop and hand back
 - A failed step: stop. Hand back the output path. Do not change the design. A missing base is a tool fault (rule 4).
 - Pass: SendMessage the oracle, then SubagentHandback: commit hash, host line, cmp result, first 2 `msgspr draw` lines.
