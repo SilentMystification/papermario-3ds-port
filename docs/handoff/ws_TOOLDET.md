@@ -1,4 +1,4 @@
-Model: Haiku (T1-T3 are exact edits; T4 is one bench.py base run pair per config, a byte compare only).
+Model: Haiku (T1-T3 and T5 are exact edits; T4 is bench.py base pairs, a byte compare only).
 # TOOLDET: remove the base noise and the tool faults that stop gates
 ## Facts (code read)
 - The noise box x20..219 y52..347 of the 240x400 shot is screen x 52..347, y 20..219: 296x200, the game viewport (background.c:304 bg_zoom test
@@ -20,11 +20,19 @@ Model: Haiku (T1-T3 are exact edits; T4 is one bench.py base run pair per config
 - T2 cap from the game start: run_azahar.sh :116 becomes `while :; do now=$(date +%s); [ "$gs" != 0 ] && [ $((now - gs)) -ge "$T" ] && break`.
   Set `gs=0` at :115. At :119 set `gs=$(date +%s)` together with tl. Keep the 40 s no-log exit at :125 (the boot limit). The .ps1 twin is out of scope.
 - T3 host PASS: in nd_host_test.sh, before `cat "$TMPLOG"` (:323), add `grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }`.
-## Test T4 (decides T1, budget 8 starts, row TOOLDET)
-1. Build once. `python 3ds/tools/bench.py base spot_mac01_det --commit $(git merge-base HEAD main) --row TOOLDET` 3 times (6 runs).
-2. Pass: 3 of 3 lines `two runs equal`. Hand back the 3 lines.
-3. Fail with graphics_api=1: set graphics_api=0 (software) in the pinned file, commit, and run step 1 once. Hand back both results and the
-   basesnap_fail paths. Do not change anything else.
+- T5 shot read through the GPU (BASENOISE2: one fps60 det run gave 12 shots of one hash a47caa656a, same frames and draw counts; the same hash
+  failed FADE2, QUIZMO2, INTERP5). Code read: dump_shot reads target VRAM with the CPU (pm_gpu.c:2369) right after C3D_FrameBegin, which
+  waits for the GX queue. On the console that read is current. A constant picture over 6 frames is a stale CPU view of VRAM (GUESS: Azahar
+  read coherence). Fix: after :2370 add, with `static u8* shot_lin;` above dump_shot:
+  `gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context; if (!shot_lin) shot_lin = (u8*)linearAlloc(240u * 400u * 4u);`
+  `if (shot_lin && q->numEntries == 0) { GX_TextureCopy((u32*)src, GX_BUFFER_DIM(7680 / 16, 0), (u32*)shot_lin, GX_BUFFER_DIM(7680 / 16, 0), 240u * 400u * 4u, BIT(3));`
+  `gxCmdQueueRun(q); gxCmdQueueWait(q, -1); gxCmdQueueStop(q); gxCmdQueueClear(q); GSPGPU_InvalidateDataCache(shot_lin, 240u * 400u * 4u); src = shot_lin; }`
+  (the copy call is the one of bind_main; Wait, Stop, Clear is the citro3d frame-begin order, so the frame records see an empty queue).
+- BASENOISE2: merge 995db597a2 (tool print). Merge b42719e20d only with T5, after T4 passes: alone it did not remove the stale run (report).
+## Test T4 (decides T1 and T5, budget 8 starts, row TOOLDET)
+1. Build once. `bench.py base spot_mac01_det,spot_mac01_fps60_det --commit $(git merge-base HEAD main) --row TOOLDET` 2 times (8 runs).
+2. Pass: 4 of 4 lines `two runs equal`. Hand back the 4 lines.
+3. On a fail: stop (budget). Hand back the lines and the basesnap_fail paths. The next row tries graphics_api=0 (software).
 ## Host tests
 - host.d/tooldet.sh: run T3's grep on a temp log with a `CACHECHECK FAIL x` line and `fail=0`. Expect fail 1. Seed: a log without the line, expect 0.
 - T2: host.d/tooldet.sh also runs the loop condition in a sh function with gs 0 (no break) and gs now-T (break).
