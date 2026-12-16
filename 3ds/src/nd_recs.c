@@ -227,8 +227,8 @@ static __attribute__((cold, noinline)) unsigned rec_miss(const NdW2* q, NdMKey* 
     const NdW2* qs = q;
     const uint32_t* mwp;
     const uint32_t* cwp;
-    uint32_t mcomp[2 * 24], cwr[2];
-    int hcb = 0; unsigned nmo = 0; uint32_t mo[8];
+    uint32_t mcomp[2 * 32], cwr[2];
+    int hcb = 0; unsigned nmo = 0; uint32_t mo[24];
     if (q[11].words.w0) {
         const uint32_t* nr = NULL;
         nd_r11_state((uint32_t)q[11].words.w0, &nr, cwr, &hcb, mo, &nmo);

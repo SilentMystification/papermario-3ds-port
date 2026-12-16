@@ -110,7 +110,10 @@ void N(gfx_build_inside_crystal_ball)(void) {
     if (ulx >= 0 && uly >= 0 && ulx + 40 < SCREEN_WIDTH && uly + 40 < SCREEN_HEIGHT) {
         nd_tex_load_tile(osVirtualToPhysical(nuGfxCfb_ptr), G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH, SCREEN_HEIGHT, ulx, uly, ulx + 31, uly + 31, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 5, 5, G_TX_NOLOD, G_TX_NOLOD);
         nd_pso_cc(PM_CC_0E, PM_CC_0E);
-        nd_rect_scis((ulx - 8) * 4, (uly - 8) * 4, (ulx + 24) * 4, (uly + 24) * 4, G_TX_RENDERTILE, (ulx & 0x1F) << 5, (uly & 0x1F) << 5, 700, 700);
+        { const s32 w = pm_wide_cam(camera), cx = ulx + 8, cy = uly + 8; /* MERLIN2: wide ball is 1.5 x wide, 1.2 x tall */
+          const s32 hx = w ? 24 : 16, hy = w ? 19 : 16, dx = w ? 467 : 700, dy = w ? 583 : 700; /* 700 / 1.5, 700 / 1.2 */
+          nd_rect_scis((cx - hx) * 4, (cy - hy) * 4, (cx + hx) * 4, (cy + hy) * 4, G_TX_RENDERTILE,
+                       (ulx & 0x1F) << 5, (uly & 0x1F) << 5, dx, dy); }
     }
 
     nd_pso_zsrc(G_ZS_PIXEL);

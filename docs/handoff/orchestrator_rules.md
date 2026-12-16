@@ -54,3 +54,6 @@ EVERY TURN: 0 A user question is TOP PRIORITY: answer it first. A state the user
 
 ## Escalation (user rule)
 - Every fault goes to a Haiku coder first. When the coder finds no cause quickly and hands back stuck, the item goes to the one Opus oracle for a plan page. A Haiku coder then does the plan; Sonnet only if the page says so.
+- TESTS (user rule): Azahar is for testing a finished fix (the page's gate), never for diagnosing. The cause comes from the code read (file, line, value) and the host unit tests (nd_host). No agent starts Azahar to look at behavior or to find a cause, and a page never plans a capture run for that.
+- AGENT TYPE (user rule): the oracle names the agent type in the first line of every page, with a heavy preference for Haiku (exact edits, host test, gate written out). The orchestrator follows the mark. Sonnet only when the page says so with one reason, or after a Haiku coder handed back stuck on the same cause.
+- QUESTIONS (user rule): never stop or end a turn to wait for the user while other work exists. Write the question into docs/handoff/user_questions.md with a default, go on with other work (start coders, merge, build), and show the open questions in the next hand-back. A turn ends only when no work can go on.
