@@ -316,7 +316,7 @@ if [ "${PM_CACHE:-on}" != off ] && [ -s $HSR/store.txt ]; then $PY 3ds/tools/hos
 while IFS="$(printf '\t')" read -r u d; do
     if [ "${PM_HOSTSEL:-on}" = all ]; then
         n=$(echo "$u" | tr / _); r=$(cat $HSR/hd/$n.rc 2>/dev/null); [ "$u" = inline ] && r=$(cat $HSR/inline.rc 2>/dev/null)
-        if [ "$r" = 0 ]; then echo "hostsel cachecheck ok $u" >> "$TMPLOG"; else echo "HOSTSEL CACHECHECK FAIL $u: the entry passed, the unit fails now (entry $d removed)" >> "$TMPLOG"; rm -rf "$d"; fail=1; fi
+        if [ "$r" = 0 ]; then echo "hostsel cachecheck ok $u" >> "$TMPLOG"; else echo "HOSTSEL CACHECHECK FAIL $u: the entry passed, the unit fails now (rc ${r:-none}; last: $(tail -n 3 $HSR/hd/$n.sec 2>/dev/null | tr '\n' ' ' | cut -c1-300); entry $d removed)" >> "$TMPLOG"; rm -rf "$d"; fail=1; fi
     else
         { echo "hostsel: hit $u"; cat "$d/out.txt"; } >> "$TMPLOG"
     fi
