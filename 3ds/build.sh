@@ -387,7 +387,7 @@ ws_run() {
         -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE="${PM_CCACHE_MAX:-4G}" -e PM_BUILD_NUM="$BN" -e PM_FNCOV_V="$FNV" -e PM_FPROF_V="$FPV" -e AHASH="$AHASH" \
         -e IMGID="$IMGID" -e PM_CACHE_V="$CACHE" -e SHAPE_E="$SHAPE_E" -e OLDID="$OLDID" -e NEWID="$NEWID" -e RECONF="$RECONF" -e JOBS="$JOBS" \
         -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" \
-        -v "$(pwd)/$OUT:/out" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
+        -v "$(pwd)/$OUT:/out" -v "$(pwd)/$OUT/rompak:/rp:ro" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
         $IMG sh -c '
     set -e -f
     t0=$(date +%s)
@@ -401,13 +401,20 @@ ws_run() {
     # LINKFAST: the romfs in the build volume. Key: the shape content key. Every build checks the files (romfs.sha1); a new key,
     # a failed check or PM_CACHE=off copies the shape entry again (temp folder, check against the entry, one mv), removes the 3dsx.
     if [ "$PM_CACHE_V" = off ] || [ "$(cat /work/.romfs_key 2>/dev/null)" != "$SHAPE_E" ] || ! (cd /work/romfs/shape 2>/dev/null && sha1sum -c --status /work/romfs.sha1 2>/dev/null); then
-        rm -rf /work/romfs /work/romfs.tmp /work/romfs.sha1 /work/.romfs_key /work/build/pm_3ds.3dsx
+        rm -rf /work/romfs /work/romfs.tmp /work/romfs.sha1 /work/.romfs_key /work/.rompak /work/build/pm_3ds.3dsx
         S=/sh/$SHAPE_E
         { [ "$(sha1sum < $S/key.txt 2>/dev/null | cut -c1-40)" = "$SHAPE_E" ] && (cd $S && sha1sum -c --status out.sha1); } || { echo "SHAPE ENTRY MISSING OR BAD: $S" >&2; exit 8; }
         mkdir -p /work/romfs.tmp/shape; cp -a $S/f/. /work/romfs.tmp/shape/
         (cd /work/romfs.tmp/shape && find . -type f | LC_ALL=C sort | xargs -r -d "\n" sha1sum) > /work/romfs.sha1
         (cd $S/f && sha1sum -c --status /work/romfs.sha1) || { echo "ROMFS COPY CHECK FAILED" >&2; exit 1; }
         mv -T /work/romfs.tmp /work/romfs; printf %s "$SHAPE_E" > /work/.romfs_key
+    fi
+    # S3 all-in-one: romfs:/rom.pak from the host folder /rp (PM_ROMPAK=1, rom_pack.py). A new or removed pak removes the 3dsx.
+    RPE=none; [ -f /rp/rom.pak ] && RPE=$(sha1sum < /rp/rom.pak | cut -c1-40)
+    if [ "$(cat /work/.rompak 2>/dev/null)" != "$RPE" ]; then
+        rm -f /work/romfs/rom.pak /work/build/pm_3ds.3dsx
+        [ "$RPE" = none ] || cp -f /rp/rom.pak /work/romfs/rom.pak
+        printf %s "$RPE" > /work/.rompak
     fi
     stage romfs
     }
@@ -449,6 +456,14 @@ ws_run() {
     exit $status
 ' || return $?
 }
+# S3: PM_ROMPAK=1 (all-in-one): the host packs the user's ROM into $OUT/rompak/rom.pak (rom_pack.py, never committed) and
+# writes $OUT/rompak.stamp (package.sh aio). Otherwise the folder is empty and the stamp is gone (package.sh full).
+if [ "${PM_ROMPAK:-0}" = 1 ]; then
+    mkdir -p "$OUT/rompak"; python3 3ds/tools/rom_pack.py --rom "$ASSET_BASE/ver/us/baserom.z64" --out "$OUT/rompak/rom.pak" || { echo "ROMPAK FAILED" >&2; exit 1; }
+    printf 'rom.pak\n' > "$OUT/rompak.stamp"
+else
+    mkdir -p "$OUT/rompak"; rm -f "$OUT/rompak/rom.pak" "$OUT/rompak.stamp"
+fi
 rc=0; done7=0; done8=0; done9=0
 if [ "$COLDOV" = 1 ]; then
     # COLDOV: the workspace container runs phase 1 while the generators finish; then their outputs go to it (gens.tar).
