@@ -17,6 +17,20 @@ float nd_mv_k[ND_MV_DEPTH][4][4];
 float nd_proj_k[4][4];
 float nd_proj_wn; /* EYECW: length of the xyz part of the w column of nd_proj (0: orthographic). nd_proj is view x perspective, so |p23| alone follows the camera yaw */
 
+/* INTERP3: the screen shift of an anchored HUD rectangle in the t = 0.5 pass: the L minus K translate of the top modelview matrix, in quarter pixels.
+ * Returns 1 when the shift is not 0. With repl 0 the shift is 0. */
+int nd_anchor_dxy(int repl, int* dx4, int* dy4) {
+    float dx = 0.f, dy = 0.f;
+#ifdef ANCHOR_FAULT
+    (void)repl; dx = nd_mv[nd_mv_sp][3][0]; dy = nd_mv[nd_mv_sp][3][1];
+#else
+    if (repl) { dx = nd_mv[nd_mv_sp][3][0] - nd_mv_k[nd_mv_sp][3][0]; dy = nd_mv[nd_mv_sp][3][1] - nd_mv_k[nd_mv_sp][3][1]; }
+#endif
+    *dx4 = (int)floorf(dx * 4.f + 0.5f);
+    *dy4 = (int)floorf(dy * 4.f + 0.5f);
+    return *dx4 != 0 || *dy4 != 0;
+}
+
 void nd_mtx_ident(float m[4][4]) {
     memset(m, 0, sizeof(float) * 16);
     m[0][0] = m[1][1] = m[2][2] = m[3][3] = 1.f;

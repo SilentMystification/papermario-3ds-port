@@ -1,5 +1,5 @@
 # Oracle handoff (edit in place; a fresh oracle reads this, then CLAUDE.md and .claude/agents/oracle.md)
-State: main 26ed2c32c5. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
+State: main 1a42a544d2. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
 ## Goal
 - User faults from the playtest list (verify_list.md), then static RAM margin, then perf.
 - User rules: the proof is the code read plus host unit tests (nd_host) with a seeded fault. Azahar only gates a finished fix, never diagnoses.
@@ -11,8 +11,9 @@ State: main 26ed2c32c5. Queue: the orchestrator holds it (playtest list commits)
 ## Open work (pages on disk, uncommitted until the main folder is clean)
 1. Coder pages: FIREFX5 (Haiku: nd_r11_op takes TEXTURE and GEOM, mo[24]), INTERP5 (Haiku: add det to pipe_curl_interp), INTERP3 (Sonnet:
    anchored texrects), MENULAG2 (Sonnet: off pass split and no stereo replay of off lists), QUIZMO2, MERLIN2 (Haiku), INTERP2 (Sonnet, done on its branch).
-2. User decisions: SEED3 (one msgspr run of seed_minht on branch SEED2), FLICKER3 (user names the model and the rate), WINDOWS (map name),
-   DIMBG (cutscene and sewer room after the FADE2 merge).
+2. Diagnosis rows (Azahar may diagnose now, code first): SEED3 (story ch1_start, 4 A presses), SEWERDIM (tik_01 item pair), TOOLDET (pinned
+   Azahar inputs, cap from game start, shot read through a GPU copy, T4 base pairs), MENULAG3 (eye-independent off pass skip).
+   User decisions: FLICKER3 (model and rate), WINDOWS (map name).
 3. Merge FADE2 (5203f0ebf0) first: DIMBG and WINDOWS depend on it. Delete branch FIREFX3 (probes only). Do not merge FLICKER2 (void benches)
    or INTERP (5dc3b091cf).
 ## Design facts (FACT code read)

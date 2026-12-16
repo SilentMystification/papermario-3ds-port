@@ -189,9 +189,16 @@ void nd_tx_tszr(const NdTxR* r) { if (nd_gs) nd_gs->b = NULL; /* NC0C: the walke
 /* DIRECT D4b-1, D5: NDC_TEXRECT (nd_cmd.h), recorded by the nd_gbi.h redirect: the walker's op prologue of G_TEXRECT (gv_epoch,
  * pm_gbi_cur_op), then the rectangle. */
 #define TX_OP(op) do { gv_epoch++; pm_gbi_cur_op = (op); } while (0)
+extern int pm_interp_repl;
 void nd_texrect_run(const uint32_t* p) {
     TX_OP(ND_FS_RECT);
-    nd_trect_draw(p[2], p[3], p[4], p[5]);
+    uint32_t w0 = p[2], w1 = p[3];
+    int dx4, dy4;
+    if (p[1] && nd_anchor_dxy(pm_interp_repl, &dx4, &dy4)) { /* INTERP3: an anchored rectangle moves with the interpolated translate */
+        w0 = (w0 & 0xff000000u) | (((((w0 >> 12) + (uint32_t)dx4) & 0xfffu) << 12) | ((w0 + (uint32_t)dy4) & 0xfffu));
+        w1 = (w1 & 0xff000000u) | (((((w1 >> 12) + (uint32_t)dx4) & 0xfffu) << 12) | ((w1 + (uint32_t)dy4) & 0xfffu));
+    }
+    nd_trect_draw(w0, w1, p[4], p[5]);
 }
 #undef TX_OP
 
