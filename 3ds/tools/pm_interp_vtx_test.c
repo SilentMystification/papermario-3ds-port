@@ -9,6 +9,7 @@
 void pm_interp_start(void);
 void pm_interp_stop(void);
 void pm_interp_lerp(float t);
+unsigned pm_interp_drops(void); /* INTERP7 */
 void pm_interp_drop_keys(void) { }
 PmOpt pm_opt;
 int pm_debug_has(const char* word) { return strcmp(word, "fps60") == 0; }
@@ -47,6 +48,29 @@ int main(int argc, char** argv) {
     if (pm_interp_vfind(cur, 9) != cur) bad++; /* n differs */
     if (pm_interp_vfind(cur + 4, 5) != cur + 4) bad++; /* runs past the slot */
     if (pm_interp_vfind(prev, 8) != prev) bad++; /* other buffer */
+    /* INTERP7 case R: a new base is recorded, not lerped yet. The walk still gets the lerp of the old base (walker table, no race). */
+    static Vtx nxt[8];
+    memcpy(nxt, cur, sizeof nxt); nxt[0].v.ob[0] = 1;
+    pm_interp_stop();
+    pm_interp_start();
+    pm_interp_vtx(nxt, prev, 8);
+    if (pm_interp_vfind(cur, 8) != r) bad++;
+    pm_interp_stop();
+    /* INTERP7 case W: a 25-vertex slot (the wavy mesh), prev ob 0, cur ob 10, t 0.5 gives 5 */
+    static Vtx wc[25], wp[25];
+    for (int i = 0; i < 25; i++) { wc[i].v.ob[0] = 10; wp[i].v.ob[0] = 0; wc[i].v.ob[1] = 0; wp[i].v.ob[1] = 0; wc[i].v.ob[2] = 0; wp[i].v.ob[2] = 0; }
+    pm_interp_start();
+    pm_interp_vtx(wc, wp, 25);
+    pm_interp_lerp(0.5f);
+    const Vtx* rw = (const Vtx*)pm_interp_vfind(wc, 25);
+    if (rw == wc || rw[24].v.ob[0] != 5) bad++;
+    pm_interp_stop();
+    /* INTERP7 case D: 4 slots fit, a 5th vtx of one step is dropped and counted */
+    const unsigned d0 = pm_interp_drops();
+    pm_interp_start();
+    for (int k = 0; k < 5; k++) pm_interp_vtx(cur, prev, 8);
+    if (pm_interp_drops() - d0 != 1) bad++;
+    pm_interp_stop();
     printf(bad ? "interp2 bad %d\n" : "interp2 ok\n", bad);
     return bad != 0;
 }

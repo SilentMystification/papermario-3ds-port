@@ -1382,7 +1382,26 @@ def cmd_slow(a):
               "%.1f" % sorted(v["w"])[len(v["w"]) // 2] if v["w"] else "-", v["broken"], until or "-", fm.group(1) if fm else "-"))
 
 
-def cmd_run(a):
+def cmd_run(a):  # TOOLDET7: a single azahar run whose new shot record is frozen or zero is a tool fault: up to 3 starts in total
+    bd = None if "," in a.bench else bench_def(a.bench)
+    if not bd or not bd["kind"].startswith("azahar"):
+        return cmd_run_once(a)
+    prev = row_shots_run(bd["name"], a.row)
+    rc = cmd_run_once(a)
+    for n in (1, 2):
+        rec = row_shots_run(bd["name"], a.row)
+        if not retry_needed(rec, prev):
+            break
+        print("retry %d: %s" % (n, frozen(rec)))
+        prev, rc = rec, cmd_run_once(a)
+    return rc
+
+
+def retry_needed(rec, prev):  # TOOLDET7: rec is a new log_pass run (not prev) whose shots read a frozen or zero target
+    return bool(rec) and rec is not prev and rec.get("shot_path") != (prev or {}).get("shot_path") and rec.get("result") == "log_pass" and bool(frozen(rec))
+
+
+def cmd_run_once(a):
     if "," in a.bench:
         return run_azahar_list(a)
     bd = bench_def(a.bench)
@@ -2019,7 +2038,7 @@ def gst_cmp(a, b):
     return (0 if nd else 1), ["  gst %d draws equal" % nd if nd else "  gst.txt has no draw"]
 
 
-def _shot_h_seq(rec):  # SEWERDIM4: the h and seq of every "shot read dma" line of a run, in log order
+def shot_hashes(rec):  # TOOLDET4/TOOLDET6: (distinct h, n, seqs) of the "shot read dma" lines of a run: the log is <shot_path>.log, else log_path
     hs, seqs = [], []
     cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
              str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
@@ -2033,30 +2052,36 @@ def _shot_h_seq(rec):  # SEWERDIM4: the h and seq of every "shot read dma" line 
                 seqs.append(int(s.group(1)) if s else -1)
     except OSError:
         pass
-    return hs, seqs
-
-
-def shot_hashes(rec):  # TOOLDET4/TOOLDET6: (distinct h, n, seqs) of the "shot read dma" lines of a run: the log is <shot_path>.log, else log_path
-    hs, seqs = _shot_h_seq(rec)
     return len(set(hs)), len(hs), seqs, (hs[0] if hs else "")
+
+def shot_zero_lines(rec):  # TOOLDET7: the first "shot read dma" line with zero 1 and draws above 0, as (index, seq, draws), else None
+    cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
+             str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
+    log = next((p for p in cands if p and p != ".log" and Path(p).is_file()), None)
+    try:
+        lines = Path(log or "x").read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    i = 0
+    for ln in lines:
+        if "shot read dma " not in ln:
+            continue
+        i += 1
+        if re.search(r"\bzero 1\b", ln):
+            d = re.search(r"draws (\d+)", ln)
+            sq = re.search(r"seq (\d+)", ln)
+            dr = int(d.group(1)) if d else 0
+            if dr > 0:
+                return (i, int(sq.group(1)) if sq else -1, dr)
+    return None
 
 def frozen(rec):  # TOOLDET6: a run whose shots all show one h while the game advanced (2 or more seq values) read a frozen buffer
     d, n, seqs, h = shot_hashes(rec)
     if n >= 3 and d == 1 and len(set(seqs)) >= 2:
         return "frozen: %d shots h %s seq %d-%d" % (n, h, min(seqs), max(seqs))
-    # SEWERDIM4: a stale copy repeats one h over consecutive shots while seq rises, then the picture changes again
-    # (a 9-shot repeat in one base run, the rest distinct). Three or more consecutive shots of one h with seq rising is frozen.
-    hs, sq = _shot_h_seq(rec)
-    best, run = (0, 0, ""), 0
-    for i in range(len(hs)):
-        if i > 0 and hs[i] == hs[i - 1] and sq[i] > sq[i - 1]:
-            run += 1
-        else:
-            run = 1
-        if run > best[0]:
-            best = (run, i, hs[i])
-    if best[0] >= 3:
-        return "stale: %d consecutive shots h %s ending at seq %d" % (best[0], best[2], sq[best[1]])
+    zs = shot_zero_lines(rec)  # TOOLDET7: a zero target (the clear value) is no scene picture
+    if zs:
+        return "zero: shot %d seq %d draws %d" % zs
     return None
 
 def shots_diff(a, b):
@@ -2099,13 +2124,13 @@ def shots_diff_all(a, b):
 
 
 BASE_TWICE = 2  # a base is stored only when this many warm runs of its scenario in one list are byte-equal on every shot
-BASE_MAX_RUNS = 4  # BASEKEY: a list of 2, then single runs until two warm runs pass
+BASE_MAX_RUNS = 6  # BASEKEY: a list of 2, then single runs until two warm runs pass (TOOLDET7: up to 3 attempts per run of the pair)
 
 
 def base_warm(bd, row, label, commit, since):
     """BASEKEY: (recs, warm): the run records of bd since since, and those of them that are log_pass and warm."""
     recs = base_records(bd["name"], row, label, commit, since)
-    warm = [r for r in recs if r.get("result") == "log_pass" and r.get("warm") == 1]
+    warm = [r for r in recs if r.get("result") == "log_pass" and r.get("warm") == 1 and not frozen(r)]  # TOOLDET7: a frozen or zero run is retried, not warm
     return recs, warm
 
 
@@ -2134,6 +2159,9 @@ def base_run(bds, commit, build_no, row, lane, label, why):
                     and all(r.get("result") == "log_pass" for r in base_warm(bd, row, label, commit, since)[0])]
             if not need:
                 break
+            nf = sum(1 for bd in bds for r in base_warm(bd, row, label, commit, since)[0] if r.get("result") == "log_pass" and r.get("warm") == 1 and frozen(r))
+            if nf:
+                print("retry %d: frozen/zero" % nf)  # TOOLDET7
             rc = cmd_run(argparse.Namespace(bench=",".join(b["name"] for b in need), row=row, why=why, label=label, build=build_no,
                                             commit=commit, speed=None, lane=lane))
             n += 1
