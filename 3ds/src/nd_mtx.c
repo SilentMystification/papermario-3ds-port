@@ -31,6 +31,11 @@ int nd_anchor_dxy(int repl, int* dx4, int* dy4) {
     return *dx4 != 0 || *dy4 != 0;
 }
 
+/* INTERP3: add dx4, dy4 (quarter pixels) to the two 12 bit signed fields (x at bit 12, y at bit 0) of a texture rectangle word; the top 8 bits stay. */
+uint32_t nd_anchor_shift(uint32_t w, int dx4, int dy4) {
+    return (w & 0xff000000u) | ((((w >> 12) + (uint32_t)dx4) & 0xfffu) << 12) | ((w + (uint32_t)dy4) & 0xfffu);
+}
+
 void nd_mtx_ident(float m[4][4]) {
     memset(m, 0, sizeof(float) * 16);
     m[0][0] = m[1][1] = m[2][2] = m[3][3] = 1.f;

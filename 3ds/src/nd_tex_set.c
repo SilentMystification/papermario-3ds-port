@@ -195,8 +195,8 @@ void nd_texrect_run(const uint32_t* p) {
     uint32_t w0 = p[2], w1 = p[3];
     int dx4, dy4;
     if (p[1] && nd_anchor_dxy(pm_interp_repl, &dx4, &dy4)) { /* INTERP3: an anchored rectangle moves with the interpolated translate */
-        w0 = (w0 & 0xff000000u) | (((((w0 >> 12) + (uint32_t)dx4) & 0xfffu) << 12) | ((w0 + (uint32_t)dy4) & 0xfffu));
-        w1 = (w1 & 0xff000000u) | (((((w1 >> 12) + (uint32_t)dx4) & 0xfffu) << 12) | ((w1 + (uint32_t)dy4) & 0xfffu));
+        w0 = nd_anchor_shift(w0, dx4, dy4);
+        w1 = nd_anchor_shift(w1, dx4, dy4);
     }
     nd_trect_draw(w0, w1, p[4], p[5]);
 }

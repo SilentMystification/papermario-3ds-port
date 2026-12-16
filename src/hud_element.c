@@ -726,6 +726,7 @@ void hud_element_draw_rect(HudElement* hudElement, s16 texSizeX, s16 texSizeY, s
 
     baseX = tempX;
     baseY = tempY;
+    pm_anchor_begin(hudElement, dropShadow ? 1 : 0, (s16)renderPosX, (s16)renderPosY); /* INTERP3: the element moves with the interpolated translate; an open outer anchor (shop) keeps its own */
 
     if (dropShadow) {
         baseX = tempX + 2;
@@ -921,6 +922,7 @@ void hud_element_draw_rect(HudElement* hudElement, s16 texSizeX, s16 texSizeY, s
 
     if (pm_anchor_is_open()) {
         hud_rect_emit(&rec, nullptr, 1);
+        pm_anchor_end(); /* INTERP3 */
     } else {
         { NdPsoN64 pd; u32 prim; const int hw = hud_rect_direct(&rec, &pd, &prim);
           if (hw == 5) hud_rect_stream(&rec); /* NAT5S */
@@ -2683,26 +2685,28 @@ void hud_element_set_aux_cache(void* base, s32 size) {
  * Only with fps60: without it begin does nothing. */
 extern int pm_interp_on;
 extern int nd_anchor_mark;
-static s32 sAnchorOpen;
+#include "pm_anchor_nest.h"
+static int sAnchorOpen; /* the nesting count: an inner begin inside an open anchor only counts */
 
 void pm_anchor_begin(const void* key, unsigned idx, int x, int y) {
     if (pm_interp_on <= 0) {
         return;
     }
+    if (!pm_anchor_nest_begin(&sAnchorOpen)) {
+        return;
+    }
     FI_OPEN(key, idx);
     guTranslate(&gDisplayContext->matrixStack[gMatrixListPos], x, y, 0.0f);
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-    sAnchorOpen = true;
     nd_anchor_mark = 1;
 }
 
 void pm_anchor_end(void) {
-    if (!sAnchorOpen) {
+    if (!pm_anchor_nest_end(&sAnchorOpen)) {
         return;
     }
     nd_xf_pop(G_MTX_MODELVIEW);
     FI_CLOSE();
-    sAnchorOpen = false;
     nd_anchor_mark = 0;
 }
 
