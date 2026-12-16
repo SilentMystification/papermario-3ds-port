@@ -125,7 +125,7 @@ while :; do
         elif [ $(( $(date +%s) - lastgrow )) -gt 10 ]; then reason="game log silent for 10 s"; break; fi
         if grep -q '\[CRASH\]' "$SD/log.txt"; then reason=crash; break; fi
         if [ -n "$U" ] && [ "$(grep -cP "$U" "$SD/log.txt")" -ge "$C" ]; then reason="matched $U"; break; fi
-    elif [ $(( $(date +%s) - start )) -gt 40 ]; then reason="no game log after 40 s (dialog?)"; break; fi
+    elif [ $(( $(date +%s) - start )) -gt "${PM_BOOT_S:-120}" ]; then reason="no game log after ${PM_BOOT_S:-120} s (boot or dialog)"; break; fi
 done
 sleep 1; azah_stop; wait 2>/dev/null
 rm -f "$SD/debug3ds.txt"
@@ -136,4 +136,5 @@ t1=$(date +%s%N); run_ms=$(( (t1 - t0) / 1000000 )); log_ms=0
 echo "stopped after $(( $(date +%s) - start )) s: $reason (run ms $run_ms, from first log line ms $log_ms)"
 echo "$(date +%Y-%m-%dT%H:%M:%S),$ROW,$sha,x=$X d=$D,end,0,$reason" >> $B
 azslot_release
+[ -f "$O" ] || { echo "no game log: $reason"; exit 4; } # TOOLFIX: a missing log is rc 4 (was tail rc 1 with no message)
 tail -n 8 "$O" 2>/dev/null
