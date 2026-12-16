@@ -112,11 +112,13 @@ while [ -z "$AZ_INST" ] && [ "$i" -lt 60 ]; do
     [ -z "$AZ_INST" ] && ! kill -0 "$PID" 2>/dev/null && break
 done
 [ -n "$AZ_INST" ] && echo "$AZ_INST" > "$SR/inst"
-start=$(date +%s); t0=$(date +%s%N); tl=0; reason="timeout ($T s)"; last=-1; lastgrow=$start
-while [ $(( $(date +%s) - start )) -lt "$T" ]; do
+start=$(date +%s); t0=$(date +%s%N); tl=0; gs=0; reason="timeout ($T s)"; last=-1; lastgrow=$start
+# The cap counts from the game start (gs, set with tl at the first log line), not from the Azahar launch: the boot is not in the cap.
+while :; do
+    now=$(date +%s); [ "$gs" != 0 ] && [ $((now - gs)) -ge "$T" ] && break
     sleep 0.2
     if [ -f "$SD/log.txt" ]; then
-        [ "$tl" = 0 ] && tl=$(date +%s%N)
+        if [ "$tl" = 0 ]; then tl=$(date +%s%N); gs=$(date +%s); fi
         sz=$(wc -c < "$SD/log.txt")
         if [ "$sz" != "$last" ]; then last=$sz; lastgrow=$(date +%s)
         elif [ $(( $(date +%s) - lastgrow )) -gt 10 ]; then reason="game log silent for 10 s"; break; fi
