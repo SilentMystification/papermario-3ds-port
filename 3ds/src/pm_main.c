@@ -1153,6 +1153,9 @@ static void game_thread(void* arg) {
     { extern void pm_fprof_thread(int k); pm_fprof_thread(0); } /* PROF4 lane only */
 #endif
     if (!pm_rom_init()) return; /* the bottom screen showed the reason */
+#ifdef PM_NOASSET
+    { extern void pm_romfill_boot(void); pm_romfill_boot(); } /* ASSETS S4 lite build only */
+#endif
     pm_mem_log("boot");
     pm_zbuf_reserve(); /* PAUSEC: the pause picture, while the heap is whole (after the ROM, so the ROM check is unchanged) */
     nd_rec_reserve(); /* HWFIX: stream chunks 0 and 1 of both contexts, while the heap is whole */

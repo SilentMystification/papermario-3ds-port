@@ -386,8 +386,8 @@ ws_run() {
     tar -cf - -T $OUT/src_changed.txt | MSYS_NO_PATHCONV=1 docker run --rm -i --memory "$MEM" --name "$NAME" -v $SRCVOL:/src -v $AVOL:/a:ro -v $SHVOL:/sh:ro \
         -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE="${PM_CCACHE_MAX:-4G}" -e PM_BUILD_NUM="$BN" -e PM_FNCOV_V="$FNV" -e PM_FPROF_V="$FPV" -e AHASH="$AHASH" \
         -e IMGID="$IMGID" -e PM_CACHE_V="$CACHE" -e SHAPE_E="$SHAPE_E" -e OLDID="$OLDID" -e NEWID="$NEWID" -e RECONF="$RECONF" -e JOBS="$JOBS" \
-        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" \
-        -v "$(pwd)/$OUT:/out" -v "$(pwd)/$OUT/rompak:/rp:ro" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
+        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e PM_NOASSET_V="${PM_NOASSET:-0}" \
+        -v "$(pwd)/$OUT:/out" -v "$(pwd)/$OUT/rompak:/rp:ro" -v "$(pwd)/$OUT/lite:/lite:ro" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
         $IMG sh -c '
     set -e -f
     t0=$(date +%s)
@@ -432,8 +432,9 @@ ws_run() {
     if [ "$RECONF" = 1 ] || ! grep -q "^CMAKE_C_COMPILER_LAUNCHER:STRING=ccache$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^PM_FNCOV:BOOL=$PM_FNCOV_V\$" /work/build/CMakeCache.txt 2>/dev/null         || ! grep -q "^PM_FPROF:BOOL=$PM_FPROF_V\$" /work/build/CMakeCache.txt 2>/dev/null || ! grep -q "^PM_DEVKIT:UNINITIALIZED=$PM_DEVKIT_V\$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^CMAKE_HOME_DIRECTORY:INTERNAL=/src/3ds$" /work/build/CMakeCache.txt 2>/dev/null \
-        || ! grep -q "^PM_BUILD_NUM:STRING=$PM_BUILD_NUM\$" /work/build/CMakeCache.txt 2>/dev/null; then
-        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V -DPM_DEVKIT=$PM_DEVKIT_V
+        || ! grep -q "^PM_BUILD_NUM:STRING=$PM_BUILD_NUM\$" /work/build/CMakeCache.txt 2>/dev/null \
+        || [ "$(grep -c "^PM_NOASSET:BOOL=ON\$" /work/build/CMakeCache.txt 2>/dev/null)" != "$PM_NOASSET_V" ]; then
+        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V -DPM_DEVKIT=$PM_DEVKIT_V $([ "$PM_NOASSET_V" = 1 ] && echo "-DPM_NOASSET=ON -DPM_LITE_DIR=/lite" || echo "-DPM_NOASSET=OFF")
     fi
     stage configure
     if [ "$COLDOV" = 1 ]; then
@@ -456,6 +457,12 @@ ws_run() {
     exit $status
 ' || return $?
 }
+# S4: PM_NOASSET=1 (lite): romfill_gen.py writes the zero stubs of the ROM asset arrays into $OUT/lite (the container mounts it at /lite;
+# CMake puts it first in the include and .incbin paths). Off: the folder is empty and the build is the default one.
+rm -rf "$OUT/lite"; mkdir -p "$OUT/lite"
+if [ "${PM_NOASSET:-0}" = 1 ]; then
+    python3 3ds/tools/romfill_gen.py --root . --assets "$ASSET_BASE" --lite "$OUT/lite" --lite-only || { echo "ROMFILL LITE FAILED" >&2; exit 1; }
+fi
 # S3: PM_ROMPAK=1 (all-in-one): the host packs the user's ROM into $OUT/rompak/rom.pak (rom_pack.py, never committed) and
 # writes $OUT/rompak.stamp (package.sh aio). Otherwise the folder is empty and the stamp is gone (package.sh full).
 if [ "${PM_ROMPAK:-0}" = 1 ]; then

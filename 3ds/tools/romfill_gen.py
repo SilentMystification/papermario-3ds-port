@@ -365,6 +365,7 @@ def main():
     ap.add_argument("--root", default=".")
     ap.add_argument("--assets", default=None)
     ap.add_argument("--lite", default=None)
+    ap.add_argument("--lite-only", action="store_true", help="write the --lite folder only (build.sh), not the two tables")
     ap.add_argument("--check", action="store_true", help="exit 1 when the committed tables differ")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
@@ -379,6 +380,9 @@ def main():
             common = subprocess.check_output(["git", "-C", root, "rev-parse", "--git-common-dir"], text=True).strip()
             assets = os.path.abspath(os.path.join(root, common, ".."))
     rows, notes = build(root, assets, a.lite)
+    if a.lite_only:
+        print("romfill lite folder %s: %d rows" % (a.lite, len(rows)))
+        return 0
     tab, dst = fmt_tab(rows), fmt_dst(rows)
     tp, dp = os.path.join(root, "3ds/src/romfill_tab.c"), os.path.join(root, "3ds/src/romfill_dst.c")
     if a.check:

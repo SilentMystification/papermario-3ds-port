@@ -315,6 +315,8 @@ def build_key(lines, env):
     t.append("img %s %s" % (env["IMGID"], env["HIMGID"]))
     if E.get("PM_ROMPAK") == "1":  # S3: the all-in-one build holds rom.pak (made from the ROM): a build without it has another key
         t.append("rompak 1 %s" % env["ROMSHA"])
+    if E.get("PM_NOASSET") == "1":  # S4: the lite build has zero stubs for the ROM arrays (romfill_tab.c is in the code ids)
+        t.append("noasset 1")
     return sha1b(("\n".join(t) + "\n").encode("utf-8", "surrogateescape"))
 
 
