@@ -2393,7 +2393,7 @@ static void dump_shot(void) {
           if (!lost) break;
       }
       if (retry > 1) retry = 1; /* the log holds 1 when the retry ran */
-      pm_log_evt("shot read dma q %u retry %d lost %d draws %u seq %u h %08x", qn, retry, lost, draws_prev, pm_gpu_seq, shot_fnv(shot_lin, 240u * 400u * 4u)); /* TOOLDET4 */
+      pm_log_evt("shot read dma q %u retry %d lost %d draws %u seq %u h %08x zero %d", qn, retry, lost, draws_prev, pm_gpu_seq, shot_fnv(shot_lin, 240u * 400u * 4u), shot_zero(shot_lin, 240u * 400u * 4u)); /* TOOLDET4, TOOLDET7 */
       src = shot_lin;
     }
     mkdir("sdmc:/3ds/PaperMario/shots", 0777); /* the relative mkdir("shots") left no folder (sdmc: prefix as in pm_main.c) */
