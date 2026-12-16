@@ -50,9 +50,13 @@ static int rom_remap; /* 1: rom_bytes is the packed image (pm_rom_keep), 0: full
 u32 osGetCount(void) {
     static u32 t0;
     static int started;
+    static int fixed;
     static u32 salt;
+    static u32 fixed_n;
     u32 t = (u32)svcGetSystemTick(); /* PROF2-1: the game clock, not a measurement read: not in pm_svc_n (the prof csvc self-check) */
-    if (!started) { started = 1; t0 = t; salt = (pm_debug_has("fixedseed") || pm_debug_has("det") || pm_opt.fixedseed) ? 0 : t * 2654435761u; /* DET: det implies the fixed seed */ } /* R-SEED: random start seed each boot, the switch fixedseed (tests, golden, smoke) keeps it the same */
+    if (!started) { started = 1; t0 = t; fixed = pm_debug_has("fixedseed") || pm_debug_has("det") || pm_opt.fixedseed; salt = fixed ? 0 : t * 2654435761u; /* DET: det implies the fixed seed */ } /* R-SEED: random start seed each boot, the switch fixedseed (tests, golden, smoke) keeps it the same */
+    /* BASENOISE: a fixed seed run counts the calls, not the clock. The elapsed term of the clock depends on the boot timing (the gRandSeed += osGetCount() of main.c), and that moved the RNG of the det scenes. Each call still goes on, so osGetTime loops end. */
+    if (fixed) return salt + ++fixed_n * 46875u / 60u;
     return salt + (u32)((unsigned long long)(t - t0) * 46875u / 268111u);
 }
 
