@@ -1935,6 +1935,17 @@ def snap_shots(shots, scenario_name, log=None):
     return str(dst)
 
 
+def first_diff_frame(run, shot_name):
+    """BASENOISE2: the game frame of the shot shot_name (NNNN_...ppm) of a run, from the run log line "shot N frame F"; "?" when the log has none."""
+    try:
+        n = int(shot_name[:4])
+        lg = Path((run.get("shot_path") or "") + ".log").read_text(encoding="utf-8", errors="replace")
+    except (ValueError, OSError):
+        return "?"
+    m = re.search(r"shot %d frame (\d+)" % n, lg)
+    return m.group(1) if m else "?"
+
+
 def keep_logs(keep, first, last):
     """BASELOG: copies the run log of each run of a differing pair (snap_shots wrote <shot copy>.log) to keep/a.log and keep/b.log."""
     got = []
@@ -2114,8 +2125,9 @@ def base_run(bds, commit, build_no, row, lane, label, why):
             shutil.copytree(first["shot_path"], keep / "a")
             shutil.copytree(last["shot_path"], keep / "b")
             logs = keep_logs(keep, first, last)  # BASELOG
-            print("base %s: two runs differ, not stored, %d shots: %s, kept at %s, logs %s" % (
-                bd["name"], len(fails), "; ".join("%s %s" % f for f in fails), keep, " ".join(logs) or "none"))
+            ff = first_diff_frame(first, fails[0][0])  # BASENOISE2: the frame of the first differing shot, from the run log
+            print("base %s: two runs differ, not stored, %d shots: %s, kept at %s, logs %s, first differing shot %s at frame %s" % (
+                bd["name"], len(fails), "; ".join("%s %s" % f for f in fails), keep, " ".join(logs) or "none", fails[0][0], ff))
             bad += 1
             continue
         names = store_base(commit, bd["name"], s["name"], Path(last["shot_path"]), REPO / "build3ds" / "azt" / "logs" / (s["name"] + ".txt"),

@@ -3160,9 +3160,13 @@ extern int pm_pf_on; /* pm_phase.c */
 #define PIPE_H 32768u /* PIPE1: the L frame lists start here (words); the K tail list of the key show stays at word 0 */
 static unsigned pipe_h_skip; /* PIPE1: frame begins that found words in the buffer (no offset then) */
 static u64 s60_next;
+/* BASENOISE: det = the frame schedule is a function of the game steps only. The wall-clock pace and the GPU wait of a frame begin are not
+ * part of it: a frame that begins late or early changes which picture a shot reads (fps60 det base runs differed). */
+static int pm_gpu_det(void) { static int v = -1; if (v < 0) v = pm_debug_has("det"); return v; }
 static void sync60_pace(void) {
     const u64 period = 4481228ull; /* SYSCLOCK_ARM11 (268111856) / 59.83 */
     const u64 margin = 134056ull;  /* 0.5 ms of ticks */
+    if (pm_gpu_det()) return;
     u64 t = svcGetSystemTick();
     if (s60_next && t < s60_next) {
         u64 rem = s60_next - t;
@@ -3222,7 +3226,7 @@ void pm_gpu_begin_wait(void) {
      * unsignalled (not verified); the wait then may never return, and the game thread would not reach aptMainLoop. The flag is set in wake_hook (pm_log.c). */
     const int ff_on = pm_ff_on(); const unsigned ff_t0 = ff_on ? pm_ticks() : 0u; /* FLIPLOG: the wait for the GPU of the last frame starts here */
     shot_decide(); /* BENCHRACE: a shot frame waits for the GPU of the previous frame at the begin (SYNCDRAW), so the shot reads the finished picture */
-    unsigned fb_flags = shot_pending ? C3D_FRAME_SYNCDRAW : 0u; /* SYNC60: the begin waits only for the GX queue; 60 FPS is paced by time (a shot frame: SYNCDRAW) */
+    unsigned fb_flags = (shot_pending || pm_gpu_det()) ? C3D_FRAME_SYNCDRAW : 0u; /* BASENOISE: det waits for the GPU of the previous frame. SYNC60: the begin waits only for the GX queue; 60 FPS is paced by time (a shot frame: SYNCDRAW) */
     extern unsigned long long pm_c0i_t[3]; extern int pm_pf_on; unsigned c0t_ = pm_pf_on ? (unsigned)svcGetSystemTick() : 0u; /* GDW */
     if (pm_interp_on > 0) sync60_pace();
     if (pm_pf_on) { const unsigned n_ = (unsigned)svcGetSystemTick(); pm_c0i_t[1] += n_ - c0t_; c0t_ = n_; }
@@ -3398,7 +3402,7 @@ void pm_gpu_key_show(void) {
     if (pm_interp_on > 0) sync60_pace();
     if (pm_pf_on) { const unsigned n_ = (unsigned)svcGetSystemTick(); pm_c0k[0] += n_ - k0_; k0_ = n_; }
     shot_decide(); /* BENCHRACE: see pm_gpu_begin: a shot frame begins with SYNCDRAW */
-    if (!C3D_FrameBegin(shot_pending ? C3D_FRAME_SYNCDRAW : 0u)) { shot_pending = 0; pm_kc_why[4]++; return; } /* FPS60W2: a frame already begun: nothing is queued into a frame citro3d did not open */
+    if (!C3D_FrameBegin((shot_pending || pm_gpu_det()) ? C3D_FRAME_SYNCDRAW : 0u)) { shot_pending = 0; pm_kc_why[4]++; return; } /* FPS60W2: a frame already begun: nothing is queued into a frame citro3d did not open */
     if (pm_pf_on) { pm_c0k[1] += (unsigned)svcGetSystemTick() - k0_; pm_c0k[2] += (unsigned)(C3D_GetDrawingTime() * 1000.f); pm_c0k[4]++; } /* CPT0: the key wait; the GPU tail of the L frame */
     const unsigned ks0_ = pm_pf_on ? (unsigned)svcGetSystemTick() : 0u; /* IK0 */
     if (gb_on) { gb_sum += (unsigned)(pm_ticks() - gb_sub); gb_n++; gb_on = 0; pm_pf_late++; }
