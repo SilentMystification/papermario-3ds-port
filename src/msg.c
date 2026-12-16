@@ -2281,6 +2281,7 @@ void draw_number(s32 value, s32 x, s32 y, s32 charset, s32 palette, s32 opacity,
         return;
     }
 
+    pm_anchor_begin("draw_number", 0, x, y); /* INTERP3: the digits move with the interpolated translate; the occurrence index keys each call */
     int_to_string(value, valueStr, 10);
 
     for (i = 0; i < 10; i++) {
@@ -2365,4 +2366,5 @@ void draw_number(s32 value, s32 x, s32 y, s32 charset, s32 palette, s32 opacity,
         }
     }
     msg_digit_st = NULL;
+    pm_anchor_end(); /* INTERP3 */
 }

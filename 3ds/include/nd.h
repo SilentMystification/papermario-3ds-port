@@ -31,6 +31,7 @@ extern float nd_mv[ND_MV_DEPTH][4][4];
 extern int nd_mv_sp;
 extern float nd_mv_k[ND_MV_DEPTH][4][4]; /* INTERPB1: twin stack of the key frame matrices, valid in the t = 0.5 pass */
 extern float nd_proj_k[4][4];
+uint32_t nd_anchor_shift(uint32_t w, int dx4, int dy4); /* INTERP3: a texrect word moved by dx4, dy4 quarter pixels */
 int nd_anchor_dxy(int repl, int* dx4, int* dy4); /* INTERP3: the HUD anchor shift in quarter pixels, L minus K modelview translate; 0 when repl is 0 or no shift */
 extern float nd_proj[4][4];
 extern float nd_proj_wn; /* EYECW: |xyz of the w column of nd_proj|, 0 for an orthographic projection; the stereo convergence is conv * nd_proj_wn */
