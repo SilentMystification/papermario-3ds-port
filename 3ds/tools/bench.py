@@ -2019,7 +2019,7 @@ def gst_cmp(a, b):
     return (0 if nd else 1), ["  gst %d draws equal" % nd if nd else "  gst.txt has no draw"]
 
 
-def shot_hashes(rec):  # TOOLDET4/TOOLDET6: (distinct h, n, seqs) of the "shot read dma" lines of a run: the log is <shot_path>.log, else log_path
+def _shot_h_seq(rec):  # SEWERDIM4: the h and seq of every "shot read dma" line of a run, in log order
     hs, seqs = [], []
     cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
              str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
@@ -2033,12 +2033,30 @@ def shot_hashes(rec):  # TOOLDET4/TOOLDET6: (distinct h, n, seqs) of the "shot r
                 seqs.append(int(s.group(1)) if s else -1)
     except OSError:
         pass
+    return hs, seqs
+
+
+def shot_hashes(rec):  # TOOLDET4/TOOLDET6: (distinct h, n, seqs) of the "shot read dma" lines of a run: the log is <shot_path>.log, else log_path
+    hs, seqs = _shot_h_seq(rec)
     return len(set(hs)), len(hs), seqs, (hs[0] if hs else "")
 
 def frozen(rec):  # TOOLDET6: a run whose shots all show one h while the game advanced (2 or more seq values) read a frozen buffer
     d, n, seqs, h = shot_hashes(rec)
     if n >= 3 and d == 1 and len(set(seqs)) >= 2:
         return "frozen: %d shots h %s seq %d-%d" % (n, h, min(seqs), max(seqs))
+    # SEWERDIM4: a stale copy repeats one h over consecutive shots while seq rises, then the picture changes again
+    # (a 9-shot repeat in one base run, the rest distinct). Three or more consecutive shots of one h with seq rising is frozen.
+    hs, sq = _shot_h_seq(rec)
+    best, run = (0, 0, ""), 0
+    for i in range(len(hs)):
+        if i > 0 and hs[i] == hs[i - 1] and sq[i] > sq[i - 1]:
+            run += 1
+        else:
+            run = 1
+        if run > best[0]:
+            best = (run, i, hs[i])
+    if best[0] >= 3:
+        return "stale: %d consecutive shots h %s ending at seq %d" % (best[0], best[2], sq[best[1]])
     return None
 
 def shots_diff(a, b):
