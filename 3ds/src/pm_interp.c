@@ -20,9 +20,11 @@
 #define PT_SIZE 2048
 #define NT_SIZE 2048
 #define OT_SIZE 2048 /* GD1: 2 x MAX_NODES */
+#define SO_N 2048 /* INTERP8: site table, 2 x MAX_LEAVES */
 
 typedef struct {
     unsigned node, idx;
+    unsigned site, socc; /* INTERP8: call site and its occurrence */
     int ni;
     Mtx* dest;
     float mf[4][4];
@@ -32,6 +34,7 @@ typedef struct {
     unsigned id, parent, a, b, nleaves;
 } Node;
 
+unsigned pm_interp_site; /* INTERP8: call site of the next leaf, set by the tagged gu writers (gu.h, pm_interp_fi.h) */
 int pm_interp_on = -1;
 int pm_interp_want = -1; /* F11-10: the Options row asks for on or off, applied at the next step start (never inside a step or a draw) */
 int pm_interp_repl;
@@ -49,6 +52,8 @@ static short* ptab; /* prev leaf index + 1 by hash(node, idx) */
 static short* ntab; /* prev node index + 1 by node id */
 static short* otab; /* GD1: index + 1 of the last node with this (parent, a, b) */
 static unsigned short* nocc; /* GD1: occurrence of each node */
+typedef struct { unsigned node, site, gen, n; } SO; /* INTERP8: gen = frames + 1 of the step that owns the slot */
+static SO* sotab;
 /* INTERP2: vertex pairs. pm_interp_vtx (core 1, record time) keeps copies of the vertices drawn this step and the step before. pm_interp_lerp(t)
  * builds a lerped copy per slot, pm_interp_vfind (core 0, t = 0.5 walk) hands the copy to a vertex load that lies inside the slot. */
 #define VSLOTS 4
@@ -111,7 +116,7 @@ void pm_interp_start(void) {
     if (!leaves) {
         leaves = malloc(2 * MAX_LEAVES * sizeof(Leaf) + 2 * MAX_NODES * sizeof(Node) + RT_SIZE * sizeof(RT) +
                         MAX_LEAVES * 64 + (PT_SIZE + NT_SIZE) * sizeof(short) + OT_SIZE * sizeof(short) + MAX_NODES * sizeof(unsigned short) +
-                        VSLOTS * VMAX * 3 * sizeof(Vtx));
+                        VSLOTS * VMAX * 3 * sizeof(Vtx) + SO_N * sizeof(SO));
         if (!leaves) { pm_log_e("f06: no memory for the tables, fps60 off"); pm_interp_on = 0; return; }
         pleaves = leaves + MAX_LEAVES;
         nodes = (Node*)(pleaves + MAX_LEAVES);
@@ -123,6 +128,8 @@ void pm_interp_start(void) {
         otab = ntab + NT_SIZE;
         nocc = (unsigned short*)(otab + OT_SIZE);
         vmem = (Vtx*)(nocc + MAX_NODES);
+        sotab = (SO*)(vmem + VSLOTS * VMAX * 3);
+        memset(sotab, 0, SO_N * sizeof(SO));
     }
     nvslot = 0;
     vlerped = 0;
@@ -186,35 +193,49 @@ static void vtx_lerp(float t) {
     if (nvslot && vlog++ % 60 == 1) pm_log("ivtx f%u slots %d subst %u", frames, nvslot, vsubst);
 }
 
+#ifdef INTERP8_FAULT /* seeded fault for interp8.sh: the (node, idx) key */
+#define I8_KEY(lf) hash4((lf)->node, (lf)->idx, 0, 0)
+#define I8_SAME(o, l) ((o)->node != (l)->node || (o)->idx != (l)->idx)
+#else
+#define I8_KEY(lf) hash4((lf)->node, (lf)->site, (lf)->socc, 1u)
+#define I8_SAME(o, l) ((o)->node != (l)->node || (o)->site != (l)->site || (o)->socc != (l)->socc)
+#endif
+
 void pm_interp_lerp(float t) {
     int paired = 0;
     memset(rtab, 0, RT_SIZE * sizeof(RT));
     vtx_lerp(t);
     if (!recording || !pnleaf) return;
     memset(ptab, 0, PT_SIZE * sizeof(short));
+#ifdef INTERP8_FAULT
     memset(ntab, 0, NT_SIZE * sizeof(short));
     for (int i = 0; i < pnnode; i++) {
         unsigned h = pnodes[i].id & (NT_SIZE - 1);
         while (ntab[h]) h = (h + 1) & (NT_SIZE - 1);
         ntab[h] = (short)(i + 1);
     }
+#endif
     for (int i = 0; i < pnleaf; i++) {
-        unsigned h = hash4(pleaves[i].node, pleaves[i].idx, 0, 0) & (PT_SIZE - 1);
+        unsigned h = I8_KEY(&pleaves[i]) & (PT_SIZE - 1);
         while (ptab[h]) h = (h + 1) & (PT_SIZE - 1);
         ptab[h] = (short)(i + 1);
     }
     for (int i = 0; i < nleaf; i++) {
         Leaf* l = &leaves[i];
-        int ok = 0, j;
-        unsigned h = l->node & (NT_SIZE - 1);
+        int j;
+        unsigned h;
+#ifdef INTERP8_FAULT
+        int ok = 0;
+        h = l->node & (NT_SIZE - 1);
         for (; ntab[h]; h = (h + 1) & (NT_SIZE - 1))
             if (pnodes[ntab[h] - 1].id == l->node) { ok = pnodes[ntab[h] - 1].nleaves == nodes[l->ni].nleaves; break; }
         if (!ok) { ik_rn++; continue; } /* IK0 */
+#endif
         int hit = 0; /* IK0 */
-        h = hash4(l->node, l->idx, 0, 0) & (PT_SIZE - 1);
+        h = I8_KEY(l) & (PT_SIZE - 1);
         for (; ptab[h]; h = (h + 1) & (PT_SIZE - 1)) {
             Leaf* o = &pleaves[ptab[h] - 1];
-            if (o->node != l->node || o->idx != l->idx) continue;
+            if (I8_SAME(o, l)) continue;
             hit = 1; if (!memcmp(o->mf, l->mf, sizeof o->mf)) ik_st++; /* IK0 */
             float (*r)[4] = repl[paired];
             for (j = 0; j < 16; j++) r[j >> 2][j & 3] = (1.f - t) * o->mf[j >> 2][j & 3] + t * l->mf[j >> 2][j & 3];
@@ -261,6 +282,14 @@ void pm_interp_record(float mf[4][4], void* m) {
     l->node = n->id;
     l->ni = stack[depth];
     l->idx = n->nleaves++;
+    const unsigned s_ = pm_interp_site; pm_interp_site = 0u;
+    unsigned h_ = (n->id ^ (s_ * 2246822519u)) >> (32 - RT_BITS);
+    for (;; h_ = (h_ + 1u) & (SO_N - 1u)) {
+        SO* e = &sotab[h_];
+        if (e->gen != frames + 1u) { *e = (SO){ n->id, s_, frames + 1u, 1u }; l->socc = 0u; break; }
+        if (e->node == n->id && e->site == s_) { l->socc = e->n++; break; }
+    }
+    l->site = s_;
     l->dest = (Mtx*)m;
     memcpy(l->mf, mf, sizeof(l->mf));
 }
