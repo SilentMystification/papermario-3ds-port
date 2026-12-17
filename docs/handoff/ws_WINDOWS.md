@@ -26,12 +26,10 @@ Model: Sonnet (reason: new behaviour across background.c and model.c, a new draw
    only. The wall behind then fails the depth test (GREATER, drec r 107 = ...61). The sky stays in the glass pixels.
 7. Fill task: nd_pso_cyc(G_CYC_1CYCLE), geometry G_ZBUFFER, G_AC_NONE, rm G_RM_ZB_XLU_SURF/2, nd_pso_zsrc(G_ZS_PRIM),
    nd_val_primz(0x7FF0, 0) (water_gfx.c:14), prim 0,0,0,pm_roomwin_a, nd_rect_fill(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT), zsrc
-   G_ZS_PIXEL. Path: nd_rect.c:342-345 (ZS_PRIM fill, prim alpha blend). Only clear-depth pixels turn black. Log once per
-   frame in room mode: `roomwin f<n> a <a> panes <k>`.
+   G_ZS_PIXEL. Path: nd_rect.c:342-345 (ZS_PRIM fill, prim alpha). Only clear-depth pixels turn black. Log `roomwin f<n> a <a> panes <k>`.
 ## Tests
-- 3ds/tests/host.d/roomwin.sh: build pm_roomwin.c with a test main. Cases: window3 gives 1, house6 gives -1, on(2,0,1)=1,
-  on(3,0,1)=0, on(2,1,1)=0, on(2,0,0)=0, pal on 16 entries (alpha and colour bits per entry). Seed -DRW_SEED keeps the glass
-  alpha in frame_only: the test must fail. Print `roomwin ok`.
+- 3ds/tests/host.d/roomwin.sh (test main): window3 1, house6 -1, on(2,0,1)=1, on(3,0,1)=0, on(2,1,1)=0, on(2,0,0)=0, pal on 16
+  entries (alpha, colour). Seed -DRW_SEED keeps the glass alpha in frame_only: must fail. Print `roomwin ok`.
 - Gate (1 build, 2 runs after the base): `bench.py cmp spot_mac01_det --row WINDOWS --commit $(git merge-base HEAD main)`
   all equal (room mode is off outdoors). New scenario and bench mac02_thouse_det in one commit: warp=mac_02:0
   story=ch0_toad_town det, padscript to the door (outside point -162 -222, door centre -183 -243, FACT mtx.py ck_door), A, wait.
