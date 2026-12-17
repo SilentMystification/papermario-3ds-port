@@ -66,7 +66,7 @@ typedef struct {
 } PmPlan;
 void pm_gpu_set_plan(const PmPlan* p);
 void pm_gpu_render_src(unsigned omode_h, unsigned omode_l, int depth_img); /* S1-3: the inputs of the render flags just set (ndref oracle only) */
-void pm_gpu_plan_key(unsigned w0, unsigned w1, int two, int t1only); /* S1-3: call before pm_gpu_set_plan: the pm_comb_build inputs of that plan */
+void pm_gpu_plan_key(unsigned w0, unsigned w1, int two, int t1only, int dblend); /* S1-3: call before pm_gpu_set_plan: the pm_comb_build inputs of that plan (KAMEK2: dblend) */
 /* Plan with TEXTURE1: its coordinates are uv * (sx, sy) + (ox, oy). The caller has made the unit 1 texture (pm_tex_set_aux). */
 void pm_gpu_set_tex1(float sx, float sy, float ox, float oy);
 
@@ -74,7 +74,8 @@ void pm_gpu_set_tex1(float sx, float sy, float ox, float oy);
  * Returns 0 and fills `out`, or a reason: 1 more than 6 stages, 2 (unused), 3 COMBINED read after a
  * sub-stage, 4 more constants than the PICA has, 5 no vertex or texture source for a name. */
 int pm_comb_build(unsigned w0, unsigned w1, int two, int t1only, PmPlan* out);
-int pm_comb_build_v(unsigned w0, unsigned w1, int two, int t1only, int vprim, PmPlan* out); /* NDR0D: vprim as an argument, build statics locked */
+int pm_comb_build_v(unsigned w0, unsigned w1, int two, int t1only, int vprim, PmPlan* out);
+int pm_comb_build_dv(unsigned w0, unsigned w1, int two, int t1only, int vprim, int dblend, PmPlan* out); /* KAMEK2 */ /* NDR0D: vprim as an argument, build statics locked */
 void pm_comb_swap_c2(unsigned s[8]);
 void pm_comb_set_k4(unsigned k4); /* G_SETCONVERT K4, 0..255: the combiner input K4 */
 /* Fill the constants. prim, env RGBA 0xRRGGBBAA, plod 0..255 (PRIM_LOD_FRAC), key and keys RGBA 0xRRGGBB00 (CENTER, SCALE). */

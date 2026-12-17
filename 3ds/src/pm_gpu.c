@@ -1857,7 +1857,7 @@ static int nd_raw_native(void) {
     nk.r_replace = (uint8_t)r_replace; nk.r_blend = (uint8_t)gs.r_blend; nk.noise = (uint8_t)noise;
     const int decal2 = z && gs.r_zcmp && gs.r_decal && gs.r_blend && !gs.r_nocol && nb.draw_3d && !gs.r_zmark; /* S6-2c-3: as flush_draw: pass A marks the stencil, pass B draws where it is set (nd_model_state, S5-1 b) */
     if (decal2) nk.pass = 2;
-    if (gs.combine == 8) { nk.w0 = plan_k[0]; nk.w1 = plan_k[1]; nk.two = (uint8_t)plan_k[2]; nk.t1only = (uint8_t)plan_k[3]; }
+    if (gs.combine == 8) { nk.w0 = plan_k[0]; nk.w1 = plan_k[1]; nk.two = (uint8_t)plan_k[2]; nk.t1only = (uint8_t)(plan_k[3] & 1u); nk.dblend = (uint8_t)((plan_k[3] >> 4) & 1u); } /* KAMEK2 */
     int id = nd_tmpl_build(&nk);
     if (id < 0) { nd_native_refused++; nraw_why[9]++; cen_why = CW_NRK(9); return 0; }
     if (gs.combine == 8 && __builtin_expect(ndplan_on != 0, 0)) ndplan_check(nk.w0, nk.w1, nk.two, nk.t1only);
@@ -4783,7 +4783,7 @@ static void plan_layout_field_diffs(const PmPlan* a, const PmPlan* b) {
 }
 
 void pm_gpu_render_src(unsigned omode_h, unsigned omode_l, int depth_img) { rs_src[0] = omode_h; rs_src[1] = omode_l; rs_src[2] = (unsigned)depth_img; }
-void pm_gpu_plan_key(unsigned w0, unsigned w1, int two, int t1only) { plan_kp[0] = w0; plan_kp[1] = w1; plan_kp[2] = (unsigned)two; plan_kp[3] = (unsigned)t1only; }
+void pm_gpu_plan_key(unsigned w0, unsigned w1, int two, int t1only, int dblend) { plan_kp[0] = w0; plan_kp[1] = w1; plan_kp[2] = (unsigned)two; plan_kp[3] = (unsigned)(t1only & 1) | (dblend ? 0x10u : 0u); } /* KAMEK2: bit 4 of [3] is dblend */
 unsigned gv_vc_vbase; /* PBATCH2: ring vertices below this were loaded before the last routed colour change */
 void pm_gpu_set_plan(const PmPlan* p) {
     if (gs.combine == 8 && memcmp(&gs.plan, p, sizeof gs.plan) == 0) return;
