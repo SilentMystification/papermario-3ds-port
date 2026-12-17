@@ -27,15 +27,17 @@ BSS s16 IntroFadeColorB;
 BSS s32 IntroOverlayType;
 BSS s32 D_800A0964; // related to skipping the intro
 
-/* WIDE2: black side bars of the 4:3 intro scene, game x -40..-1 and 320..359 (pm_intro_bars.h). Widescreen and Fullscreen (pm_wout). */
+/* WIDE2: black side bars of the intro, only the columns the intro 3D does not draw (pm_intro_bars.h). */
 static void intro_side_bars(void) {
+    s32 lx1, rx0;
     if (!pm_intro_bars_on(pm_wout, get_game_mode() == GAME_MODE_INTRO)) return;
+    pm_intro_bar_edges(pm_wide, pm_stretch, &lx1, &rx0);
     nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
     nd_pso_cc(G_CC_DECALRGB, G_CC_DECALRGB);
     nd_pso_cyc(G_CYC_FILL);
     nd_val_fill(PACK_FILL_COLOR(0, 0, 0, 1));
-    nd_rect_fill(PM_BAR_L0, PM_BAR_Y0, PM_BAR_L1, PM_BAR_Y1);
-    nd_rect_fill(PM_BAR_R0, PM_BAR_Y0, PM_BAR_R1, PM_BAR_Y1);
+    if (lx1 >= PM_BAR_L0) nd_rect_fill(PM_BAR_L0, PM_BAR_Y0, lx1, PM_BAR_Y1);
+    if (rx0 <= PM_BAR_R1) nd_rect_fill(rx0, PM_BAR_Y0, PM_BAR_R1, PM_BAR_Y1);
 }
 
 void state_init_intro(void) {
