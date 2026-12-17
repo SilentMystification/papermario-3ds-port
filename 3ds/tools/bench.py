@@ -1986,6 +1986,26 @@ def shot_names(d):
     return sorted(p.name for p in d.glob("*.ppm")) + [n for n in ("fhash.txt", "drec.txt", "gst.txt") if (d / n).is_file()]
 
 
+def ppm_payload(b):  # TOOLDET9: the pixel bytes of a P6 ppm (the header up to the maxval and one white space); other bytes as they are
+    m = re.match(rb"P6\s+\d+\s+\d+\s+\d+\s", b)
+    return b[m.end():] if m else b
+
+
+def shot_defect(d):  # TOOLDET9: "" when the shots of folder d are pictures, else the reason a base must not store them
+    """A base holds the byte reference of cmp. A zero shot (no pixel set, or all bytes 0) is no scene picture; a folder of two or more
+    shots that all show one picture (one payload sha1) is a frozen copy. Both are refused at store time (base_run)."""
+    ppm = sorted(Path(d).glob("*.ppm"))
+    hs = []
+    for p in ppm:
+        pay = ppm_payload(p.read_bytes())
+        if not pay or pay.count(0) == len(pay):
+            return "zero shot %s" % p.name
+        hs.append(hashlib.sha1(pay).hexdigest())
+    if len(hs) >= 2 and len(set(hs)) == 1:
+        return "%d shots repeat one picture" % len(hs)
+    return ""
+
+
 def fhash_extract(log, folder):
     """FRAMEHASH4: the fhash entries of a log as folder/fhash.txt, one line `f<n> h <h> draws <d> words <w>` each. Returns the count."""
     rows = ["f%s h %s draws %s words %s" % m.groups() for m in FHASH_RX.finditer(Path(log).read_text(encoding="utf-8", errors="replace"))]
@@ -2234,6 +2254,11 @@ def base_run(bds, commit, build_no, row, lane, label, why):
             ff = first_diff_frame(first, fails[0][0])  # BASENOISE2: the frame of the first differing shot, from the run log
             print("base %s: two runs differ, not stored, %d shots: %s, kept at %s, logs %s, first differing shot %s at frame %s" % (
                 bd["name"], len(fails), "; ".join("%s %s" % f for f in fails), keep, " ".join(logs) or "none", fails[0][0], ff))
+            bad += 1
+            continue
+        sdef = "" if logonly else shot_defect(Path(last["shot_path"]))  # TOOLDET9: a zero or repeated base is refused at store time
+        if sdef:
+            print("base %s: TOOL FAULT: %s, not stored." % (bd["name"], sdef))
             bad += 1
             continue
         names = store_base(commit, bd["name"], s["name"], Path(last["shot_path"]), REPO / "build3ds" / "azt" / "logs" / (s["name"] + ".txt"),
