@@ -34,4 +34,13 @@ static inline int shot_zero(const unsigned char* p, unsigned n) {
     return n > 0;
 #endif
 }
+/* TOOLDET11: a readback is stale when its hash equals the hash of the previous shot and the frame drew (draws > 0). 1 = stale.
+ * SHOTCHK_FAULT5 (host test only) drops the draws test. */
+static inline int shot_stale(unsigned h, unsigned prev_h, int prev_ok, unsigned draws) {
+#ifdef SHOTCHK_FAULT5
+    return prev_ok && h == prev_h;
+#else
+    return prev_ok && draws > 0 && h == prev_h;
+#endif
+}
 #endif
