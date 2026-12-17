@@ -1,5 +1,5 @@
 # Oracle handoff (edit in place; a fresh oracle reads this, then CLAUDE.md and .claude/agents/oracle.md)
-State: main 1e122968f5. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
+State: main 0b7345f14b. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
 ## Goal
 - User faults from the playtest list (verify_list.md), then static RAM margin, then perf.
 - User rules: the proof is the code read plus host unit tests (nd_host) with a seeded fault. Azahar only gates a finished fix, never diagnoses.
@@ -12,8 +12,8 @@ State: main 1e122968f5. Queue: the orchestrator holds it (playtest list commits)
 1. Coder pages: FIREFX5 (Haiku: nd_r11_op takes TEXTURE and GEOM, mo[24]), INTERP5 (Haiku: add det to pipe_curl_interp), INTERP3 (Sonnet:
    anchored texrects), MENULAG2 (Sonnet: off pass split and no stereo replay of off lists), QUIZMO2, MERLIN2 (Haiku), INTERP2 (Sonnet, done on its branch).
 2. Pages committed: INTERP9 (gMatrixListPos reset in gfx_task_background), TOOLDET6/7/7B merged (frozen or zero shot = tool fault, retry).
-   SEWERFIX part 2 (495880b7fa): native model draw took t1only from walker plan_k[3] (pm_gpu.c:4298); fix uses nd_cw_t1only
-   of the record words. Gate: noitem drec=90 byte-equal, item drecmatch PASS. Row 28 r 104 (item AC THRESHOLD) is N64-faithful.
+   SEWERFIX merged (adeed674b7). WINDOWS (a6c858a7e3, Sonnet): glass-only depth pass + ZS_PRIM black fill, ROM reader scripts
+   in the session scratchpad (copy to 3ds/tools/rom_shape/). FLICKER3 (0b7345f14b, Haiku): bricks = t1only leak, gate flk3.py.
    MENULAG3 (eye-independent off pass skip) is open.
    User decisions: FLICKER3 (model and rate), WINDOWS (map name).
 3. Merge FADE2 (5203f0ebf0) first: DIMBG and WINDOWS depend on it. Delete branch FIREFX3 (probes only). Do not merge FLICKER2 (void benches)
