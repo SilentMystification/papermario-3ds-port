@@ -346,6 +346,9 @@ unsigned nd_tmpl_words(int id, const NdTmplWord** out);
 typedef struct NdRender { uint8_t zcmp, zupd, blend, decal, nocol, memb, set_memb, depth; int16_t atest; uint8_t dblend; } NdRender; /* dblend: nd_dblend_of (KAMEK2) */
 /* KAMEK2: dither alpha compare (G_AC_DITHER) and blend on the other mode L word m (inline: the snapshot units link without nd_tmpl.c) */
 static inline int nd_dblend_of(uint32_t m) {
+#ifdef ND_SEED_NO_DBLEND /* seeded fault of 3ds/tools/nd_kamek3_test.c */
+    (void)m; return 0;
+#endif
     const int blend = ((m & (3u << 20)) == (1u << 20) && (m & (3u << 16)) == 0) || ((m & (3u << 22)) == (1u << 22) && (m & (3u << 18)) == 0);
     return (m & 3u) == 3u && blend;
 }
