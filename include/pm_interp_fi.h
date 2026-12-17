@@ -24,4 +24,8 @@ extern int pm_anchor_on(void);
 /* INTERP9: an anchor with the rectangle's own size (w, h) and pixel x, y: the key leaf is a scale and translate. */
 extern void pm_anchor_begin_s(const void* key, unsigned idx, int x, int y, int w, int h);
 #define PM_ARECT(key, idx, x, y, w, h, stmt) do { pm_anchor_begin_s((const void*)(key), (unsigned)(idx), (x), (y), (w), (h)); stmt; pm_anchor_end(); } while (0)
+/* INTERP10: as PM_ARECT, the rectangle's texture s, t are a scroll value (s, t) that wraps at (ws, wt). stmt is the rectangle call. */
+extern unsigned pm_scroll_rec(const void* key, unsigned idx, int s, int t, int ws, int wt);
+extern unsigned nd_scroll_cur; /* INTERP10: the scroll slot of the rectangle being recorded (nd_rec.c) */
+#define PM_ARECT_S(key, idx, x, y, w, h, s, t, ws, wt, stmt) do { nd_scroll_cur = pm_scroll_rec((const void*)(key), (unsigned)(idx), (s), (t), (ws), (wt)); PM_ARECT(key, idx, x, y, w, h, stmt); nd_scroll_cur = 0u; } while (0)
 #endif

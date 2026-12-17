@@ -319,7 +319,9 @@ void nd_trect_run(const uint32_t* u) {
             nd_direct_tex(&d);
             uint32_t w0 = r->w0, w1 = r->w1; /* INTERP9: an anchored resized rectangle maps its corners */
             if ((r->pad & 2u) && pm_interp_repl) nd_anchor_tr_words(&w0, &w1);
-            nd_direct_rect(w0, w1, r->hs, r->hd);
+            uint32_t hs = r->hs; int ds, dt; /* INTERP10: a scroll rectangle moves its texture s, t by the t = 0.5 shift */
+            if ((r->pad >> 8) && pm_interp_repl && pm_scroll_shift(r->pad >> 8, &ds, &dt)) hs = nd_scroll_hs(hs, ds, dt);
+            nd_direct_rect(w0, w1, hs, r->hd);
             nd_direct_end();
             return;
         }
@@ -332,7 +334,7 @@ void nd_trect_run(const uint32_t* u) {
 
 /* NDR2B, core 1: one texture rectangle: its pso snap and record (nd_dir_rec), then the feed of nd_ds. */
 void nd_trect_rec(const NdTRect* r0) { nd_uq_sync(); /* L1Q1 */ NdPsoN64 pd; uint32_t au[32]; uint32_t* q = au; NdTRect c_ = *r0; const NdTRect* r = &c_; /* NAT5R */
-    if (nd_anchor_mark) c_.pad |= 2u; /* INTERP9: the rectangle of an open anchor */
+    if (nd_anchor_mark) c_.pad |= 2u | (nd_scroll_cur << 8); /* INTERP9: the rectangle of an open anchor; INTERP10: bits 8.. its scroll slot */
     trect_pso(r, &pd); trect_emit(r, &q);
     nd_dir_rec_alt(nd_trect_run, r, sizeof *r / 8u, &pd, (r->pad & 1u) ? nd_ds.w.prim : r->prim, au, (unsigned)(q - au) / 2u); }
 
