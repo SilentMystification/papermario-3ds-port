@@ -79,3 +79,18 @@ azslot_release() {
     eval "exec $(azslot_fd "$AZ_SLOT")>&-"
     AZ_SLOT=""
 }
+
+# TOOLDET10: azslot_reap: stops every process of slot AZ_SLOT (an Azahar or its launcher: each command line carries pm_slots/slot<k>/)
+# and waits until none is left. TERM first, KILL after 10 s, refused after 15 s. The holder of the slot calls it before the slot's sdmc
+# is copied or written, and before it releases the lock, so a slot is never shared with an Azahar of another run.
+azslot_reap() {
+    pat="${AZSLOT_PROC_DIR:-pm_slots}/slot${AZ_SLOT}/" # AZSLOT_PROC_DIR: the host test sets its own folder name, so it never matches a real slot
+    n=0
+    while pgrep -f "$pat" >/dev/null 2>&1; do
+        [ "$n" -eq 0 ] && pkill -TERM -f "$pat" 2>/dev/null
+        [ "$n" -eq 20 ] && pkill -KILL -f "$pat" 2>/dev/null
+        [ "$n" -ge 30 ] && { echo "slot $AZ_SLOT: process still running after 15 s (pgrep $pat)"; return 1; }
+        sleep 0.5; n=$((n + 1))
+    done
+    return 0
+}

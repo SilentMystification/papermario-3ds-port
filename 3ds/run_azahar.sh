@@ -55,6 +55,7 @@ if [ -f "$SR/inst" ]; then
     if flatpak ps --columns=instance 2>/dev/null | grep -qx "$old"; then flatpak kill "$old" >/dev/null 2>&1; echo "slot $AZ_SLOT: stopped the Azahar of a killed run ($old)"; fi
     rm -f "$SR/inst"
 fi
+azslot_reap || { echo "slot $AZ_SLOT busy: start refused (its sdmc is shared with a running Azahar)"; azslot_release; exit 8; } # TOOLDET10: the slot's sdmc is ours only with no Azahar of it left (a run of another build wrote its log.txt into a shared slot)
 used=$(awk -F, -v r="$ROW" '$2==r && /,start,,/' $B | wc -l) # a comma in the switches must not move the kind column
 if [ "$used" -ge "$MAX" ]; then echo "BUDGET: row $ROW used $used runs. Stop and report what blocks you."; exit 9; fi
 echo "Azahar slot $AZ_SLOT taken."
@@ -66,7 +67,7 @@ mkdir -p "$SD"; [ -f "$SD/papermario.z64" ] || cp -f "$HOME/.var/app/$APP/data/a
 sha=$(sha256sum "$X" | cut -c1-64); stamp=$(date +%Y-%m-%dT%H:%M:%S)
 echo "$stamp,$ROW,$sha,x=$X d=$(printf %s "$D" | tr , ';'),start,," >> $B
 rm -rf "$SD/shots" "$(dirname "$O")/shots"   # the "shots" switch writes $SD/shots; golden.py reads it next to the log
-mkdir -p "$SD"; RUN="$SD/pm_3ds.${X##*.}"; cp -f "$X" "$RUN"; rm -f "$SD/log.txt"   # .3dsx, or .cxi (its exheader mappings apply)
+mkdir -p "$SD"; RUN="$SD/pm_3ds.${X##*.}"; cp -f "$X" "$RUN"; rm -f "$SD/log.txt" "$SD/crash.txt"   # TOOLDET10: crash.txt of an older run (watchdog lines) is not this run's   # .3dsx, or .cxi (its exheader mappings apply)
 if [ -n "$D" ]; then printf '%s' "$D" > "$SD/debug3ds.txt"; else rm -f "$SD/debug3ds.txt"; fi
 echo "budget: row $ROW run $((used+1))/$MAX; flatpak run $APP $RUN; switches: $D; slot $AZ_SLOT"
 trap 'azah_stop; azslot_release; exit 130' INT TERM
@@ -129,6 +130,7 @@ while :; do
     elif [ $(( $(date +%s) - start )) -gt "${PM_BOOT_S:-120}" ]; then reason="no game log after ${PM_BOOT_S:-120} s (boot or dialog)"; break; fi
 done
 sleep 1; azah_stop; wait 2>/dev/null
+azslot_reap || echo "slot $AZ_SLOT: leftover Azahar after the run: the next start of this slot is refused until it stops" # TOOLDET10: the lock is released with no Azahar of this slot left
 rm -f "$SD/debug3ds.txt"
 [ -f "$SD/log.txt" ] && cp -f "$SD/log.txt" "$O"
 [ -d "$SD/shots" ] && cp -r "$SD/shots" "$(dirname "$O")/shots"
