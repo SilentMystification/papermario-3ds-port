@@ -246,7 +246,7 @@ int main(int argc, char** argv) {
                 memset(&key, 0, sizeof key);
                 uint32_t pass = rd32(b), hz = rd32(b + 4), zmark = rd32(b + 8), zcmp = rd32(b + 12), zupd = rd32(b + 16), nocol = rd32(b + 20), noise = rd32(b + 24), raw = rd32(b + 28);
                 key.pass = (uint8_t)pass; key.raw = (uint8_t)raw; key.cull = raw ? (uint8_t)d_cull : 0;
-                key.z = hz != 0; key.zmark = zmark != 0; key.zcmp = zcmp != 0; key.zupd = zupd != 0; key.nocol = nocol != 0; key.decal = d_decal != 0; key.dbias = 0x3A83126Fu;
+                key.z = hz != 0; key.zmark = zmark != 0; key.zcmp = zcmp != 0; key.zupd = zupd != 0; key.nocol = nocol != 0; key.decal = d_decal != 0; { float db_ = ND_DECAL_BIAS; memcpy(&key.dbias, &db_, 4); }
                 key.atest_on = (int32_t)d_atest >= 0; key.aref = key.atest_on ? (uint8_t)d_atest : 0;
                 key.combine = (uint8_t)tk[0]; key.tex = (uint8_t)tk[1]; key.tex1 = (uint8_t)tk[2]; key.i8_0 = (uint8_t)tk[3]; key.i8_1 = (uint8_t)tk[4];
                 key.rgb_scale = (uint8_t)tk[5]; key.r_mix = (uint8_t)tk[6]; key.draw_3d = (uint8_t)tk[7]; key.rect_2d = (uint8_t)tk[8]; key.dview = tk[9] != 0;
@@ -276,6 +276,9 @@ int main(int argc, char** argv) {
                         /* a template colour word (0 or 0xFFFFFFFF) and the stage words past the stages in use are skipped; buffer words too */
                         if (r >= 0x300 || !rset[r]) { n_skip++; continue; }
                         if ((r >= 0xC0 && r < 0x100 && (r & 7) == 3) || r == 0xFD || r == 0xE0 || r == 0x126 || r == 0x103 || (r == 0x106 && !(rf[0x105] & 1))) { n_skip++; continue; } /* 0x106: stale while the stencil test is off */
+                        /* SEAM3: the recorded streams hold the old decal offsets (+0.001 bias, -0.003 pass A eps); map them to ND_DECAL_BIAS and ND_DECAL_EPS */
+                        if (r == 0x04E && rf[r] == f32tof24(0.001f)) rf[r] = f32tof24(ND_DECAL_BIAS);
+                        else if (r == 0x04E && rf[r] == f32tof24(-0.003f)) rf[r] = f32tof24(-ND_DECAL_EPS);
                         n_cmp++;
                         CHECK(rf[r] == w[i].val, "%s draw %u reg %03x template %08x stream %08x (pass %u raw %u z %u)", argv[a], n_draw, r, w[i].val, rf[r], (unsigned)key.pass, (unsigned)key.raw, (unsigned)key.z);
                     }

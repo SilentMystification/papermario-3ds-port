@@ -516,12 +516,11 @@ void pm_gpu_gbiprof_report(unsigned frames) { /* the six most frequent causes si
     fl_rects = fl_consec = 0;
     for (int i = 0; i < fl_nt; i++) fl_tab[i].n = fl_tab[i].e = 0;
 }
-/* V19: decal depth bias (0.00003 would be about 2 float24 steps at mid range) */
-static float decal_bias(void) { return 0.001f; }
+/* V19: decal depth bias, fixed in window depth units = z^2 in world units, so it stays under 0.5 unit up to eye z 2000 (SEAM3) */
+static float decal_bias(void) { return ND_DECAL_BIAS; }
 /* V16b: an N64 decal (Z_CMP, ZMODE_DEC) passes only where the stored depth is close to the depth of the decal. GPU_GEQUAL with a bias passes everywhere the decal is
  * nearer, so an overlay on a sprite also landed on the wall behind it (Thunder Rage on Shy Guys: a flickering rectangle). Two passes with the stencil: pass 1 marks the
  * pixels where the stored depth is not farther than decal - DECAL_EPS, pass 2 draws where the mark is set and the usual test (decal + bias is not behind) passes. */
-#define DECAL_EPS 0.003f
 typedef struct { int combine, tex, tex1, i8_0, i8_1, rgb_scale, r_mix, draw_3d, rect_2d, dview, off_active, off_i8, r_memblend, r_replace, r_blend; unsigned prim, cconst, mixcol; unsigned plan_gen; } TevKey;
 unsigned pm_tex_census_id(int unit);
 /* CEN1: draw census (debug tool, switch drawcensus=<frame>). Each flush batch adds one entry: template key (TevKey without plan_gen, z, raw, program, cull), texture ids of unit 0 and 1, triangle count. At the end of the frame the switch frame prints one line per distinct entry and a summary. Without the switch only the draw and triangle counts of the prof line are kept (no hash, no table). */

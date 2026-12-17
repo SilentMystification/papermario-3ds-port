@@ -36,6 +36,9 @@ rawth=$(grep -nE '(^|[^_A-Za-z0-9])threadCreate[[:space:]]*\(' 3ds/src/*.c 2>/de
 if [ -n "$rawth" ]; then echo "FAIL direct threadCreate (use pm_thread_create):"; echo "$rawth"; fail=1; fi
 sh 3ds/tools/seamlint.sh || fail=1 # SEAMLINT (plan_seams.md section 4): one f32 to f24 path, one palette product, one shader position block
 if sh 3ds/tools/seamlint.sh --seed > /dev/null 2>&1; then echo "FAIL seamlint: the seeded site passed"; fail=1; fi
+# SEAM2: decal depth bias math (nd_decal_test.c): the seeded far plane must fail.
+DD=build3ds/out/nd_decal_$RUN; gcc -Wall -Wextra -Werror -o $DD 3ds/tools/nd_decal_test.c -lm && $DD > /dev/null || { echo "FAIL nd_decal_test"; fail=1; }
+if SEAM_SEED=1 $DD > /dev/null 2>&1; then echo "FAIL nd_decal_test: the seeded far plane passed"; fail=1; fi
 stage checks
 # outs_hash <entry dir>: content hash of every stored file except key.txt and outs.sha1.
 outs_hash() { (cd "$1" && find . -type f ! -name key.txt ! -name outs.sha1 | LC_ALL=C sort | xargs -r sha1sum) | sha1sum | cut -d' ' -f1; }
