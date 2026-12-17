@@ -200,7 +200,10 @@ void nd_texrect_run(const uint32_t* p) {
         w0 = nd_anchor_shift(w0, dx4, dy4);
         w1 = nd_anchor_shift(w1, dx4, dy4);
     }
-    nd_trect_draw(w0, w1, p[4], p[5]);
+    uint32_t hs = p[4]; /* INTERP10: the texture s, t of a scroll rectangle move by the t = 0.5 shift (pm_scroll_shift) */
+    int ds, dt;
+    if ((p[1] >> 8) && pm_interp_repl && pm_scroll_shift(p[1] >> 8, &ds, &dt)) hs = nd_scroll_hs(hs, ds, dt);
+    nd_trect_draw(w0, w1, hs, p[5]);
 }
 #undef TX_OP
 

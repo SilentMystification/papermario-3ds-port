@@ -3,6 +3,7 @@
 #include "gcc/string.h"
 #include "nd_st.h"
 #include "nd_tx.h"
+#include "pm_interp_fi.h" /* INTERP12: PM_SCROLL_S */
 
 char gCloudyFlowerFieldsBg[] = "fla_bg";
 char gSunnyFlowerFieldsBg[] = "flb_bg";
@@ -351,8 +352,11 @@ void appendGfx_background_texture(void) {
             if (!bg_fill) {
                 nd_tex_load_tile(gGameStatusPtr->backgroundRaster, G_IM_FMT_CI, G_IM_SIZ_8b, bgMaxX, h, 0, 0, 295, h - 1, 0, G_TX_WRAP, G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
             }
-            bg_sky_rows(bgMinX, bgMinY, bgXOffset, bgMaxX, 0, h - y0, y0 * 32);
-            bg_sky_rows(bgMinX, bgMinY, bgXOffset, bgMaxX, h - y0, y0, 0);
+            /* INTERP12: the sky scroll slot. Texel of a screen x is x - minX - xOff (mod maxX), so the value is -xOff (in 1/32 texel) and the
+             * wrap is maxX; the t value is the row offset y0 with wrap h. The t = 0.5 pass shifts both bands by the short way step change. */
+            PM_SCROLL_S(appendGfx_background_texture, 1, -bgXOffset * 32, y0 * 32, bgMaxX * 32, h * 32,
+                bg_sky_rows(bgMinX, bgMinY, bgXOffset, bgMaxX, 0, h - y0, y0 * 32);
+                bg_sky_rows(bgMinX, bgMinY, bgXOffset, bgMaxX, h - y0, y0, 0));
             if (bg_fill) { /* DOORSKY: back to the COPY cycle the texture path leaves for the rest of the frame */
                 bg_fill = 0;
                 nd_pso_cyc(G_CYC_COPY);
