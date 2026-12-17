@@ -5268,6 +5268,18 @@
       "gates": []
     },
     {
+      "name": "kamek_drec",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "KAMEK2: drec of the intro Kamek lightning part draw (scenario kamek_drec). Log and drec.txt only; the until-line is kamek_lightning part draw.",
+      "scenario": "kamek_drec",
+      "cap": 45,
+      "until": "drec f\\d+ draws",
+      "tags": ["azahar", "kamek"],
+      "gates": []
+    },
+    {
       "name": "intro_native_pic",
       "kind": "azahar_pic",
       "speed": "normal",

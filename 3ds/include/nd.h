@@ -323,7 +323,7 @@ typedef struct NdTmplKey {
     uint8_t combine, tex, tex1, i8_0, i8_1, rgb_scale, r_mix, draw_3d, rect_2d, dview; /* TevKey fields of pm_gpu.c */
     uint8_t off_active, off_i8, r_memblend, r_replace, r_blend, noise;
     uint8_t two, t1only;                              /* combine 8: pm_comb_build inputs (with w0, w1) */
-    uint8_t pad[3];
+    uint8_t dblend, pad[2];                           /* KAMEK2: nd_dblend_of (dither alpha compare and blend) */
     uint32_t dbias;                                   /* decal bias, float bits (used when decal is set) */
     uint32_t w0, w1;                                  /* combine 8: the combiner words */
 } NdTmplKey;
@@ -348,7 +348,15 @@ unsigned nd_tmpl_words(int id, const NdTmplWord** out);
 
 /* Render state rules of the walker (the former pm_gbi.c nd_rnd_sync): other mode words to the draw flags. depth_img: the colour image is the z buffer image (a model drawn into
  * it is a depth write). set_memb 0: the memory blend flag is not changed by this state. atest -1 = off. */
-typedef struct NdRender { uint8_t zcmp, zupd, blend, decal, nocol, memb, set_memb, depth; int16_t atest; } NdRender;
+typedef struct NdRender { uint8_t zcmp, zupd, blend, decal, nocol, memb, set_memb, depth; int16_t atest; uint8_t dblend; } NdRender; /* dblend: nd_dblend_of (KAMEK2) */
+/* KAMEK2: dither alpha compare (G_AC_DITHER) and blend on the other mode L word m (inline: the snapshot units link without nd_tmpl.c) */
+static inline int nd_dblend_of(uint32_t m) {
+#ifdef ND_SEED_NO_DBLEND /* seeded fault of 3ds/tools/nd_kamek3_test.c */
+    (void)m; return 0;
+#endif
+    const int blend = ((m & (3u << 20)) == (1u << 20) && (m & (3u << 16)) == 0) || ((m & (3u << 22)) == (1u << 22) && (m & (3u << 18)) == 0);
+    return (m & 3u) == 3u && blend;
+}
 typedef struct NdMode { uint8_t ok; uint32_t om_h, om_l; uint32_t wh, wl; NdRender r; uint8_t has_cb, has_tx; uint32_t cw0, cw1, tw1, gand, gor; uint32_t bad; uint8_t has_g; } NdMode;
 /* B9: has_cb: the list sets the combine (cw0, cw1 = the last G_SETCOMBINE); has_tx: the list sets TEXTURE (tw1 = its w1: s << 16 | t, the walker tss); gand, gor: the geometry ops composed (geom = (geom & gand) | gor); bad: the op code of the first other op (ok 0) */ /* B8: om_h, om_l = the list bits, wh, wl = the bits it writes; r = the list alone (nd_model_state merges) */
 int nd_aux_state(const uint32_t* aw, unsigned n, NdMode* ax); /* S3L-3: the R13 words (n NdW2 pairs after the record) as a pre-list NdMode: SETOTHERMODE, SETCOMBINE, TEXTURE only, no geometry. 0: another op (fallback) */
@@ -498,11 +506,13 @@ typedef struct NdCombIn {
     uint32_t w0, w1, omode_h, prim, env, prim_lo8, key_c, key_s, conv_k4;
     uint32_t tst[16];
     int leg_mode, tex_on, use_t1, t1_valid, dual_on, box_prod, box_pat, box_folded, comb_set, comb_alpha_shade;
+    int dblend; /* KAMEK2: nd_dblend_of of the other mode L word */
 } NdCombIn;
 typedef struct NdCombOut {
     int leg, mode5, pat, use, why, cyc, dual, plan_on, cc_on, env_on;
     uint32_t cc;
     PmPlan plan;
+    int dblend; /* KAMEK2: the input dblend of the decision (the plan key) */
 } NdCombOut;
 void nd_comb_dec(const NdCombIn* in, NdCombOut* out);
 /* NPSO2 (nd_decide.c, no walker global): the combine decision on explicit inputs; plan not coloured. mode5_prev: the value kept when leg 4 returns first. */

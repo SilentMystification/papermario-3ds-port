@@ -288,6 +288,7 @@ int nd_edge_aa(uint32_t m) {
 }
 
 /* ---- render state rules: moved from the former pm_gbi.c nd_rnd_sync (RDP other mode to draw flags) ---- */
+/* KAMEK2: nd_dblend_of (nd.h): the combine plan takes a*a for this draw (pm_comb.c, dc_eval). */
 #define OM_CYCLETYPE 20 /* G_MDSFT_CYCLETYPE */
 void nd_render_state(uint32_t omode_h, uint32_t m, int depth_img, NdRender* o) {
     memset(o, 0, sizeof *o);
@@ -297,6 +298,7 @@ void nd_render_state(uint32_t omode_h, uint32_t m, int depth_img, NdRender* o) {
         return;
     }
     o->blend = ((m & (3u << 20)) == (1u << 20) && (m & (3u << 16)) == 0) || ((m & (3u << 22)) == (1u << 22) && (m & (3u << 18)) == 0);
+    o->dblend = (uint8_t)nd_dblend_of(m); /* KAMEK2 */
     /* EDGEAA: an AA texture edge is a cutout (alpha test 0x30, no blend): a blended edge pixel wrote depth and hid what is drawn behind it
      * later (osr_04 chains); the dark rim KMR11W blended away is fixed by TEXKEY2's palette bake. */
     if (nd_edge_aa(m)) { o->blend = 0; o->atest = 0x30; }
@@ -433,7 +435,8 @@ static __attribute__((cold, noinline)) int tmpl_miss(const NdTmplKey* kkp, unsig
     ti.k = &kk;
     if (kk.combine == 8) {
         memset(&plan, 0, sizeof plan);
-        if (pm_comb_build(kk.w0, kk.w1, kk.two, kk.t1only, &plan) != 0) return -1; /* the game only sets combine 8 from a plan that built */
+        extern int pm_comb_vprim; /* pm_comb.c */
+        if (pm_comb_build_dv(kk.w0, kk.w1, kk.two, kk.t1only, pm_comb_vprim, kk.dblend, &plan) != 0) return -1; /* the game only sets combine 8 from a plan that built */
         ti.plan = &plan;
     }
     nd_tev_build(&ti, &to);

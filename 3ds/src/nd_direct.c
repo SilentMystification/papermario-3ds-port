@@ -91,7 +91,7 @@ int nd_direct_bind(NdPso id, uint32_t prim, uint32_t env) { /* NWS4B */
         if (o->plan_on) {
             cur_plan = o->plan;
             pm_comb_colours(&cur_plan, nd_ap->in.prim, nd_ap->in.env, (u8)nd_ap->plod, nd_ap->in.key_c, nd_ap->in.key_s); /* NWS4B */
-            pm_gpu_plan_key(nd_ap->in.w0, nd_ap->in.w1, o->cyc, nd_ap->in.use_t1); /* NWS4B */
+            pm_gpu_plan_key(nd_ap->in.w0, nd_ap->in.w1, o->cyc, nd_ap->in.use_t1, nd_ap->in.dblend); /* NWS4B; KAMEK2 */
             pm_gpu_set_plan(&cur_plan);
         } else {
             pm_gpu_set_combine(leg_mode);
