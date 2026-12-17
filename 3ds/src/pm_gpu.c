@@ -1325,12 +1325,17 @@ static __attribute__((cold, noinline)) void wclip_note(int top, int bottom, int 
     pm_log_evt("wclip f%u g %d %d old %d %d new %d %d", fr, gsci_wx0, gsci_wx1, ot, ob, top, bottom);
 }
 
+/* CHAPW1: the scissor class of a batch (1: UI, 1:1 and centred; 0: 3D, 1.25 x). A 2D batch with the scene bracket open in wide is a 3D-mapped piece
+ * (pm_gpu_rect.c px), so its scissor widens with the view as well. Pure: the host test chapw1.sh extracts it. */
+extern int nd_scene2d;
+int pm_scissor_ui(int wout, int draw3d, int ortho, int wide, int scn2d) { return wout && (!draw3d || ortho) && !(wide && scn2d); }
+
 /* the scissor of the main target (flush_draw and the native draw): the game scissor in the rotated 240 x 400 buffer */
 static void stage_scissor(void) {
         int left = 240 - gsci_y1;
         int right = 240 - gsci_y0;
         /* F07-3: a 2D or orthographic batch is 1:1 and centered (40 + x). A scissor edge at 0 or 320 reaches the screen edge. A 3D batch scales by 1.25. */
-        int ui = pm_wout && (!nb.draw_3d || ui_ortho);
+        int ui = pm_scissor_ui(pm_wout, nb.draw_3d, ui_ortho, pm_wide, nd_scene2d);
         /* WCLIP1: one x rule for every mode (nd_sci.c). Native uses the clamped edges; wide and Fullscreen use the raw edges. */
         const int mode = pm_stretch ? 2 : pm_wide ? 1 : 0; int top, bottom;
         nd_sci_x(mode ? gsci_wx0 : gsci_x0, gsci_y0, mode ? gsci_wx1 : gsci_x1, gsci_y1, mode, ui, &top, &bottom);
