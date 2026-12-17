@@ -1,7 +1,7 @@
 # Playtest issues (running list; edit in place; delete an item when its fix is merged and the user confirms)
 Format: id | issue | page | state (RUNNING/QUEUED)
 16 WIDE-CHAPTER | New chapter screen stretched to widescreen | MERGED 948a9e7773 (WIDE1B; det 6/6, fps60 12/12, host chapw1 ok). User check: chapter card in wide, element positions (not read by picture). Not in a console build.
-17 WIDE-INTRO | Game intro: background visible, no black letterbox bars in widescreen | row WIDE2 | RUNNING
+17 WIDE-INTRO | Game intro in widescreen: 4:3 picture with black side bars, no wide background | MERGED b1cdf4fb3f (WIDE2E; wide2 ok 18, det 6/6, fps60 12/12). User check: Widescreen intro, strips at picture edges (columns 40-51, 349-359 hold 4:3 window background). Not in a console build.
 18 SEAM | Visible seams between doors and buildings (Koopa Village, Kolorado house nok_02, other places); check the math | SEAM1 findings: decal bias grows as z^2 | QUEUED: oracle picks bias fix
 19 KAMEK | Transparent rectangle around Kamek's attack in intro cutscene | row KAMEK1 | RUNNING
 20 ISK02 | isk_02 background dim wrong; background not shown behind window (older build, unverified on current) | WINDOWS2 + STATELEAK case | RUNNING/QUEUED
