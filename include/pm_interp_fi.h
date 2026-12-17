@@ -28,4 +28,6 @@ extern void pm_anchor_begin_s(const void* key, unsigned idx, int x, int y, int w
 extern unsigned pm_scroll_rec(const void* key, unsigned idx, int s, int t, int ws, int wt);
 extern unsigned nd_scroll_cur; /* INTERP10: the scroll slot of the rectangle being recorded (nd_rec.c) */
 #define PM_ARECT_S(key, idx, x, y, w, h, s, t, ws, wt, stmt) do { nd_scroll_cur = pm_scroll_rec((const void*)(key), (unsigned)(idx), (s), (t), (ws), (wt)); PM_ARECT(key, idx, x, y, w, h, stmt); nd_scroll_cur = 0u; } while (0)
+/* INTERP12: a scroll rectangle without a matrix leaf (the sky, background.c): as PM_ARECT_S, no anchor. stmt is the rectangle calls. */
+#define PM_SCROLL_S(key, idx, s, t, ws, wt, stmt) do { nd_scroll_cur = pm_scroll_rec((const void*)(key), (unsigned)(idx), (s), (t), (ws), (wt)); stmt; nd_scroll_cur = 0u; } while (0)
 #endif

@@ -543,7 +543,7 @@ void nd_rec_texrect(uint32_t w0, uint32_t w1, uint32_t hs, uint32_t hd) {
     uint32_t* p = rec_take(6);
     ndc_n[NDC_TEXRECT]++;
     p[0] = NDC_HDR(NDC_TEXRECT, 2, 0);
-    p[1] = (uint32_t)nd_anchor_mark | (nd_anchor_mark ? nd_scroll_cur << 8 : 0u); /* INTERP3; INTERP10: bits 8.. the scroll slot */
+    p[1] = (uint32_t)nd_anchor_mark | (nd_scroll_cur << 8); /* INTERP3; INTERP10: bits 8.. the scroll slot; INTERP12: also without an anchor */
     p[2] = w0;
     p[3] = w1;
     p[4] = hs;

@@ -334,7 +334,7 @@ void nd_trect_run(const uint32_t* u) {
 
 /* NDR2B, core 1: one texture rectangle: its pso snap and record (nd_dir_rec), then the feed of nd_ds. */
 void nd_trect_rec(const NdTRect* r0) { nd_uq_sync(); /* L1Q1 */ NdPsoN64 pd; uint32_t au[32]; uint32_t* q = au; NdTRect c_ = *r0; const NdTRect* r = &c_; /* NAT5R */
-    if (nd_anchor_mark) c_.pad |= 2u | (nd_scroll_cur << 8); /* INTERP9: the rectangle of an open anchor; INTERP10: bits 8.. its scroll slot */
+    c_.pad |= (nd_anchor_mark ? 2u : 0u) | (nd_scroll_cur << 8); /* INTERP9: the rectangle of an open anchor; INTERP10: bits 8.. its scroll slot; INTERP12: also without an anchor */
     trect_pso(r, &pd); trect_emit(r, &q);
     nd_dir_rec_alt(nd_trect_run, r, sizeof *r / 8u, &pd, (r->pad & 1u) ? nd_ds.w.prim : r->prim, au, (unsigned)(q - au) / 2u); }
 
