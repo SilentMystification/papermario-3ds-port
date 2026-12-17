@@ -7094,6 +7094,21 @@
       ]
     },
     {
+      "name": "kamek_drec",
+      "status": "unverified",
+      "reason": "KAMEK2: drec of the intro Kamek lightning part (snaking_static part draw). Until-line: kamek_lightning part draw (src/effects/snaking_static.c, one line per frame).",
+      "subject": "Intro cutscene, Kamek lightning (PlayEffect EFFECT_LIGHTNING mode 2, hos_05 intro.c:2150). drec of frames 330 to 349: the part draw record (r_atest, r_blend, tile, combine).",
+      "proves": "KAMEK2: dblend (G_AC_DITHER and blend) is set on the real Kamek part draw; template words of the part draw in drec.txt.",
+      "debug": "wide shots shotwin=330:20 loglevel=debug fixedseed fast fs1off det drec=330:20",
+      "until": "kamek_lightning part draw f\\d+",
+      "cap": 15,
+      "deadline": 5,
+      "first_marker": "game mode 1 frame",
+      "expects": "none",
+      "needs_picture": false,
+      "expected_events": []
+    },
+    {
       "name": "intro_native",
       "status": "unverified",
       "reason": "UA10 gate by eye and the log line.",
