@@ -466,7 +466,7 @@ fi
 # S3: PM_ROMPAK=1 (all-in-one): the host packs the user's ROM into $OUT/rompak/rom.pak (rom_pack.py, never committed) and
 # writes $OUT/rompak.stamp (package.sh aio). Otherwise the folder is empty and the stamp is gone (package.sh full).
 if [ "${PM_ROMPAK:-0}" = 1 ]; then
-    mkdir -p "$OUT/rompak"; python3 3ds/tools/rom_pack.py --rom "$ASSET_BASE/ver/us/baserom.z64" --out "$OUT/rompak/rom.pak" || { echo "ROMPAK FAILED" >&2; exit 1; }
+    mkdir -p "$OUT/rompak"; python3 3ds/tools/rom_pack.py --rom "$ASSET_BASE/ver/us/baserom.z64" --out "$OUT/rompak/rom.pak" $([ "${PM_NOASSET:-0}" = 1 ] && echo --fill) || { echo "ROMPAK FAILED" >&2; exit 1; }
     printf 'rom.pak\n' > "$OUT/rompak.stamp"
 else
     mkdir -p "$OUT/rompak"; rm -f "$OUT/rompak/rom.pak" "$OUT/rompak.stamp"

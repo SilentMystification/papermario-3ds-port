@@ -71,6 +71,29 @@ def pack(rom, full, packed, segs, head_bytes, head_fnv):
     return b"".join(bytes(rom[s:s + ln]) for s, ln, _ in segs)
 
 
+def fill_rows(root):
+    """(ROM offset, size, blob offset) of every row of 3ds/src/romfill_tab.c, and the blob size."""
+    with open(os.path.join(root, "3ds/src/romfill_tab.c"), "r") as f:
+        t = f.read()
+    rows = [(int(a, 16), int(b), int(c)) for a, b, c in re.findall(r'\{ "[A-Za-z0-9_]+", 0x([0-9A-Fa-f]+)U, (\d+)U, \d, (\d+)U \}', t)]
+    total = int(re.search(r"pm_romfill_blob_bytes = (\d+)U", t).group(1))
+    return rows, total
+
+
+def fill_blob(rom, rows, total):
+    """The raw ROM bytes of every fill row back to back (lite rom.pak, after the packed image). Checked against the table."""
+    parts = []
+    pos = 0
+    for off, size, blob in rows:
+        if blob != pos or off + size > len(rom):
+            raise ValueError("fill table: row at %06x size %d blob %d does not follow (expected blob %d)" % (off, size, blob, pos))
+        parts.append(bytes(rom[off:off + size]))
+        pos += size
+    if pos != total:
+        raise ValueError("fill table sums to %d, pm_romfill_blob_bytes is %d" % (pos, total))
+    return b"".join(parts)
+
+
 def verify(rom, pak, segs):
     """Return the indexes of the segments whose pak bytes differ from the ROM bytes (empty list: all equal)."""
     return [k for k, (s, ln, po) in enumerate(segs) if rom[s:s + ln] != pak[po:po + ln]]
@@ -145,6 +168,17 @@ def selftest(root):
         print("FAIL rom_pack selftest: gap in keep table accepted"); bad += 1
     except ValueError:
         pass
+    # lite fill blob: seeded rows, the bytes equal the ROM bytes; a gap or a wrong total is refused
+    frows = [(0x100, 32, 0), (0x400, 48, 32), (0x1000, 16, 80)]
+    fb = fill_blob(rom, frows, 96)
+    if fb != bytes(rom[0x100:0x120]) + bytes(rom[0x400:0x430]) + bytes(rom[0x1000:0x1010]):
+        print("FAIL rom_pack selftest: fill blob bytes differ"); bad += 1
+    for name, args in (("gap", (rom, [(0x100, 32, 0), (0x400, 48, 33)], 81)), ("total", (rom, frows, 97))):
+        try:
+            fill_blob(*args)
+            print("FAIL rom_pack selftest: fill %s accepted" % name); bad += 1
+        except ValueError:
+            pass
     # the write path: the file holds the packed bytes and a rerun replaces it
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, "sub", "rom.pak")
@@ -165,6 +199,7 @@ def main(argv):
     ap.add_argument("--rom", default=ROM_SIZE_DEFAULT)
     ap.add_argument("--out", default=OUT_DEFAULT)
     ap.add_argument("--root", default=".")
+    ap.add_argument("--fill", action="store_true", help="lite pak: append the fill blob of 3ds/src/romfill_tab.c (PM_NOASSET build)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args(argv)
     if a.selftest:
@@ -180,6 +215,13 @@ def main(argv):
     if verify(rom, pak, segs):
         print("rom_pack: verify failed", file=sys.stderr)
         return 1
+    if a.fill:
+        rows, total = fill_rows(a.root)
+        try:
+            pak = pak + fill_blob(rom, rows, total)
+        except ValueError as e:
+            print("rom_pack: %s" % e, file=sys.stderr)
+            return 1
     write_atomic(a.out, pak)
     print("rom_pack: wrote %s, %d bytes, %d segments" % (a.out, len(pak), len(segs)))
     return 0
