@@ -5,6 +5,9 @@
 int pm_roomwin_a;
 
 int pm_roomwin_on(int flags, int context, int bgtex) {
+#ifdef RW_SEED_OFF
+    if (flags == 2 && context == 1 && bgtex != 0) return 1; /* seeded fault for the room-off table: an outdoor sky counts as room mode */
+#endif
     return flags == 2 && context == 0 && bgtex != 0;
 }
 
