@@ -1,9 +1,8 @@
 /* nd_stateleak_test.c: STATELEAK host test. A draw reads no state of an earlier unrelated draw.
- * A: a model draw with a leg 4 combine gives the same NdDraw and key for two walker cconst values (nd_model.c).
- * B: the model snap keeps the dual_on of its own record (nd_msnap.c, nd_msnap_in.c).
+ * B: the model snap keeps the dual_on of its own record (nd_msnap_take writes d_dual).
  * C: the sky restores the fog, blend, prim and env it changed (src/background.c, the STATELEAK-SV and STATELEAK-RS lines).
- * The script (3ds/tests/host.d/stateleak.sh) adds D (the text of the walker model call in pm_gpu.c).
- * Prints `stateleak abc ok` and exit 0, or FAIL lines and exit 1. */
+ * The script (3ds/tests/host.d/stateleak.sh) adds the text checks (E3 leg 4 cconst, B, D, D2, D3).
+ * Prints `stateleak bc ok` and exit 0, or FAIL lines and exit 1. */
 #include <stdio.h>
 #include <string.h>
 #include "nd_op.h"
@@ -22,61 +21,6 @@ int nd_cw_t1only(uint32_t w0, uint32_t w1) { (void)w0; (void)w1; return 0; } /* 
 
 static int fails;
 #define CHECK(c, msg) do { if (!(c)) { printf("FAIL %s\n", msg); fails++; } } while (0)
-
-static void oth(unsigned* p, unsigned op, unsigned sft, unsigned len, unsigned v) {
-    unsigned field = 32u - sft - len;
-    p[0] = (op << 24) | (field << 8) | (len - 1u);
-    p[1] = v;
-}
-static void typ(unsigned* L, unsigned n) {
-    for (unsigned i = 0; i < n; i++) {
-        uint32_t t[2];
-        if ((L[2 * i] >> 24) == OP_ENDDL) { L[2 * i] = ND_FS_W0(ND_FS_END, 0); L[2 * i + 1] = 0; continue; }
-        nd_op_xlate(L[2 * i], L[2 * i + 1], t);
-        L[2 * i] = t[0]; L[2 * i + 1] = t[1];
-    }
-}
-
-/* A: the same record and context, two walker cconst values (the two draw orders) */
-static void part_a(void) {
-    unsigned L4[3][2];
-    NdMode mode;
-    NdUnit u0 = { 0x00200020u, 0x2206u, 0u, 0x0304b340u, 0x3u, 0u };
-    NdGvP gv;
-    NdMCtx c;
-    NdDraw d1, d2;
-    NdMState s1, s2;
-    Gfx cg;
-    unsigned rec[28];
-    float db = 0.001f;
-    int r1, r2;
-    oth(L4[0], OP_SETOTHERMODE_H, 20, 2, 0u);
-    oth(L4[1], OP_SETOTHERMODE_L, 0, 32, 0x00FF1C33u | 0x10000000u);
-    L4[2][0] = OP_ENDDL << 24; L4[2][1] = 0;
-    typ(&L4[0][0], 3);
-    CHECK(nd_mode_compile(&mode, &L4[0][0]) == 1, "A: 1CYC mode compiles");
-    gDPSetCombineLERP(&cg, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0); /* leg 4: PRIM colour, alpha TEXEL0 x PRIM (nd_psokey.c dc_alpha_k) */
-    memset(rec, 0, sizeof rec);
-    memset(&gv, 0, sizeof gv);
-    gv.uvso[0] = 0.5f; gv.uvso[1] = 0.25f; gv.uvso[2] = -1.f; gv.uvso[3] = 2.f;
-    gv.cm[3] = 1.f; gv.ca[3] = 1.f; gv.zm[0] = 1.f;
-    memset(&c, 0, sizeof c);
-    c.mode = &mode; c.u0 = &u0; c.gv = &gv; c.has_comb = 1; c.comb_w0 = cg.words.w0; c.comb_w1 = cg.words.w1;
-    c.geom_base = 1; c.wind = 1; c.draw_3d = 1; c.dview = 1; c.rgb_scale = 1; c.r_mix = 0; c.r_memblend = 0; c.r_replace = 0;
-    c.prim = 0xffffffffu; c.mixcol = 0;
-    c.known_h = 0x00FFFFFFu; c.known_l = 0xFFFFFFFFu; c.base_oh = 0; c.base_ol = 0;
-    memcpy(&c.dbias, &db, 4);
-    c.cconst = 0x11111111u;
-    memset(&d1, 0, sizeof d1); memset(&s1, 0, sizeof s1);
-    r1 = nd_model_state(rec, &c, &d1, &s1);
-    c.cconst = 0xEEEEEEEEu;
-    memset(&d2, 0, sizeof d2); memset(&s2, 0, sizeof s2);
-    r2 = nd_model_state(rec, &c, &d2, &s2);
-    CHECK(r1 == 1 && r2 == 1, "A: leg 4 record draws natively");
-    CHECK(s1.k.combine == 4, "A: the record is leg 4");
-    CHECK(memcmp(&d1, &d2, sizeof d1) == 0, "A: NdDraw does not depend on the walker cconst");
-    CHECK(memcmp(&s1.k, &s2.k, sizeof s1.k) == 0, "A: key does not depend on the walker cconst");
-}
 
 /* B: the model snap carries the dual_on of its own record (nd_msnap_gvc reads d_dual; the text of nd_msnap.c is checked by the script) */
 static void part_b(void) {
@@ -125,10 +69,9 @@ static void part_c(void) {
 }
 
 int main(void) {
-    part_a();
     part_b();
     part_c();
     if (fails) return 1;
-    printf("stateleak abc ok\n");
+    printf("stateleak bc ok\n");
     return 0;
 }

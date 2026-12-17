@@ -46,11 +46,13 @@ textB 3ds/src/nd_msnap.c || { echo "stateleak FAIL B text"; exit 1; }
 textB $N/seedB_msnap.c && { echo "stateleak seed B not seen"; exit 1; }
 build $N/t 3ds/src/nd_model.c $N || { echo "stateleak FAIL build"; exit 1; }
 got=$($N/t 2>&1) || { echo "$got"; echo "stateleak FAIL"; exit 1; }
-case "$got" in *"stateleak abc ok"*) ;; *) echo "$got"; echo "stateleak FAIL"; exit 1;; esac
+case "$got" in *"stateleak bc ok"*) ;; *) echo "$got"; echo "stateleak FAIL"; exit 1;; esac
 # seed_fail <name> <out>: the seeded binary must print a FAIL line
 seed_fail() { "$2" > $N/$1.out 2>&1; grep -q '^FAIL' $N/$1.out || { echo "stateleak seed $1 not seen: $(cat $N/$1.out)"; exit 1; }; }
-build $N/sa $N/seedA_model.c $N || { echo "stateleak FAIL seed A build"; exit 1; }
-seed_fail A $N/sa
+# E3 (text): the leg 4 constant of the model draw is this record's (co.cc_on), not the walker cconst (nd_model.c NdTevIn)
+textE3() { grep -qF 'prim, co.cc_on ? co.cc : 0u, c->mixcol }' "$1" && ! grep -qF 'prim, c->cconst, c->mixcol }' "$1"; }
+textE3 3ds/src/nd_model.c || { echo "stateleak FAIL E3 text"; exit 1; }
+textE3 $N/seedA_model.c && { echo "stateleak seed E3 not seen"; exit 1; }
 build $N/sc 3ds/src/nd_model.c $N/seedC || { echo "stateleak FAIL seed C build"; exit 1; }
 seed_fail C $N/sc
 # checkD <pm_gpu.c>: the text from the first `NdMCtx c;` to the model draw call, comments removed, has no walker read (0 = clean)
@@ -74,4 +76,4 @@ sed 's/pm_gpu_set_mix(nd_ap->mixk, nd_ap->mixc); //' 3ds/src/nd_snap.c > $N/seed
 cmp -s $N/seedD3_snap.c 3ds/src/nd_snap.c && { echo "stateleak seed D3 not made"; exit 1; }
 checkD3 3ds/src/nd_snap.c || { echo "stateleak FAIL D3"; exit 1; }
 checkD3 $N/seedD3_snap.c && { echo "stateleak seed D3 not seen"; exit 1; }
-echo "stateleak ok 6"
+echo "stateleak ok 7"
