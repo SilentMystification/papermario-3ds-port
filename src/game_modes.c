@@ -1,4 +1,5 @@
 #include "game_modes.h"
+#include "pm_intro_bars.h" /* WIDE2E: pm_intro_aspect */
 #include <string.h>
 
 s32 D_80077420[] = {
@@ -275,8 +276,8 @@ static s32 is_chapter_map(void) {
 void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch) {
     extern int pm_wide_cfg, pm_stretch_cfg;
     s32 n43;
-    if (mode == GAME_MODE_INTRO) { /* WIDEINTRO: Widescreen follows the setting; Native and Fullscreen keep 0 1 (UA10) */
-        *wide = pm_wide_cfg; *stretch = !*wide;
+    if (mode == GAME_MODE_INTRO) { /* WIDE2E: the intro is 4:3: Widescreen shows the Native picture (wide 0, stretch 0) with side bars; Native and Fullscreen keep 0 1 (UA10) */
+        pm_intro_aspect(pm_wide_cfg, wide, stretch);
         return;
     }
     /* WIDEINTRO: logos, title, demo and attract loop follow the user setting (wide or Fullscreen out path); file select, language select and the chapter screen keep 4:3 (F07-5, WIDE3) */
