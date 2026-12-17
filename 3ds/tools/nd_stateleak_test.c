@@ -55,7 +55,7 @@ static void part_a(void) {
     L4[2][0] = OP_ENDDL << 24; L4[2][1] = 0;
     typ(&L4[0][0], 3);
     CHECK(nd_mode_compile(&mode, &L4[0][0]) == 1, "A: 1CYC mode compiles");
-    gDPSetCombineMode(&cg, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPSetCombineLERP(&cg, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0); /* leg 4: PRIM colour, alpha TEXEL0 x PRIM (nd_psokey.c dc_alpha_k) */
     memset(rec, 0, sizeof rec);
     memset(&gv, 0, sizeof gv);
     gv.uvso[0] = 0.5f; gv.uvso[1] = 0.25f; gv.uvso[2] = -1.f; gv.uvso[3] = 2.f;
@@ -73,7 +73,6 @@ static void part_a(void) {
     memset(&d2, 0, sizeof d2); memset(&s2, 0, sizeof s2);
     r2 = nd_model_state(rec, &c, &d2, &s2);
     CHECK(r1 == 1 && r2 == 1, "A: leg 4 record draws natively");
-    printf("stateleak A combine %d why %d\n", s1.k.combine, s1.why); fflush(stdout);
     CHECK(s1.k.combine == 4, "A: the record is leg 4");
     CHECK(memcmp(&d1, &d2, sizeof d1) == 0, "A: NdDraw does not depend on the walker cconst");
     CHECK(memcmp(&s1.k, &s2.k, sizeof s1.k) == 0, "A: key does not depend on the walker cconst");
@@ -107,19 +106,16 @@ static void part_c(void) {
         NdMSnap m;
         int bgMix = bg_mix, bgRemap = bg_remap;
         memset(&nd_ds, 0, sizeof nd_ds);
-        printf("stateleak C step %u pre\n", step); fflush(stdout);
         nd_ds_apply(&nd_ds, ND_FS_W0(ND_FS_FOG, 0u), pre_f);
         nd_ds_apply(&nd_ds, ND_FS_W0(ND_FS_BLEND, 0u), pre_b);
         nd_ds_apply(&nd_ds, ND_FS_W0(ND_FS_PRIM, lod_pre), pre_p);
         nd_ds_apply(&nd_ds, ND_FS_W0(ND_FS_ENV, 0u), pre_e);
-        printf("stateleak C step %u sky\n", step); fflush(stdout);
         {
 #include "sv.inc"
             if (bgMix) { nd_nr(ND_FS_W0(ND_FS_FOG, 0u), ND_NR_RGBA(a, a, a, 255u)); nd_nr(ND_FS_W0(ND_FS_BLEND, 0u), ND_NR_RGBA(a, a, a, 255u)); }
             if (bgRemap) { nd_nr(ND_FS_W0(ND_FS_PRIM, 0u), ND_NR_RGBA(0, 0, a, 255u)); nd_nr(ND_FS_W0(ND_FS_ENV, 0u), ND_NR_RGBA(a, 0, 0, 255u)); }
 #include "rs.inc"
         }
-        printf("stateleak C step %u take\n", step); fflush(stdout);
         nd_msnap_take(&nd_ds, &m);
         CHECK(m.fogc == pre_f, "C: fog colour restored after the sky");
         CHECK(m.blendc == pre_b, "C: blend colour restored after the sky");
@@ -129,11 +125,8 @@ static void part_c(void) {
 }
 
 int main(void) {
-    printf("stateleak part A\n"); fflush(stdout);
     part_a();
-    printf("stateleak part B\n"); fflush(stdout);
     part_b();
-    printf("stateleak part C\n"); fflush(stdout);
     part_c();
     if (fails) return 1;
     printf("stateleak abc ok\n");

@@ -62,4 +62,16 @@ checkD() {
 }
 checkD 3ds/src/pm_gpu.c || { echo "stateleak FAIL D"; exit 1; }
 checkD $N/seedD_pm_gpu.c && { echo "stateleak seed D not seen"; exit 1; }
-echo "stateleak ok 4"
+# D2 (text): the sprite rgb scale of pm_gpu.c reads its own gv boost, not the walker's rgb_scale (E7)
+checkD2() { grep -qF '(gv.boost ? 2 : 1);' "$1" && ! grep -qF ': rgb_scale;' "$1"; }
+sed 's/(gv\.boost ? 2 : 1);/rgb_scale;/' 3ds/src/pm_gpu.c > $N/seedD2_pm_gpu.c
+cmp -s $N/seedD2_pm_gpu.c 3ds/src/pm_gpu.c && { echo "stateleak seed D2 not made"; exit 1; }
+checkD2 3ds/src/pm_gpu.c || { echo "stateleak FAIL D2"; exit 1; }
+checkD2 $N/seedD2_pm_gpu.c && { echo "stateleak seed D2 not seen"; exit 1; }
+# D3 (text): the sky-less render sync skip of nd_snap.c keeps the mix (E6)
+checkD3() { grep -qF 'pm_gpu_set_mix(nd_ap->mixk, nd_ap->mixc); nd_c0w &= ~2u; return; }' "$1"; }
+sed 's/pm_gpu_set_mix(nd_ap->mixk, nd_ap->mixc); //' 3ds/src/nd_snap.c > $N/seedD3_snap.c
+cmp -s $N/seedD3_snap.c 3ds/src/nd_snap.c && { echo "stateleak seed D3 not made"; exit 1; }
+checkD3 3ds/src/nd_snap.c || { echo "stateleak FAIL D3"; exit 1; }
+checkD3 $N/seedD3_snap.c && { echo "stateleak seed D3 not seen"; exit 1; }
+echo "stateleak ok 6"
