@@ -86,7 +86,7 @@ sample has one row per window (win "f<frame> w<size>"; ts is the run wall time; 
 a window count and no window records (imported history) gets one row with win "agg" and extra_json agg_windows = count.
 Gate: {metric, op, value} or {metric, op, ref: baseline}. The baseline is the earliest run of the bench with that metric.
 """
-import argparse, collections, concurrent.futures, csv, datetime, hashlib, io, json, os, re, shutil, sqlite3, struct, subprocess, sys, tarfile, time, zlib
+import argparse, collections, concurrent.futures, csv, datetime, hashlib, io, json, os, re, shutil, sqlite3, struct, subprocess, sys, tarfile, time, uuid, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -1134,6 +1134,7 @@ def linux_azt_run(names, row, lane, speed, env):
         ld.mkdir(parents=True, exist_ok=True)
         if log.exists():
             shutil.copy2(log, ld / (name + ".txt"))
+        keep_stale_run(slot, text, row, name)  # BASE3: before the ingest and the cleanup remove the run folder
         print("SHOTS: %d from this run" % len(full))
         ia = [sys.executable, str(HERE / "bench.py"), "ingest-last", "--log", str(log), "--scenario", name, "--row", row, "--rc", str(rc),
               "--shots", str(arch), "--speed", "turbo" if "-F" in rargs else "normal", "--warm", "1"]
@@ -1411,6 +1412,27 @@ def retry_needed(rec, prev):  # TOOLDET7: rec is a new run (not prev, by log_pat
 
 def shot_stale_seqs(text):  # TOOLDET11: the seq of each "shot stale" line of a run log (the diag of pm_gpu.c dump_shot: an equal readback while the frame drew)
     return [int(m.group(1)) for m in (re.search(r"shot stale .* seq (\d+)", ln) for ln in text.splitlines()) if m]
+
+
+# BASE3 (STALEKEEP): a run whose log has a "shot stale" line keeps its folder (game output and shots) before ingest and the
+# cleanup remove it. The kept folder is <STALE_DIR>/<ts>/ with the run folder under run/ and info.txt (row, scenario, seqs).
+STALE_DIR = Path(os.environ.get("PM_STALE_DIR") or "/home/andrew/Documents/GitHub/papermario-3ds-port/build3ds/out/stale_logs")
+
+
+def keep_stale_run(slot, text, row, scenario, stale_dir=None):
+    """Copies the run folder slot to <stale_dir>/<ts>/run when text has a "shot stale" line. Returns the kept folder, or None."""
+    if "shot stale" not in text:
+        return None
+    root = Path(stale_dir) if stale_dir else STALE_DIR
+    ts = time.strftime("%Y%m%d_%H%M%S") + "_%d_%s" % (os.getpid(), uuid.uuid4().hex[:8])
+    dst = root / ts
+    dst.mkdir(parents=True, exist_ok=True)
+    if slot.is_dir():
+        shutil.copytree(slot, dst / "run", dirs_exist_ok=True)
+    seqs = ",".join(str(x) for x in shot_stale_seqs(text))
+    (dst / "info.txt").write_text("row %s\nscenario %s\nstale seqs %s\nsource %s\n" % (row, scenario, seqs, slot), encoding="utf-8")
+    print("STALE: run kept at %s (stale seqs %s)" % (dst, seqs), file=sys.stderr)
+    return dst
 
 
 def cmd_run_once(a):
