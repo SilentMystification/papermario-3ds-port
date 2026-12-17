@@ -8,7 +8,7 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 21 MENUMEM | Bottom-screen menu: Select reopens on parent tab (Debug, cursor on Warp area), not inside the submenu; each submenu keeps its last row | 3ds/src/pm_options_ui.c:169 | QUEUED
 22 INTERP10 | Everything that moves must be interpolated at 60 fps (texture scroll, msg bg, tattle bg, strip overlays) | row INTERP10 | RUNNING
 23 STATELEAK | Class fix for dimming: walker state leaks into replay draws (8 sites, E1-E7) | ws_STATELEAK.md | QUEUED: Haiku coder next
-24 SELECTDIM | Select menu (pause/options) must dim the game screen as well as grey it | not started | QUEUED: Haiku coder, find where the select menu greys the screen and add the dim
+24 SELECTDIM | Select menu (pause/options) grey screen: user says it may already dim. Unverified | read the code first (pm_options_ui.c and the grey path); fix only if no dim | QUEUED: Haiku coder reads the code
 1 FADE | Level fades wrong: background doors do not fade (seen in many places). Find root cause and the same class (other background faults). Includes: Toad Town sewers background dims on item use, item block hit, and randomly while moving | ws_FADE.md | MERGED (6e73e8b8b3), in the N3DS build pushed 11:31. User check: door backgrounds fade, house background black, cutscene dims. No Azahar compare (base noise).
 2 FIREFX3 | kkj_27 peach castle tunnel: candle flames missing (similar to Dry Dry Ruins fire). Open branch FIREFX2 | ws_FIREFX3.md | FIREFX5 DONE (e463a3c1ed): the candle record was refused by nd_r11_op (TEXTURE, GEOM ops) so nothing drew; host test pass, spot_mac01_det 6/6 equal; merging. User check: kkj_27 candle flames lit
 
