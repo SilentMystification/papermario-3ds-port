@@ -1760,13 +1760,17 @@ def stored_why(commit, bench):
     return ""
 
 
-def stored(commit, bench):
+def stored(commit, bench, drop=False):
     """True when the store holds the shots of bench at commit for the inputs of now. Cache safety: meta.json holds the content
-    key (shots_key) and the sha1 of every stored file; every use checks both, and a failed entry is removed."""
+    key (shots_key) and the sha1 of every stored file; every use checks both. TOOLDET10: a failed entry is removed only when the
+    caller writes the base (drop=True: bench.py base and the base fill). cmp and the checks only report it and keep it."""
     why = stored_why(commit, bench)
     if why and why != "missing":
-        print("base %s at %s: %s" % (bench, commit[:9], why))
-        drop_stored(commit, bench)
+        if drop:
+            print("base %s at %s: %s" % (bench, commit[:9], why))
+            drop_stored(commit, bench)
+        else:
+            print("base %s at %s: %s (kept: only bench.py base replaces a base)" % (bench, commit[:9], why.split(":")[0]))
     return not why
 
 
@@ -2396,7 +2400,7 @@ def base_build_run(bds, commit, row):
         print("base %s: lock still held after 40 min. Nothing stored." % short)
         return 6
     try:
-        if all(stored(commit, bd["name"]) for bd in bds):
+        if all(stored(commit, bd["name"], drop=True) for bd in bds):  # TOOLDET10: the base command writes the base
             print("base stored by another run: %s" % short)
             return 0
         try:
@@ -2602,7 +2606,7 @@ def base_check_shots(a, live, random):
     drop_stored(commit, b)
     try:
         rc = base_build_run([bench_def(b)], commit, a.row)
-        new = rc == 0 and stored(commit, b)
+        new = rc == 0 and stored(commit, b, drop=True)
         diff = shots_diff(str(keep), str(old)) if new else "the new run was not stored (rc %d)" % rc
         if not new and RESTORE_KEPT:  # BASEKEEP2: the checked entry was valid: it goes back (RESTORE_KEPT False is the seeded fault)
             shutil.rmtree(old, ignore_errors=True)
@@ -2673,7 +2677,7 @@ def cmd_base(a):
         return 5
     todo = []
     for bd in bds:
-        if stored(commit, bd["name"]) or base_alias(commit, bd["name"]):  # BASEREUSE: an alias copy counts as stored
+        if stored(commit, bd["name"], drop=True) or base_alias(commit, bd["name"]):  # BASEREUSE: an alias copy counts as stored
             n = len(shot_names(store_root() / commit / bd["name"]))
             print("base %s at %s: stored, %d shots at %s. No build, no run." % (bd["name"], commit[:9], n, store_root() / commit / bd["name"]))
         else:
@@ -2705,7 +2709,7 @@ def base_fill(a):
             print("base --fill: build3ds/pm_3ds.3dsx is build %d git %s, main HEAD is %s, and %s. Nothing was run." % (bld, hcommit, head[:9], stale))
             return 5
         print("base --fill: build %d git %s has the build inputs of HEAD %s (same build key): stored under HEAD." % (bld, hcommit, head[:9]))
-    todo = [n for n in BASE_FILL if not stored(head, n)]
+    todo = [n for n in BASE_FILL if not stored(head, n, drop=True)]
     if not todo:
         print("base --fill: the %d standard stores are at %s already. No run." % (len(BASE_FILL), head[:9]))
         return 0
@@ -2973,6 +2977,8 @@ def cmd_ingest_last(a):
     shot = a.shots or str(SHOTS / s / (os.environ.get("PM_LANE") or "main"))  # SHOTLANE: per scenario and build
     ingest_fhash(bd, p, shot)  # FRAMEHASH4: before snap_shots, so the base copy holds fhash.txt
     shot = snap_shots(shot, s, p) or shot  # BASEVERIFY: a base list's run keeps its own shot copy (PM_BASE_SNAP)
+    if Path(shot).is_dir() and shot_names(Path(shot)):  # TOOLDET10: this run's log beside its shots: frozen() and shot_zero_lines read it (the lane log and azt/logs are not this run's later)
+        shutil.copy2(p, str(shot) + ".log")
     dv = os.environ.get("PM_BENCH_DIRTY")
     lb, _ = log_build(text)
     if a.build is not None and lb is not None and lb != a.build:  # BF-4: the boot line is not the build that was run
