@@ -725,6 +725,12 @@ unsigned pm_mq_run; static unsigned mq_b[5], mq_why[8], mq_hits, mq_draws, mq_ba
 static int mq_moved(void) { u32 *cb, sz, off; GPUCMD_GetBuffer(&cb, &sz, &off); return cb != mq_cb || off != mq_off; } /* L1C0A: words since the last hit */ static void mq_mark(void) { u32 sz; GPUCMD_GetBuffer(&mq_cb, &sz, &mq_off); }
 static void mq_drain(void); /* L1C0B */
 void pm_mq_cut_do(unsigned r) { if (mq_moved()) mq_bad++; const unsigned b = 31u - (unsigned)__builtin_clz(pm_mq_run); mq_b[b < 4u ? b : 4u] += pm_mq_run; mq_why[r & 7u]++; mq_drain(); } /* L1C0B */
+/* KAMEK3: arm the draw record window from the game (no drec= switch): frames first .. first+count-1, one window per run. Called once from the effect code. */
+void pm_drec_arm(unsigned first, unsigned count) {
+    if (drec_win == -2) drec_vx = PMDL("drecvx"); /* as drec_begin: the init that reads the switch is skipped once armed */
+    if (drec_win > 0 || count == 0u) return;
+    drec_win = 1; drec_first = first; drec_count = count; drec_step = 1u;
+}
 static __attribute__((cold, noinline)) void drec_begin(void) { /* per frame, from pm_gpu_begin_w */
     if (drec_win == -2) {
         drec_vx = PMDL("drecvx"); /* CRK2 */

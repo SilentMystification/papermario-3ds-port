@@ -192,6 +192,7 @@ void snaking_static_appendGfx(void* effect) {
 
     NdParts pb;
     { static unsigned kl_frame = ~0u; if (pm_frame_count() != kl_frame) { kl_frame = pm_frame_count(); pm_log_d("kamek_lightning part draw f%u", kl_frame); } } /* KAMEK2: the until-line of the drec run (one line per frame) */
+    { static int kl_armed; if (!kl_armed) { kl_armed = 1; extern void pm_drec_arm(unsigned first, unsigned count); pm_drec_arm(pm_frame_count() + 1u, 20u); } } /* KAMEK3: the drec window of 20 frames from the next frame */
     nd_parts_begin(&pb, 4, 1);
     data++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, data++) {
