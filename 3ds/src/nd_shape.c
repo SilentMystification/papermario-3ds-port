@@ -431,6 +431,7 @@ __attribute__((noinline)) int dlc_seg(const unsigned short* idx, unsigned nt, un
     const unsigned char sn = nd_snap_arm; /* NCONV1D2: the snap steps of draw_tri (nd_geom.c). BOX1: also with nd_ls_on 0 (a device record range: its own armed tri snap, as draw_tri takes it) */
     if (sn && ep_epoch == gv_epoch && nd_snap_bnew(nd_ep_bs)) gv_epoch++;
     nd_snap_rpend = nd_ls_on | sn; if (sn) { nd_snapchk_tri(); if (ep_epoch == gv_epoch) nd_snap_rpend = 0; }
+    if (!sn && !nd_ls_on && ep_epoch != gv_epoch) { extern void nd_seg_render(const NdGs*); nd_seg_render(nd_gs); } /* WINDOWS5: no snap armed: the list's walker state (not the last snap) */
     if (ep_epoch != gv_epoch) gv_epoch_enter();
     nd_snap_rpend = 0; /* NCONV1D2 */
     dbg_seg = 0;
