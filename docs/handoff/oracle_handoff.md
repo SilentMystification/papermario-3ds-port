@@ -1,5 +1,5 @@
 # Oracle handoff (edit in place; a fresh oracle reads this, then CLAUDE.md and .claude/agents/oracle.md)
-State: main 0b7345f14b. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
+State: main a8bd39fb11. Queue: the orchestrator holds it (playtest list commits). Pages: `ls docs/handoff/ws_*.md`.
 ## Goal
 - User faults from the playtest list (verify_list.md), then static RAM margin, then perf.
 - User rules: the proof is the code read plus host unit tests (nd_host) with a seeded fault. Azahar only gates a finished fix, never diagnoses.
@@ -14,12 +14,16 @@ State: main 0b7345f14b. Queue: the orchestrator holds it (playtest list commits)
 2. Pages committed: INTERP9 (gMatrixListPos reset in gfx_task_background), TOOLDET6/7/7B merged (frozen or zero shot = tool fault, retry).
    SEWERFIX merged (adeed674b7). WINDOWS (a6c858a7e3, Sonnet): glass-only depth pass + ZS_PRIM black fill, ROM reader scripts
    in the session scratchpad (copy to 3ds/tools/rom_shape/). FLICKER3 (0b7345f14b, Haiku): bricks = t1only leak, gate flk3.py.
-   MENULAG3 (eye-independent off pass skip) is open.
+   MENULAG3 (eye-independent off pass skip) is open. STATELEAK (a8bd39fb11, Haiku): 8 ranked walker-state leaks into native draws,
+   7 local edits, order-independence host test. FLICKER3C: flk3 FAIL was a predicate fault (04440ee3 alpha reads texture 1); next = drec step 1, flk4.py.
+   isk_02 (user): no dim writer and no fog in area_isk except isk_16 (FACT grep). No window model (no rm 0x0D, no window texture; ROM tree).
+   With tint NONE and shroud 0 the sky sets no colour (background.c:214-216), so the window fault is not the sticky cause: WINDOWS2.
    User decisions: FLICKER3 (model and rate), WINDOWS (map name).
 3. Merge FADE2 (5203f0ebf0) first: DIMBG and WINDOWS depend on it. Delete branch FIREFX3 (probes only). Do not merge FLICKER2 (void benches)
    or INTERP (5dc3b091cf).
 ## Design facts (FACT code read)
 - A model record that model_draw refuses (why codes, nd_model.c:344-346) draws nothing: nd_recs.c:254-271 has no walker geometry fallback.
+- Leaks hide from any walker-vs-native compare that runs the walker for the same record first (its globals then equal the record's).
 - ndmcheck is void: with it on, nd_recs.c:254 only builds (emit 0). No draw, no ndm_cmp. Never gate with it.
 - 60 fps: pm_main.c:793 sets iskip unless `det`, and pm_nusys.c:171 then skips pm_interp_lerp. A 60 fps scenario needs `det`.
 - Sky: background.c:190-280 picks one tint state per frame from ShroudTintAmt, the bg tint mode, remap params and backgroundDarkness.

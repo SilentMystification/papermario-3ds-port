@@ -1,4 +1,4 @@
-Model: Haiku (no game code edit: the fix is the SEWERFIX edit. One gate script, one scenario, 1 Azahar run).
+Model: Haiku (one debug tool line, one script, one scenario, 1 Azahar run).
 # FLICKER3: tik_01 brick flicker (1x1 and 2x2 bricks). Branch from main (SEWERFIX is merged: adeed674b7).
 ## The panner is not the cause (FACT, code and ROM read)
 - The panner runs on misu only (tik_01.inc.c EVS_PreBattle). misu is the water (tik_t_taki7tif, render mode 0x11), not a brick.
@@ -15,15 +15,20 @@ Model: Haiku (no game code edit: the fix is the SEWERFIX edit. One gate script, 
   the bricks as main x aux or as main x main. That gives two brick patterns in turn.
 - The SEWERFIX edit on main (pm_gpu.c:4302-4304, nd_cw_t1only of the record's own words) removes it at both rates. Its host test
   sewerfix.sh (with seed) covers the edit. No new code edit here.
-## Gate (0 builds besides the first, 1 run)
-1. Write build3ds/out/flk3.py: it reads drec.txt with `frame <F>` lines (drec step > 1, pm_gpu.c:737). For each draw with
-   two `t` lines of different hashes, key = (t 0 hash, t 1 hash). PASS when each key has one identical r 0c0 line in every frame
-   and that line has a source nibble 4 (texture 1). FAIL prints the key and the differing lines. No 2-texture draw: FAIL (tool).
-2. Self-test, no run: write a 2-frame drec text with one key. Same r 0c0 03340334 in both: PASS. 03330333 in frame 2: FAIL.
-3. Add scenario and bench flk_tik_btl_det in one commit: debug `warp=tik_01:0 battle=BTL_TIK2_FORMATION_01:BTL_TIK2_STAGE_00
-   battlef=30 det loglevel=debug drec=200:6:10`, until `drec frame 250 seq`, cap 25 (BTL_TIK2_STAGE_00 = tik_01: tik2/area.c:29, :35).
-4. Run it once with PM_ROW=FLICKER3 PM_LANE=FLICKER3. Run flk3.py on its drec.txt. It must print PASS.
+## Result of row FLICKER3B (FACT: tip b4e78aa211, drec frames 200-250 step 10, flk3_result.txt)
+- 3 keys: r 0c0 03340334 in all 6 frames. Key (3fca10a104e52b6f, 079cd6eadd93b53b): 04440ee3 in all 6 frames.
+- 04440ee3 is stable and intended: RGB = texture 0 x constant (0c2 func 1, 0c3 ffd9e6e6), alpha = texture 1 (alpha nibbles 4).
+  It is a 2-triangle quad, no depth test (r 107 00000f60), alpha blend (r 101 76760000), unit 1 IA4 16x32. Not a brick.
+- flk3.py read only the RGB half. Its FAIL is a predicate fault. A source nibble 4 in either half is correct. No leak in this window.
+## Next step: find the draws that change between consecutive frames (row FLICKER3C, from b4e78aa211, Haiku)
+1. Tool fix: pm_gpu.c:737 `drec_step > 1u` becomes `(drec_step > 1u || drec_count > 1u)`. Readers accept the frame line
+   (drec_state.py:41, seedprobe.py:73). Note it in the commit.
+2. Write build3ds/out/flk4.py. Key = (t 0 hash, t 1 hash, i hash). For each pair of consecutive frames print each key that
+   appears in one frame only, and each key whose r lines (0c0-0fd, 082-096, 101-107) or t hashes differ. Print `flk4 keys <n>`.
+3. Self-test, no run: a 3-frame text. One key drops in frame 2: listed. One r 0c3 change in frame 3: listed. No change: `flk4 keys 0`.
+4. Add scenario flk_tik_btl_det1 and its bench in one commit: the flk_tik_btl_det line with `drec=240:40:1`, until
+   `drec frame 279 seq`, cap 25. Run it once (PM_ROW=FLICKER3C). Run flk4.py on its drec.txt.
 ## Stop and hand back
-- A fail of steps 1-4: stop. Hand back the output path and its last 20 lines. A FAIL in step 4 means a second leak path.
-- PASS: commit the scenario, bench and run records, delete this page in that commit. Hand back the hash, the self-test lines and
-  the flk3.py line. Then the orchestrator puts a user check on verify_list.md (tik_01 battle bricks steady, 30 and 60 fps).
+- A tool fault or a failed self-test: stop. Hand back the output path and its last 20 lines.
+- Else commit the tool fix, scenario, bench, runs and flk4.py output (build3ds/out). Hand back the hash and the flk4 list
+  (key, frames, changed lines). The oracle reads the list. Do not diagnose it. Do not delete this page.
