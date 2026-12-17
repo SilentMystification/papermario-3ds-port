@@ -191,7 +191,7 @@ void nd_snapcp_run(const uint32_t* rec) { if (__builtin_expect(pm_drec_now(), 0)
 void nd_snap_render(void) { /* NDR0F2: the render state and mix of the armed snapshot, at the triangle epoch (nd_geom.c gv_epoch_enter) */
     const unsigned sg = nd_ap->oml ^ (nd_ap->in.omode_h * 2654435761u) ^ nd_ap->geom ^ (unsigned)nd_ap->role;
     nd_snap_rpend = 0; /* DEL3A: the rnd compare is deleted */
-    if (nd_sr_same(sg)) { nd_c0w &= ~2u; return; } /* NAT1B */
+    if (nd_sr_same(sg)) { void pm_gpu_set_mix(int on, unsigned rgba); pm_gpu_set_mix(nd_ap->mixk, nd_ap->mixc); nd_c0w &= ~2u; return; } /* NAT1B; STATELEAK: the mix is part of the state the draw reads, the skip keeps only the render state */
     nd_render_apply(&nd_ap->rs, nd_ap->mixk, nd_ap->mixc, nd_ap->in.omode_h, nd_ap->oml, sg);
     nd_c0w &= ~2u; /* NAT1B */
 }

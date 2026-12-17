@@ -392,7 +392,7 @@ static int nd_model_state_in(const uint32_t* rec, const NdMCtx* c, NdDraw* d, Nd
     k.w0 = combine == 8 ? w0 : 0; k.w1 = combine == 8 ? w1 : 0; k.two = combine == 8 ? (uint8_t)two : 0; k.t1only = (uint8_t)(t1n ? c->t1only : 0);
     int id = nd_tmpl_build(&k);
     if (id < 0) return (st->why = 7, 0);
-    NdTevIn ti = { &k, combine == 8 ? &co.plan : NULL, prim, c->cconst, c->mixcol };
+    NdTevIn ti = { &k, combine == 8 ? &co.plan : NULL, prim, co.cc_on ? co.cc : 0u, c->mixcol }; /* STATELEAK: the leg 4 constant from this record's combine, not the walker's cconst */
     NdTevOut to;
     nd_tev_build(&ti, &to);
     memset(d, 0, sizeof *d);

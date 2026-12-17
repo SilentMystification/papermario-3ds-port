@@ -4307,17 +4307,17 @@ static int model_draw(const uint32_t* rec, const uint32_t* modew, const uint32_t
     if (r13 && r13cw[3]) c.tss = r13cw[2]; /* MDL-1: the block's G_TEXTURE scale */ /* B9: the list TEXTURE wins; gv per range in nd_model_draw */
     if (ds) { int w = 8, h = 8; while (w < ds->w) w <<= 1; while (h < ds->h) h <<= 1; c.tex_w = w; c.tex_h = h; } /* the size of the record's texture, not the walker-bound slot */
     c.draw_3d = 1; /* S3N-3c: a native batch goes through pm_gpu_grange, which sets draw_3d */
-    c.zmark = gs.r_zmark; c.zn = gs.r_zmark_zn; /* S5-2 (a) */
-    c.dview = dv_mode(); c.r_memblend = r_memblend; c.r_replace = r_replace; /* MERLEE: r_mix and mixcol below, from the record's other mode */
-    c.prim = msw[MSW_PRIM]; c.prim_lod = msw[MSW_PLOD]; c.env = msw[MSW_ENVC]; c.cconst = cconst; /* B9: prim from the bridge state */
+    c.dview = dv_mode(); c.r_memblend = r_memblend; c.r_replace = 0; /* MERLEE: r_mix and mixcol below, from the record's other mode */
+    c.prim = msw[MSW_PRIM]; c.prim_lod = msw[MSW_PLOD]; c.env = msw[MSW_ENVC]; c.cconst = 0u; /* B9: prim from the bridge state */
     { float db = decal_bias(); memcpy(&c.dbias, &db, 4); }
     c.base_oh = ax_ok ? (msw[MSW_OMH] & ~ax.wh) | ax.om_h : msw[MSW_OMH]; c.base_ol = ax_ok ? (msw[MSW_OML] & ~ax.wl) | ax.om_l : msw[MSW_OML]; /* B8; S3L-3: the R13 mode ops first */
     c.known_h = msw[MSW_KH] | (ax_ok ? ax.wh : 0u); c.known_l = msw[MSW_KL] | (ax_ok ? ax.wl : 0u);
     { /* MERLEE: the V06 colour mix (the room shroud, PM_RM_SHROUD) from this record's own other mode (the base, then its list; the shroud word is the last list op, nd_recs.c)
        * and the fog and blend colours rec_apply set. gs.r_mix is the state of the walker's last nd_rnd_sync, not of this record. The F08 fog mix (2) stays the walker's. */
         unsigned mixc; const uint32_t ol_ = *mode_ok ? (c.base_ol & ~mdl_mode.wl) | mdl_mode.om_l : c.base_ol;
-        if (nd_snap_mix(ol_, msw[MSW_FOGC], msw[MSW_BLENDC], pm_nofog, &mixc) == 1) { c.r_mix = 1; c.mixcol = mixc; }
-        else { c.r_mix = gs.r_mix == 2 ? 2 : 0; c.mixcol = r_mixcol; }
+        const uint32_t oh_ = *mode_ok ? (c.base_oh & ~mdl_mode.wh) | mdl_mode.om_h : c.base_oh;
+        const int mk_ = nd_snap_mix(ol_, msw[MSW_FOGC], msw[MSW_BLENDC], pm_nofog, &mixc); c.r_mix = mk_; c.mixcol = mk_ ? mixc : 0u;
+        { extern int nd_zmark_own(uint32_t ol, uint32_t oh, uint32_t prim, float* zn); c.zmark = nd_zmark_own(ol_, oh_, msw[MSW_PRIM], &c.zn); } /* STATELEAK: the zmark of this record's own words */
     }
     /* PM5-3: the normal rows of the walker's matrix (gm_nrm: model view rows 0 to 2, w 0) for a lit or fogged range */
     c.nrm_ok = gv5_on; for (int r_ = 0; r_ < 3; r_++) { c.nrm5[r_][0] = nd_mv[nd_mv_sp][r_][0]; c.nrm5[r_][1] = nd_mv[nd_mv_sp][r_][1]; c.nrm5[r_][2] = nd_mv[nd_mv_sp][r_][2]; c.nrm5[r_][3] = 0.f; }
@@ -4999,7 +4999,7 @@ int pm_gpu_spr_build(const uint32_t* rec, NdDraw* n, NdMState* st, float pal0[16
     NdMCtx c;
     memset(&c, 0, sizeof c);
     c.mode = &mode; c.u0 = (tex || shaded) ? &un : NULL; c.i8_0 = 0; c.gv = &gv;
-    c.rgb_scale = shaded ? (dual_boost_on() ? 2 : 1) : rgb_scale; /* S4-1 fix 1: the walker's sticky rgb scale (1 or 2, set by pm_gpu_set_rgb_scale) at the batch; the key diff showed rgb_scale 0/1. Shaded: the walker sets 2 under the dual boost, else 1 */
+    c.rgb_scale = shaded ? (dual_boost_on() ? 2 : 1) : (gv.boost ? 2 : 1); /* STATELEAK: the boost of this sprite's own gv, not the walker's sticky scale. S4-1 fix 1: the walker's sticky rgb scale (1 or 2, set by pm_gpu_set_rgb_scale) at the batch; the key diff showed rgb_scale 0/1. Shaded: the walker sets 2 under the dual boost, else 1 */
     c.has_comb = 1; c.comb_w0 = sw_cw0; c.comb_w1 = sw_cw1;
     c.tex_w = tw; c.tex_h = th; c.tss = mode.has_tx ? mode.tw1 : sw_tss;
     c.geom_base = sw_geo; c.wind = gv_wind; c.geom_at_set = 0;

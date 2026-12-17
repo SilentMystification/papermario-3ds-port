@@ -203,6 +203,7 @@ int gv_state_why(int* ct, int* both) { /* NWS4B */
 
 /* the first triangle (or DLC2 range) after a state change */
 extern int nd_dq_on; /* nd_direct.c */
+int nd_zmark_own(uint32_t ol, uint32_t oh, uint32_t prim, float* zn) { const int on = nd_img_role_m(0, ol, oh) == ROLE_DEPTH; *zn = on ? 2.f * depth_of_word(word_5551(prim)) - 1.f : 0.f; return on; } /* STATELEAK: the rule of gv_epoch_enter's zmark on the record's own words (pm_gpu model zmark) */
 void gv_epoch_enter(void) { /* NWS4B */
     ep_flush_stats();
     ep_why = gv_state_why(&ep_ct, &ep_cullboth);

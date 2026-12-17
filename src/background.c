@@ -2,6 +2,7 @@
 #include "model.h"
 #include "gcc/string.h"
 #include "nd_st.h"
+void nd_sky_ds_get(uint32_t o[5]); /* STATELEAK-SV: nd_ds.c (nd_ds.h cannot be included here: it clashes with nusys.h) */
 #include "nd_tx.h"
 
 char gCloudyFlowerFieldsBg[] = "fla_bg";
@@ -303,6 +304,7 @@ void appendGfx_background_texture(void) {
     bgMinY = gGameStatusPtr->backgroundMinY;
     bg_zoom = pm_wide_cam(cam) && bgMinY == 20 && bgMaxY == 200 && bgMaxX == 296;
 
+    uint32_t sv_[5]; void nd_uq_sync(void); nd_uq_sync(); nd_sky_ds_get(sv_); const uint32_t svf = sv_[0], svb = sv_[1], svp = sv_[2], svl = sv_[3], sve = sv_[4]; /* STATELEAK-SV: the sky's fog, blend, prim, env as the record left them */
     nd_pso_cyc(G_CYC_COPY);
     nd_pso_persp(G_TP_NONE);
     nd_pso_lut(G_TT_RGBA16);
@@ -402,6 +404,7 @@ void appendGfx_background_texture(void) {
         nd_pso_cc(G_CC_DECALRGB, G_CC_DECALRGB);
         nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
     }
+    if (bgMix) { nd_nr(ND_FS_W0(ND_FS_FOG, 0u), svf); nd_nr(ND_FS_W0(ND_FS_BLEND, 0u), svb); } if (bgRemap) { nd_nr(ND_FS_W0(ND_FS_PRIM, svl), svp); nd_nr(ND_FS_W0(ND_FS_ENV, 0u), sve); } /* STATELEAK-RS */
 }
 
 void enable_background_wave(void) {
