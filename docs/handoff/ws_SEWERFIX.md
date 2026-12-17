@@ -1,42 +1,38 @@
-Model: Haiku (2 Azahar runs, one copied script, a text compare. No game code edit in part 1).
-# SEWERFIX: the item beside Mario changes the sewer picture (tik_01). Part 1 names the state. Part 2 (the fix) follows.
-## Facts
-- Shot and drec frames are pm_frame_count (pm_gpu.c:2331, :734). The item spawns at game f81 (pm_warp.c:2050, scene frame0 51).
-  f90 is the first shot after the spawn. So the diff starts at once (build3ds/wt/SEWERDIM3/build3ds/out/sewerdim_cmp3.txt).
-- The item puts in the bridge state nd_ds: alpha compare THRESHOLD (item_entity.c:957), TLUT RGBA16 (:966), cycle, persp,
-  detail, lod, filter, convert (:956-965), prim 0,0,0 alpha (sprite_shading.c:431). gfx_init_state resets only geometry,
-  texture, rm, cc and dither (background_gfx.c:27-36). A model record copies prim, env, omode, combine from nd_ds
-  (nd_msnap_in.c:15-16). The native draw reads them (pm_gpu.c:4309). The leaking state: OPEN. Part 1 names it.
-## Part 1 (from 30ad9d6875, SEWERDIM3 tip, which has the sewer scenarios. PM_DEBUG_ADD: bench.py:1016. drec: pm_gpu.c:732-741)
-1. `sh 3ds/tools/wt_new.sh SEWERFIX 30ad9d6875`. Build once. Write build3ds/out/drecins.py from the code below (not committed).
-2. Self-test, no run: copy a drec.txt from any shot folder to X. Copy X to Y and change one `r` line of block 0.
-   `drecins.py X X` prints PASS and `drecins.py X Y` prints FAIL. Else stop and hand back.
-3. With PM_ROW=SEWERFIX PM_LANE=SEWERFIX PM_DEBUG_ADD=drec=90 run `python 3ds/tools/bench.py run sewer_noitem_det --row SEWERFIX
-   --why "SEWERFIX drec f90 no item"`, then the same for sewer_item_det. Copy the drec.txt of each shot folder to
-   build3ds/out/sf_noitem_drec.txt and build3ds/out/sf_item_drec.txt. Run drecins.py on the two > build3ds/out/sf_diag.txt.
-```python
-import sys, difflib
-def blocks(p):  # one string per draw block, the seq left out (the item shifts it)
-    out, cur = [], None
-    for ln in open(p):
-        ln = ln.rstrip("\n")
-        if ln.startswith("draw "): f = ln.split(); cur = ["draw kind %s n %s" % (f[3], f[5])]
-        elif ln == "end" and cur is not None: out.append("\n".join(cur)); cur = None
-        elif cur is not None: cur.append(ln)
-    return out
-a, b = blocks(sys.argv[1]), blocks(sys.argv[2]); bad = 0
-for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-    print("%s base %d-%d row %d-%d" % (op, i1, i2, j1, j2))
-    if op == "equal": continue
-    bad += op != "insert"
-    for k in range(min(max(i2 - i1, j2 - j1), 2)):
-        x = a[i1 + k].split("\n") if i1 + k < i2 else []; y = b[j1 + k].split("\n") if j1 + k < j2 else []
-        print("\n".join(difflib.unified_diff(x, y, "base %d" % (i1 + k), "row %d" % (j1 + k), n=0, lineterm="")))
-print("drecins %s base %d row %d bad %d" % ("FAIL" if bad else "PASS", len(a), len(b), bad)); sys.exit(1 if bad else 0)
+Model: Haiku (one exact edit in pm_gpu.c, one host test, one gate script, 2 Azahar runs).
+# SEWERFIX part 2: a native model draw takes TEXEL1 from the walker's last plan, not from its own combine (sewer dim)
+## Cause (FACT: part 1 drec, build3ds/wt/SEWERFIX/build3ds/out/sf_diag.txt, and code read)
+- Blocks 18, 22, 23 and base 27 (row 28): r 0c0 03340334 becomes 03330333. Stage 0 source 0 changes from texture 1 to texture 0.
+  Op 0c2 = 1 (modulate). So the wall draws tex0 x tex0, not tex0 x tex1: the picture dims. Both units stay bound (t 0 and t 1 equal).
+- pm_gpu.c:4298 sets `c.t1only = (int)plan_k[3]`. plan_k is the key of the walker's last applied plan (pm_gpu.c:4799, nd_comb.c:236).
+  nd_model.c:392 puts it in k.t1only. nd_tmpl.c:436 builds the plan with it. pm_comb.c:43, :57, :72 then rename TEXEL1 to TEXEL0.
+- The item combine PM_CC_WINDOW_5 (macros.h:473, set at sprite_shading.c:434) is TEXEL1 only. Its plan sets plan_k[3] = 1.
+  The value stays until the next plan change. The record's tile bind uses its own words (nd_tex_set.c:31). The TEV does not.
+- The same path runs for every TEXEL1-only walker draw: the item use, the item block hit and the random case. The fix reads the
+  record's own words, so no producer can leak through plan_k[3].
+## Edit (branch SEWERFIX at ea070c1442, worktree build3ds/wt/SEWERFIX. Do not merge main)
+1. pm_gpu.c:4298: delete ` c.t1only = (int)plan_k[3];` from the line. Keep the rest of the line.
+2. Add this block after pm_gpu.c:4301 (`if (r13 && r13cb) {...}`). The words are the ones nd_model.c:350 uses:
+```c
+    { extern int nd_cw_t1only(uint32_t w0, uint32_t w1); /* SEWERFIX: the TEXEL1 rename of this record's own combine, not plan_k[3] */
+      const int lcb = c.mode && c.mode->has_cb; /* nd_model.c:350: the list combine wins */
+      c.t1only = nd_cw_t1only(lcb ? c.mode->cw0 : c.comb_w0, lcb ? c.mode->cw1 : c.comb_w1); }
 ```
-## Stop and hand back (part 1): commit hash, self-test result, the last line and the first 60 lines of sf_diag.txt. Then the
-oracle writes part 2. A = FAIL (a replace op: the item changes a world draw, the diff names the registers). B = PASS (inserts only).
-## Gate of part 2 (1 build, 2 runs. Budget: 4 of 8 starts. Counter: none, a fault fix)
-- `bench.py cmp sewer_noitem_det --row SEWERFIX --commit $(git merge-base HEAD main)`: 30 of 30 equal (no drec switch).
-- sewer_item_det with PM_DEBUG_ADD=drec=90: drecins.py on sf_noitem_drec.txt and the new drec.txt prints PASS: the item adds
-  blocks only, every world block stays byte-equal. Shots f90-f290 are no gate. Seeded fault: part 1 sf_item_drec.txt gives FAIL.
+3. Add 3ds/tests/host.d/sewerfix.sh in the interp9b.sh form. awk on pm_gpu.c gives ok when: no line has `c.t1only = (int)plan_k[3]`,
+   one line has `c.t1only = nd_cw_t1only(`, and that line comes after the line with `c.comb_w0 = combw`. Seed: sed puts
+   `c.t1only = (int)plan_k[3]; ` back before `memcpy(c.uvx` in a copy. The check of the copy must give fail. Print `sewerfix ok`.
+## Not changed (FACT, with reason)
+- Row 28 r 104 00000010 to 00000861 (alpha test on, ref 8). The item sets G_AC_THRESHOLD (item_entity.c:957). A render mode op
+  writes bits 3-31 only (gbi.h:560-562, nd_st.h:18). So the next XLU model gets the alpha compare, as on the N64.
+- Shadow blocks base 34-39 appear byte-equal in the row at 35-40 in another order. The item shadow pair (row 41-42) is new.
+## Gate (1 build, 2 runs. Budget: part 1 used 2, total 4 of 8. Counter: none, a fault fix)
+1. Commit = build, `sh 3ds/tools/nd_host_test.sh` (sewerfix ok), c0gate.
+2. Write build3ds/out/drecmatch.py with the blocks() of drecins.py. Put base blocks in a Counter of the row blocks. missing =
+   base blocks with no equal row block. extra = row blocks left. PASS only when: missing is 1, extra is 4, and the missing block
+   equals one extra block when both drop their `r 104` line. Print missing, extra and PASS or FAIL.
+3. Seeded fault, no run: `drecmatch.py sf_noitem_drec.txt sf_item_drec.txt` (part 1 files) must print FAIL (missing 4).
+4. Run 1: sewer_noitem_det with PM_DEBUG_ADD=drec=90 (PM_ROW and PM_LANE = SEWERFIX). Its drec.txt must be byte-equal (cmp) to
+   build3ds/out/sf_noitem_drec.txt. That base is the part 1 run at the merge-base game code (git diff 30ad9d6875 ea070c1442 -- src 3ds/src is empty).
+5. Run 2: sewer_item_det with PM_DEBUG_ADD=drec=90. `drecmatch.py sf_noitem_drec.txt <its drec.txt>` prints PASS.
+## Stop and hand back
+- A fail of steps 1-5: stop. Hand back the output path and its last 20 lines. Do not change the edit.
+- PASS: commit the runs records, delete this page in the same commit, hand back the commit hash and the 3 gate lines.
