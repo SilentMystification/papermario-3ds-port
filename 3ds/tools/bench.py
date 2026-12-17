@@ -2592,7 +2592,7 @@ def base_check_shots(a, live, random):
     idx = load_index()["commits"]
     # BASEKEEP2: the candidates are read with stored_why (no removal): stored() here removed the entries of row benches (FACT
     # build3ds/out/post_merge_f1216481d1.txt:8978, entself_fx_drec at b514cebcd). CHECK_PURE False is the seeded fault.
-    check = (lambda c, b: not stored_why(c, b)) if CHECK_PURE else stored
+    check = (lambda c, b: not stored_why(c, b)) if CHECK_PURE else (lambda c, b: stored(c, b, drop=True))  # BASECHK: the seeded fault removes as the old check did
     cands = [(c, b) for c in live for b in (idx.get(c) or {}).get("benches", []) if check(c, b)]
     if not cands:
         print("cachecheck shots: no stored bench of a commit with a basebin entry")
