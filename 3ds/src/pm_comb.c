@@ -88,6 +88,7 @@ static int short_step;
 static unsigned char kspec[4][5];
 static int nk, kover;
 static int b_vprim, cb_lock; /* NDR0D: vprim of the running build; the lock of the build statics (core 0 and core 1 build) */
+static int b_dblend; /* KAMEK2: dither + blend draw: the cycle 1 alpha of a TEXEL0 alone is TEXEL0 * TEXEL0 (the expected stochastic weight a * a) */
 /* A derived constant (kind 0: B * C / 2, kind 1: C / 2), one of 4 per plan. */
 static Term kterm(int kind, Term b, Term c) {
     if (nk >= 4) { kover = 1; return TM(TN_X0, 0); }
@@ -363,6 +364,13 @@ static int build(unsigned w0, unsigned w1, int two, int t1only, int lead, PmPlan
             v[c][1][i] = term_a(i, s[c][4 + i], c, t1only);
         }
     }
+    /* KAMEK2: the raw alpha of cycle 1 is TEXEL0 alone (A, B, C G_ACMUX_0 = 7, D G_ACMUX_TEXEL0 = 1): dither + blend takes TEXEL0 * TEXEL0 (A = C = TEXEL0, B = D = 0). Other words keep the lowering. */
+#ifndef COMB_NO_DBLEND /* seeded fault of 3ds/tests/host.d/kamek2.sh */
+    if (b_dblend && s[0][4] == 7 && s[0][5] == 7 && s[0][6] == 7 && s[0][7] == 1) {
+        const Term t0 = term_a(3, 1, 0, t1only);
+        v[0][1][0] = t0; v[0][1][1] = TM(TN_ZERO, 0); v[0][1][2] = t0; v[0][1][3] = TM(TN_ZERO, 0);
+    }
+#endif
     /* B6: PRIM - CENTER (both constants) is one constant PK, B becomes 0. CENTER anywhere else has no source (reason 5). */
     for (int c = 0; c < (two ? 2 : 1); c++)
         if (v[c][0][0].n == TN_PR && v[c][0][1].n == TN_KEY) { v[c][0][0] = TM(TN_PK, 0); v[c][0][1] = TM(TN_ZERO, 0); }
@@ -415,18 +423,21 @@ static int build_lead(unsigned w0, unsigned w1, int two, int t1only, PmPlan* out
     return rc == 4 ? build(w0, w1, two, t1only, 1, out) : rc;
 }
 /* NDR0D: vprim is an argument (the walker's pm_comb_vprim on core 0, the particle flag of the record on core 1). The lock makes the statics one build at a time. */
-__attribute__((cold)) int pm_comb_build_v(unsigned w0, unsigned w1, int two, int t1only, int vprim, PmPlan* out) {
+__attribute__((cold)) int pm_comb_build_dv(unsigned w0, unsigned w1, int two, int t1only, int vprim, int dblend, PmPlan* out) {
     int rc;
     while (__atomic_exchange_n(&cb_lock, 1, __ATOMIC_ACQUIRE)) { }
     b_vprim = vprim;
+    b_dblend = dblend; /* KAMEK2 */
     fold_off = 0;
     short_step = 0;
     rc = build_lead(w0, w1, two, t1only, out);
     if (rc == 1) { short_step = 1; rc = build_lead(w0, w1, two, t1only, out); short_step = 0; }
     if (rc && fold_t[2]) { fold_off = 1; rc = build_lead(w0, w1, two, t1only, out); fold_off = 0; } /* the folded form needs 1 stage more: out of stages or constants, use the plain form */
+    b_dblend = 0;
     __atomic_store_n(&cb_lock, 0, __ATOMIC_RELEASE);
     return rc;
 }
+__attribute__((cold)) int pm_comb_build_v(unsigned w0, unsigned w1, int two, int t1only, int vprim, PmPlan* out) { return pm_comb_build_dv(w0, w1, two, t1only, vprim, 0, out); }
 __attribute__((cold)) int pm_comb_build(unsigned w0, unsigned w1, int two, int t1only, PmPlan* out) { return pm_comb_build_v(w0, w1, two, t1only, pm_comb_vprim, out); }
 
 static unsigned pm_k4;
