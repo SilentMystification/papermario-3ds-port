@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "pm_port.h"
 
@@ -28,9 +29,11 @@ static int tab, home_tab, sel[PM_OPT_SUB + 1], top[PM_OPT_SUB + 1];
 /* MENUMEM: the last row of each submenu, by pm_optui_sub_key (kind and area, pm_options.c). Stored +1, 0 is no memory. RAM only.
  * The row is saved when the cursor leaves the page (move, B, A into a page, Select) and restored when the page is entered. */
 #define SUBMEM_N (23 * 130) /* pm_optui_sub_key: kind 0 to 22, 130 areas each */
-static int sub_mem[SUBMEM_N];
+static uint8_t sub_mem[SUBMEM_N]; /* one byte per key (2990 bytes): the row +1, a row above 254 is stored as 255 (saturates, never wraps) */
 int pm_optui_sub_key(void);
-static void sub_mem_save(void) { if (tab == PM_OPT_SUB) sub_mem[pm_optui_sub_key()] = sel[PM_OPT_SUB] + 1; }
+static void sub_mem_save(void) {
+    if (tab == PM_OPT_SUB) { int v = sel[PM_OPT_SUB] + 1; sub_mem[pm_optui_sub_key()] = (uint8_t)(v > 255 ? 255 : v); }
+}
 static void sub_mem_enter(void) { /* the page is entered: its last row, else row 0 */
     int m = sub_mem[pm_optui_sub_key()], n = pm_optui_rows(PM_OPT_SUB, MODE);
     sel[PM_OPT_SUB] = m > 0 && m <= n ? m - 1 : 0; top[PM_OPT_SUB] = 0;

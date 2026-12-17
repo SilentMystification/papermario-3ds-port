@@ -106,6 +106,14 @@ int main(void) {
     CHECK(tab == PM_OPT_SUB && fk_kind == 14, "Logging page entered");
     pm_menu_key(KEY_SELECT);
     CHECK(pm_menu_open == 0 && tab == 2 && sel[2] == 2, "Select from Logging lands on the Logging entry");
-    printf("menumem OK parent tab and entry kept on close, submenu rows restored\n");
+    /* MENUMEM byte table: a row above 254 saturates (stored 255), it never wraps to a small row */
+    tab = PM_OPT_SUB; sel[PM_OPT_SUB] = 300; sub_mem_save();
+    CHECK(sub_mem[pm_optui_sub_key()] == 255, "row 300 saturates to 255");
+    sel[PM_OPT_SUB] = 254; sub_mem_save();
+    CHECK(sub_mem[pm_optui_sub_key()] == 255, "row 254 stored as 255 (row +1)");
+    sel[PM_OPT_SUB] = 3; sub_mem_save();
+    CHECK(sub_mem[pm_optui_sub_key()] == 4, "row 3 stored as 4");
+    tab = 2;
+    printf("menumem OK parent tab and entry kept on close, submenu rows restored, row memory saturates\n");
     return 0;
 }
