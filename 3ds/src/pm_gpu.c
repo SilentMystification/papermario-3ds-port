@@ -4295,10 +4295,13 @@ static int model_draw(const uint32_t* rec, const uint32_t* modew, const uint32_t
     if (ax_ok) { int tw = 1, th = 1; pm_tex_size(&tw, &th); c.tex_w = tw; c.tex_h = th; } /* S3L-3: no bind: the uv params of the walker use the size of its last bound texture (gv_params_calc); the draw reads no texel */
     c.has_comb = 1; c.aux_ok = ax_ok || r13;
     if (r13t1b_ok && !r13u1_ok) { nd_nat_why = 6; nd_nat_sub = 2; return -1; } /* tile 1 bound with no unit 1: named, why 6 */
-    c.t1_valid = r13t1b_ok; c.u1 = r13u1_ok ? &r13u1 : NULL; c.i8_1 = r13i8_1; c.t1only = (int)plan_k[3]; /* MDL-1b: tile 1 from pm_gbi_bind_tile1 */
+    c.t1_valid = r13t1b_ok; c.u1 = r13u1_ok ? &r13u1 : NULL; c.i8_1 = r13i8_1; /* MDL-1b: tile 1 from pm_gbi_bind_tile1 */
     memcpy(c.uvx, t1_s, 16); c.loc_uvx = (unsigned)u4_uvx;
     c.comb_w0 = combw ? combw[0] : (ax_ok && ax.has_cb ? ax.cw0 : sw_cw0); c.comb_w1 = combw ? combw[1] : (ax_ok && ax.has_cb ? ax.cw1 : sw_cw1); /* S3L-3: R4 wins over R13 (it runs after it) */
     if (r13 && r13cb) { c.comb_w0 = r13cw[0]; c.comb_w1 = r13cw[1]; } /* MDL-1: the block SETCOMBINE (the walker runs it in place) */
+    { extern int nd_cw_t1only(uint32_t w0, uint32_t w1); /* SEWERFIX: the TEXEL1 rename of this record's own combine, not plan_k[3] */
+      const int lcb = c.mode && c.mode->has_cb; /* nd_model.c:350: the list combine wins */
+      c.t1only = nd_cw_t1only(lcb ? c.mode->cw0 : c.comb_w0, lcb ? c.mode->cw1 : c.comb_w1); }
     c.geom_base = sw_geo; c.wind = gv_wind;
     c.tss = *mode_ok && mdl_mode.has_tx ? mdl_mode.tw1 : (ax_ok && ax.has_tx ? ax.tw1 : sw_tss);
     if (r13 && r13cw[3]) c.tss = r13cw[2]; /* MDL-1: the block's G_TEXTURE scale */ /* B9: the list TEXTURE wins; gv per range in nd_model_draw */
