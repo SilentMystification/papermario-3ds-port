@@ -2199,6 +2199,17 @@ def base_warm(bd, row, label, commit, since):
     return recs, warm
 
 
+def base_retried(recs):  # BASE2: a tool:stale start that a later start of the same list retried is not a base result (the retry counts)
+    return [r for i, r in enumerate(recs) if not (r.get("result") == "tool:stale" and i + 1 < len(recs))]
+
+
+def base_pending(recs):  # BASE2: another start can still make this base: no failed result, and no second tool:stale in a row
+    res = [r.get("result") for r in recs]
+    if any(x not in ("log_pass", "tool:stale") for x in res):
+        return False
+    return not any(a == "tool:stale" and b == "tool:stale" for a, b in zip(res, res[1:]))
+
+
 def base_run(bds, commit, build_no, row, lane, label, why):
     """Runs the benches bds in one azt list of two starts (one kept slot: bds, then bds again), then single starts (at most
     BASE_MAX_RUNS) until two warm log_pass runs exist; the last two warm runs are compared (snap_shots copies each run's
@@ -2221,7 +2232,7 @@ def base_run(bds, commit, build_no, row, lane, label, why):
         n = BASE_TWICE
         while n < BASE_MAX_RUNS:
             need = [bd for bd in bds if len(base_warm(bd, row, label, commit, since)[1]) < BASE_TWICE
-                    and all(r.get("result") == "log_pass" for r in base_warm(bd, row, label, commit, since)[0])]
+                    and base_pending(base_warm(bd, row, label, commit, since)[0])]  # BASE2: a stale start is retried, a second stops
             if not need:
                 break
             nf = sum(1 for bd in bds for r in base_warm(bd, row, label, commit, since)[0] if r.get("result") == "log_pass" and r.get("warm") == 1 and frozen(r))
@@ -2238,7 +2249,7 @@ def base_run(bds, commit, build_no, row, lane, label, why):
     for bd in bds:
         s = scenario(bd["scenario"])
         recs, warm = base_warm(bd, row, label, commit, since)
-        if any(r.get("result") != "log_pass" for r in recs):
+        if any(r.get("result") != "log_pass" for r in base_retried(recs)):  # BASE2: the retry of a stale start counts
             print("base %s: not stored (run results %s)." % (bd["name"], ", ".join(str(r.get("result")) for r in recs) or "none"))
             bad += 1
             continue
