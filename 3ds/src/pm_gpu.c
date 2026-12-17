@@ -103,6 +103,10 @@ static C3D_RenderTarget* target;
 static C3D_RenderTarget *targetR;
 static int stereo_frame;
 static float eye_slider, eye_conv;
+/* TOOLDET11: the last render target set by C3D_FrameDrawOn (fd_on) and the frame window of the per-frame diag lines (f195..f210). */
+static C3D_RenderTarget* fd_last;
+static int fd_on(C3D_RenderTarget* t) { fd_last = t; return C3D_FrameDrawOn(t); }
+#define FD_WIN(f) ((f) >= 195u && (f) <= 210u)
 float pm_eye_conv = 300.f;
 static int u_eye = -1, u_eyd = -1; /* the same registers in pm4 and pm5 (checked at init) */
 #define PM_EYE_E 0.015f /* NDC shift per eye at slider 1 for a point at infinity (3 px of 400). The calibration knob. */
@@ -2184,8 +2188,8 @@ static void pm_gpu_menu_present_w(void) {
     stereo_frame = targetR && u_eye >= 0 && eye_slider > 0.02f;
     gfxSet3D(stereo_frame);
     raw1_reset(); sh_clear(); sr_on = 0; C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-    sh_clear(); C3D_FrameDrawOn(target);
-    if (stereo_frame) C3D_FrameDrawOn(targetR);
+    sh_clear(); fd_on(target);
+    if (stereo_frame) fd_on(targetR);
     rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
     pm_gpu_menu_grey(); /* PAUSE GREY: the present drew the colour frame on the top screen; grey the next top buffer and swap it, so every present while paused shows grey */
 }
@@ -2393,6 +2397,7 @@ static void dump_shot(void) {
       if (!shot_lin) shot_lin = (unsigned char*)pm_linear_alloc(240u * 400u * 4u);
       if (!shot_lin) { pm_log_w("shot: no linear buffer"); return; }
       if (qn) { gxCmdQueueRun(q); gxCmdQueueWait(q, -1); gxCmdQueueStop(q); gxCmdQueueClear(q); }
+      if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag src f%u seq %u src %p pre %08x fdlast %p target %p", pm_frame_count(), pm_gpu_seq, (const void*)src, shot_fnv(src, 240u * 400u * 4u), (void*)fd_last, (void*)target); /* TOOLDET11: the colour source before the copy */
       for (retry = 0; retry < 2; retry++) {
           memset(shot_lin, 0x5A, 240u * 400u * 4u);
           GSPGPU_FlushDataCache(shot_lin, 240u * 400u * 4u);
@@ -2557,7 +2562,7 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
     Mtx_Ortho(&off_proj, 0.f, (float)off_w, 0.f, (float)off_h, 0.f, 1.f, true);
     gs.off_active = 1;
     rebuild_3d();
-    sh.has &= ~SH_SC; pm_tex_bind_reset(); C3D_FrameDrawOn(gs.offs[i].rt); /* FSELLAG1: a target switch changes only the scissor of the sh state */
+    sh.has &= ~SH_SC; pm_tex_bind_reset(); fd_on(gs.offs[i].rt); /* FSELLAG1: a target switch changes only the scissor of the sh state */
     return 1;
 }
 
@@ -2769,7 +2774,7 @@ static void sr_split(void) {
  * bind list with eye -eye_e is built (not queued), then the target bind list with eye eye_e is queued; the replay swaps them. */
 static void bind_main(void) {
     if (!sr_on || sr_over) {
-        sh_clear(); C3D_FrameDrawOn(target);
+        sh_clear(); fd_on(target);
         if (eye_gpu != eye_e) eye_put(eye_e); /* mono after stereo: the eye goes back to 0 */
         return;
     }
@@ -2779,10 +2784,10 @@ static void bind_main(void) {
     GPUCMD_GetBuffer(&cb, &csz, &coff);
     if (coff) sr_split();
     u32* ra; u32 rn;
-    C3D_FrameDrawOn(targetR); C3Di_UpdateContext(); eye_put(-eye_e);
+    fd_on(targetR); C3Di_UpdateContext(); eye_put(-eye_e);
     GPUCMD_Split(&ra, &rn); /* finalised, queued only by the replay */
     pm_fl_dc(ra, rn * 4u); /* SRFL: the replay reads the list from memory; the GPU must see it flushed */
-    C3D_FrameDrawOn(target); C3Di_UpdateContext(); eye_put(eye_e);
+    fd_on(target); C3Di_UpdateContext(); eye_put(eye_e);
     pm_gx_room();
     rd_sync(); C3D_FrameSplit(GX_CMDLIST_FLUSH); sc_spl++;
     {
@@ -2816,7 +2821,7 @@ static __attribute__((cold, noinline)) void sr_fallback(void) { /* the record ov
     if (n++ < 4u) pm_log_w("stereo: replay record full or lost (%u entries, %u binds), the right eye copies the left (f%u)", sr_n, sr_fbn, pm_frame_count());
     pm_gx_room();
     GX_TextureCopy((u32*)target->frameBuf.colorBuf, GX_BUFFER_DIM(7680 / 16, 0), (u32*)targetR->frameBuf.colorBuf, GX_BUFFER_DIM(7680 / 16, 0), 240u * 400u * 4u, BIT(3));
-    C3D_FrameDrawOn(targetR); C3D_FrameDrawOn(target); /* targetR is used: C3D_FrameEnd sends it */
+    fd_on(targetR); fd_on(target); /* targetR is used: C3D_FrameEnd sends it */
 }
 /* the right eye: the recorded entries again, before C3D_FrameEnd (its display transfer then sends both targets) */
 static void sr_replay(void) {
@@ -2858,7 +2863,7 @@ void pm_gpu_off_end(void) {
     gs.off_active = 0;
     off_i8 = 0;
     rebuild_3d();
-    if (!sr_on || sr_over) { sh.has &= ~SH_SC; pm_tex_bind_reset(); C3D_FrameDrawOn(target); if (eye_gpu != eye_e) eye_put(eye_e); } else bind_main(); /* FSELLAG1 */
+    if (!sr_on || sr_over) { sh.has &= ~SH_SC; pm_tex_bind_reset(); fd_on(target); if (eye_gpu != eye_e) eye_put(eye_e); } else bind_main(); /* FSELLAG1 */
 }
 
 int pm_gpu_stereo_flag(void) { return stereo_frame; } /* read only (the prof line) */
@@ -3228,6 +3233,7 @@ static void sync60_pace(void) {
  * pm_gpu_begin_wait: at the first gbi task, at the first CPU read of GPU memory, at pm_gpu_drew and at pm_gpu_end. So the game
  * logic and the draw recording run before the wait for the GPU tail of the last frame. */
 static int begin_pend, begin_clear;
+static int fd_off0; /* TOOLDET11 */
 static int fh_on(void); /* FRAMEHASH3: defined with fh_frame, above pm_gpu_end_w */
 unsigned pm_gpu_seq; /* GRABSEQ: one step per frame begin, where the off-screen slots drop (nd_target.c grab_cur keys the grab hold and the splash grab on it) */
 void pm_gpu_begin_wait(void) {
@@ -3236,6 +3242,7 @@ void pm_gpu_begin_wait(void) {
     if (pm_apt_regs_lost) { pm_apt_regs_lost = 0; sr_force_all(); } /* HOME: the HOME Menu changed registers the shadow does not know */
     if (!begin_pend) return;
     begin_pend = 0;
+    fd_off0 = gs.off_active; /* TOOLDET11: off_active before the frame begin resets it */
     pm_gpu_seq++; /* GRABSEQ: a walked key frame and the next L frame share pm_frame_count(); each begin is a new drawn frame */
     if ((off_mask_f || off_sused) && off_trace_n++ < 400) pm_log_d("offuse f%u full %d mask %x small %d", pm_frame_count(), off_used, off_mask_f, off_sused); /* VRAM3 trace */
     off_mask_f = 0;
@@ -3266,7 +3273,7 @@ void pm_gpu_begin_wait(void) {
     gsci_y1 = 240;
     gsci_wx0 = 0; gsci_wx1 = 320; /* WCLIP1 */
     nb.draw_3d = 0;
-    if (!gs.gpu_ok) return;
+    if (!gs.gpu_ok) { if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag skip f%u gpu_ok 0", pm_frame_count()); return; }
     pm_tex_upload_vram_before_frame();
     FS_MARK(FS_GWAIT);
     PH_PUSH(PH_FBEGIN); /* C3D_FRAME_SYNCDRAW: waits for the previous frame on the GPU */
@@ -3279,7 +3286,9 @@ void pm_gpu_begin_wait(void) {
     if (pm_interp_on > 0) sync60_pace();
     if (pm_pf_on) { const unsigned n_ = (unsigned)svcGetSystemTick(); pm_c0i_t[1] += n_ - c0t_; c0t_ = n_; }
     if (pm_wd_wake_frames) pm_wd_wake_frames--;
-    raw1_reset(); sh_clear(); C3D_FrameBegin(fb_flags);
+    raw1_reset(); sh_clear();
+    { const int fbr_ = C3D_FrameBegin(fb_flags); /* TOOLDET11: the return value */
+      if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag begin f%u seq %u fbret %d flags %u gpu_ok %d off0 %d draws_prev %u fdlast %p target %p numq %u", pm_frame_count(), pm_gpu_seq, fbr_, (unsigned)fb_flags, gs.gpu_ok, fd_off0, draws_prev, (void*)fd_last, (void*)target, (unsigned)((gxCmdQueue_s*)&__C3D_Context)->numEntries); }
     if (pm_pf_on) pm_c0i_t[2] += (unsigned)svcGetSystemTick() - c0t_;
     if (pm_pf_on && c0k_kf) { pm_c0k[3] += (unsigned)(C3D_GetDrawingTime() * 1000.f); pm_c0k[5]++; } /* CPT0: the GPU time of the K frame */
     c0k_kf = 0;
@@ -3471,8 +3480,8 @@ void pm_gpu_key_show(void) {
     u32 *cb, csz, coff;
     GPUCMD_GetBuffer(&cb, &csz, &coff);
     if (kc_tail_n && coff + kc_tail_n < csz) { memcpy(cb + coff, kc_buf + kc_tail_w, kc_tail_n * 4u); GPUCMD_SetBufferOffset(coff + kc_tail_n); if (kc_fl) *(volatile unsigned*)(__C3D_Context + 32) |= 2u; } /* FPS60FL: C3D_FrameEnd adds the flush, as in the L frame */
-    if (stereo_frame) C3D_FrameDrawOn(targetR); /* the targets C3D_FrameEnd sends */
-    C3D_FrameDrawOn(target);
+    if (stereo_frame) fd_on(targetR); /* the targets C3D_FrameEnd sends */
+    fd_on(target);
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
     pres_arm_set(2u); /* PRES0 */
     if (__builtin_expect(pm_mb_on, 0)) pm_mb_key(kc_tail_w + kc_tail_n);
@@ -3559,6 +3568,7 @@ static void pm_gpu_end_w(void) {
     FS_MARK(FS_FLUSH);
     flush();
     cen_frame_end();
+    if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag offend f%u off_active %d drew %d target %p fdlast %p", pm_frame_count(), gs.off_active, drew, (void*)target, (void*)fd_last);
     if (gs.off_active) pm_gpu_off_end();
     /* X01: a frame the game did not draw (it skips gfx_draw_frame while the pause screen takes the picture) keeps the last
      * picture on screen, as the N64 does when no task swaps the buffer. A clear here would show black for that frame. The clear
@@ -3606,7 +3616,9 @@ static void pm_gpu_end_w(void) {
                oc.ent + ((const gxCmdQueue_s*)&__C3D_Context)->numEntries, sc_spl - oc.spl0);
     }
     oc.pass = oc.snap = oc.room = oc.drain = oc.ent = 0; oc.spl0 = sc_spl;
-    ndunit_scan(); qtm_fill_snap(); rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
+    ndunit_scan(); qtm_fill_snap(); rd_sync();
+    if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag end f%u fdlast %p target %p numq %u", pm_frame_count(), (void*)fd_last, (void*)target, (unsigned)((gxCmdQueue_s*)&__C3D_Context)->numEntries);
+    C3D_FrameEnd(GX_CMDLIST_FLUSH);
     if (__builtin_expect(pm_ff_on(), 0)) pm_ff_end(pm_frame_count(), pm_ticks(), off_used, off_sused, grab_split + kick_done, OFF_N); /* FLIPLOG: the counts of this frame */
     if (pm_ph_on) { gb_sub = pm_ticks(); gb_on = 1; } /* S0-6: submit tick of a sampled frame */
     PH_POP();
