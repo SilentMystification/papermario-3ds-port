@@ -74,7 +74,7 @@ if (mode === 'facts') { // orchestrator: main and the dispatcher state only. Age
     const hold = sl.find(l => l.startsWith('HOLD '));
     lines.push('dispatch state: ' + (px || 'PROXY ?') + ', ' + n('RUN') + ' coders, ' + n('GATED') + ' gated, ' + n('WAIT') + ' waiting, ' + (hold || 'HOLD none'));
   }
-  { const pg = freePages(); lines.push('SATURATE: quota 5 coders. Worktrees with a branch: ' + wts.length + '. Free goal pages: ' + (pg.length ? pg.join(' ') : 'NONE') + '. Compare with ListAgents: a free slot with a user fault open is a fault: start a Haiku coder (no oracle, no Opus).'); }
+  { const pg = freePages(); lines.push('AGENT CAP: max 3 agents work at once, the oracle included; an agent waiting on its own Azahar/build job does not count (user rule: Azahar never blocks other workers); never stop a running one; the rest wait in QUEUED. Worktrees with a branch: ' + wts.length + '. Free goal pages: ' + (pg.length ? pg.join(' ') : 'NONE') + '. Compare with ListAgents: a free slot with a user fault open is a fault: start a Haiku coder (no oracle, no Opus).'); }
   process.stdout.write(lines.join('\n') + '\n');
   process.exit(0);
 }

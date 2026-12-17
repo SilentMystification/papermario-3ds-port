@@ -35,6 +35,10 @@ uint32_t nd_anchor_shift(uint32_t w, int dx4, int dy4); /* INTERP3: a texrect wo
 void nd_anchor_px(int q, int* x0, int* y0, int* x1, int* y1); /* INTERP9: two corners in q units (1 pixel, 4 quarter pixels) mapped by the L and K modelview of the t = 0.5 pass */
 void nd_anchor_tr_words(uint32_t* w0, uint32_t* w1); /* INTERP9: the two words of a texture rectangle (xh, yh in w0; xl, yl in w1) mapped in quarter pixels */
 int nd_anchor_scaled(void); /* INTERP9: 1 when the top modelview size differs from the key size */
+extern unsigned nd_scroll_cur; /* INTERP10: the scroll slot of the rectangle being recorded (nd_rec.c) */
+int pm_scroll_shift(unsigned slot, int* ds, int* dt); /* INTERP10: the t = 0.5 texture shift of a scroll slot (pm_interp.c, weak in nd_rec.c) */
+/* INTERP10: add (ds, dt) to the texture s (high 16 bits) and t (low 16 bits) of a texrect hs word, each mod 2^16 */
+static inline uint32_t nd_scroll_hs(uint32_t hs, int ds, int dt) { return ((((hs >> 16) + (uint32_t)ds) & 0xffffu) << 16) | ((hs + (uint32_t)dt) & 0xffffu); }
 int nd_anchor_dxy(int repl, int* dx4, int* dy4); /* INTERP3: the HUD anchor shift in quarter pixels, L minus K modelview translate; 0 when repl is 0 or no shift */
 extern float nd_proj[4][4];
 extern float nd_proj_wn; /* EYECW: |xyz of the w column of nd_proj|, 0 for an orthographic projection; the stereo convergence is conv * nd_proj_wn */
@@ -319,7 +323,7 @@ typedef struct NdTmplKey {
     uint8_t combine, tex, tex1, i8_0, i8_1, rgb_scale, r_mix, draw_3d, rect_2d, dview; /* TevKey fields of pm_gpu.c */
     uint8_t off_active, off_i8, r_memblend, r_replace, r_blend, noise;
     uint8_t two, t1only;                              /* combine 8: pm_comb_build inputs (with w0, w1) */
-    uint8_t pad[3];
+    uint8_t dblend, pad[2];                           /* KAMEK2: nd_dblend_of (dither alpha compare and blend) */
     uint32_t dbias;                                   /* decal bias, float bits (used when decal is set) */
     uint32_t w0, w1;                                  /* combine 8: the combiner words */
 } NdTmplKey;
@@ -328,7 +332,8 @@ typedef struct NdTmplWord { uint16_t reg; uint32_t val; } NdTmplWord;
 #define ND_TMPL_WORDS 64
 /* the most words nd_emit_draw writes for one draw: the template (2 words a register), 2 texture units, 21 palette entries (20 words each), the uniforms, the draw tail. nd_emit_test proves it. */
 #define ND_EMIT_MAX 768
-#define ND_DECAL_EPS 0.003f /* decal pass A depth map offset */
+#define ND_DECAL_BIAS 0.0000008f /* decal depth map offset, window depth units (13 steps of the 24-bit buffer): 0.4 world unit at eye z 2000, 0.00004 at z 20 (SEAM3, nd_decal_test.c) */
+#define ND_DECAL_EPS 0.0000008f /* decal pass A depth map offset, same size */
 
 /* returns the template id (0..255) of a key, building it on a miss; -1 when the table is full or the combiner words are refused */
 int nd_tmpl_build(const NdTmplKey* k);
@@ -343,7 +348,15 @@ unsigned nd_tmpl_words(int id, const NdTmplWord** out);
 
 /* Render state rules of the walker (the former pm_gbi.c nd_rnd_sync): other mode words to the draw flags. depth_img: the colour image is the z buffer image (a model drawn into
  * it is a depth write). set_memb 0: the memory blend flag is not changed by this state. atest -1 = off. */
-typedef struct NdRender { uint8_t zcmp, zupd, blend, decal, nocol, memb, set_memb, depth; int16_t atest; } NdRender;
+typedef struct NdRender { uint8_t zcmp, zupd, blend, decal, nocol, memb, set_memb, depth; int16_t atest; uint8_t dblend; } NdRender; /* dblend: nd_dblend_of (KAMEK2) */
+/* KAMEK2: dither alpha compare (G_AC_DITHER) and blend on the other mode L word m (inline: the snapshot units link without nd_tmpl.c) */
+static inline int nd_dblend_of(uint32_t m) {
+#ifdef ND_SEED_NO_DBLEND /* seeded fault of 3ds/tools/nd_kamek3_test.c */
+    (void)m; return 0;
+#endif
+    const int blend = ((m & (3u << 20)) == (1u << 20) && (m & (3u << 16)) == 0) || ((m & (3u << 22)) == (1u << 22) && (m & (3u << 18)) == 0);
+    return (m & 3u) == 3u && blend;
+}
 typedef struct NdMode { uint8_t ok; uint32_t om_h, om_l; uint32_t wh, wl; NdRender r; uint8_t has_cb, has_tx; uint32_t cw0, cw1, tw1, gand, gor; uint32_t bad; uint8_t has_g; } NdMode;
 /* B9: has_cb: the list sets the combine (cw0, cw1 = the last G_SETCOMBINE); has_tx: the list sets TEXTURE (tw1 = its w1: s << 16 | t, the walker tss); gand, gor: the geometry ops composed (geom = (geom & gand) | gor); bad: the op code of the first other op (ok 0) */ /* B8: om_h, om_l = the list bits, wh, wl = the bits it writes; r = the list alone (nd_model_state merges) */
 int nd_aux_state(const uint32_t* aw, unsigned n, NdMode* ax); /* S3L-3: the R13 words (n NdW2 pairs after the record) as a pre-list NdMode: SETOTHERMODE, SETCOMBINE, TEXTURE only, no geometry. 0: another op (fallback) */
@@ -493,11 +506,13 @@ typedef struct NdCombIn {
     uint32_t w0, w1, omode_h, prim, env, prim_lo8, key_c, key_s, conv_k4;
     uint32_t tst[16];
     int leg_mode, tex_on, use_t1, t1_valid, dual_on, box_prod, box_pat, box_folded, comb_set, comb_alpha_shade;
+    int dblend; /* KAMEK2: nd_dblend_of of the other mode L word */
 } NdCombIn;
 typedef struct NdCombOut {
     int leg, mode5, pat, use, why, cyc, dual, plan_on, cc_on, env_on;
     uint32_t cc;
     PmPlan plan;
+    int dblend; /* KAMEK2: the input dblend of the decision (the plan key) */
 } NdCombOut;
 void nd_comb_dec(const NdCombIn* in, NdCombOut* out);
 /* NPSO2 (nd_decide.c, no walker global): the combine decision on explicit inputs; plan not coloured. mode5_prev: the value kept when leg 4 returns first. */

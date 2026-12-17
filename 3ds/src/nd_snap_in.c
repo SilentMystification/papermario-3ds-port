@@ -12,6 +12,7 @@ void nd_snap_in(const NdDs* s, int leg, int pat, NdCombIn* in) {
     const NdTst* t = &s->w.tst1;
     memset(in, 0, sizeof *in);
     in->w0 = s->w.comb_w0; in->w1 = s->w.comb_w1; in->omode_h = s->w.omode_h; in->prim = s->w.prim; in->env = s->w.envc;
+    in->dblend = nd_dblend_of(s->w.omode_l); /* KAMEK2 */
     in->prim_lo8 = (uint8_t)s->w.prim_lod; in->key_c = s->keyc; in->key_s = s->keys; in->conv_k4 = s->conv_k4;
     in->tst[0] = t->comb_a; in->tst[1] = t->comb_b; in->tst[2] = t->comb_c; in->tst[3] = t->comb_d;
     in->tst[4] = t->comb_aa; in->tst[5] = t->comb_ab; in->tst[6] = t->comb_ac; in->tst[7] = t->comb_ad;

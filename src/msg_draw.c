@@ -2192,9 +2192,9 @@ void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 pal
 
                 nd_tex_load_block_4b(ui_msg_background_png, G_IM_FMT_I, 64, 64, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 6, 6, G_TX_NOLOD, G_TX_NOLOD);
                 if (style == MSG_STYLE_INSPECT) {
-                    PM_ARECT(msg_draw_frame, 17, posX + 3, posY + 3, sizeX - 6, sizeY - 6, nd_rect_scis((posX + 3) * 4, (posY + 3) * 4, (posX + sizeX - 3) * 4, (posY + sizeY - 3) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
+                    PM_ARECT_S(msg_draw_frame, 17, posX + 3, posY + 3, sizeX - 6, sizeY - 6, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 2048, 2048, nd_rect_scis((posX + 3) * 4, (posY + 3) * 4, (posX + sizeX - 3) * 4, (posY + sizeY - 3) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
                 } else {
-                    PM_ARECT(msg_draw_frame, 18, posX + 5, posY + 5, sizeX - 10, sizeY - 10, nd_rect_scis((posX + 5) * 4, (posY + 5) * 4, (posX + sizeX - 5) * 4, (posY + sizeY - 5) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
+                    PM_ARECT_S(msg_draw_frame, 18, posX + 5, posY + 5, sizeX - 10, sizeY - 10, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 2048, 2048, nd_rect_scis((posX + 5) * 4, (posY + 5) * 4, (posX + sizeX - 5) * 4, (posY + sizeY - 5) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
                 }
                 break;
         }

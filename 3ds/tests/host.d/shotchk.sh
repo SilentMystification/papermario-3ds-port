@@ -105,5 +105,21 @@ print("ok" if ok and naive_stale else "bad %r %r %r" % (ok, naive_stale, b.retry
 EOT
 res7=$(python3 -I $N/t7.py $N/t7) || { echo "shotchk FAIL run t7"; exit 1; }
 [ "$res7" = "ok" ] || { echo "shotchk FAIL case 7 ($res7)"; fail=1; }
+# case 8 (TOOLDET11): shot_stale gives 1 for an equal hash with draws, 0 for a new hash, 0 with no draws, 0 with no previous shot.
+# SHOTCHK_FAULT5 drops the draws test: the no-draw case then gives 1.
+cat > $N/t8.c <<'EOT'
+#include <stdio.h>
+#include "pm_shotchk.h"
+int main(void) {
+    printf("%d %d %d %d\n", shot_stale(5, 5, 1, 87), shot_stale(6, 5, 1, 87), shot_stale(5, 5, 1, 0), shot_stale(5, 5, 0, 87));
+    return 0;
+}
+EOT
+gcc -m32 -w -I3ds/include -o $N/t8 $N/t8.c || { echo "shotchk FAIL build t8"; exit 1; }
+res8=$($N/t8) || { echo "shotchk FAIL run t8"; exit 1; }
+[ "$res8" = "1 0 0 0" ] || { echo "shotchk FAIL case 8 ($res8)"; fail=1; }
+gcc -m32 -w -DSHOTCHK_FAULT5 -I3ds/include -o $N/t8f $N/t8.c || { echo "shotchk FAIL build t8 fault"; exit 1; }
+res8f=$($N/t8f) || { echo "shotchk FAIL run t8 fault"; exit 1; }
+[ "$res8f" != "1 0 0 0" ] || { echo "shotchk seed FAULT5 not caught"; fail=1; }
 [ "$fail" = 0 ] || exit 1
 echo "shotchk ok"

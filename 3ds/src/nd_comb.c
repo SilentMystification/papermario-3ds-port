@@ -233,7 +233,7 @@ void nd_comb_apply(const NdCombOut* o, uint32_t w0, uint32_t w1, int use_t1, uin
     ls_use = o->use; if (o->use >= 0) ls_why = o->why; ls_cyc = o->cyc; ls_dual = o->dual; ls_frame = rm_frame;
     if (o->plan_on) {
         cur_plan = o->plan;
-        pm_gpu_plan_key(w0, w1, o->cyc, use_t1);
+        pm_gpu_plan_key(w0, w1, o->cyc, use_t1, o->dblend); /* KAMEK2 */
         pm_gpu_set_plan(&cur_plan);
         plan_active = 1;
         return;

@@ -2,6 +2,10 @@
 #include "hud_element.h"
 #include "sprite.h"
 #include "game_modes.h"
+#include "nd_gtab.h" /* WIDE2: G_RM_, G_CC_, G_CYC_ (as state_logos.c) */
+#include "nd_st.h"
+#include "nd_tx.h"
+#include "pm_intro_bars.h" /* WIDE2 */
 void pm_intro_prefetch(void); /* SCREEN e: pm_map.c */
 
 enum IntroStates {
@@ -22,6 +26,19 @@ BSS s16 IntroFadeColorG;
 BSS s16 IntroFadeColorB;
 BSS s32 IntroOverlayType;
 BSS s32 D_800A0964; // related to skipping the intro
+
+/* WIDE2: black side bars of the intro, only the columns the intro 3D does not draw (pm_intro_bars.h). */
+static void intro_side_bars(void) {
+    s32 lx1, rx0;
+    if (!pm_intro_bars_on(pm_wout, pm_wide_cfg, get_game_mode() == GAME_MODE_INTRO)) return;
+    pm_intro_bar_edges(pm_wide_cfg, pm_stretch, &lx1, &rx0);
+    nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
+    nd_pso_cc(G_CC_DECALRGB, G_CC_DECALRGB);
+    nd_pso_cyc(G_CYC_FILL);
+    nd_val_fill(PACK_FILL_COLOR(0, 0, 0, 1));
+    if (lx1 >= PM_BAR_L0) nd_rect_fill(PM_BAR_L0, PM_BAR_Y0, lx1, PM_BAR_Y1);
+    if (rx0 <= PM_BAR_R1) nd_rect_fill(rx0, PM_BAR_Y0, PM_BAR_R1, PM_BAR_Y1);
+}
 
 void state_init_intro(void) {
     s8 viewportMode;
@@ -96,6 +113,7 @@ void state_init_intro(void) {
     set_screen_overlay_color(SCREEN_LAYER_BACK, IntroFadeColorR, IntroFadeColorG, IntroFadeColorB);
 
     startup_fade_screen_update();
+    set_game_mode_render_frontUI(0, intro_side_bars); /* WIDE2: bars after the world (front pass, after render_frame) */
 }
 
 void state_step_intro(void) {

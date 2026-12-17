@@ -91,7 +91,7 @@ int nd_direct_bind(NdPso id, uint32_t prim, uint32_t env) { /* NWS4B */
         if (o->plan_on) {
             cur_plan = o->plan;
             pm_comb_colours(&cur_plan, nd_ap->in.prim, nd_ap->in.env, (u8)nd_ap->plod, nd_ap->in.key_c, nd_ap->in.key_s); /* NWS4B */
-            pm_gpu_plan_key(nd_ap->in.w0, nd_ap->in.w1, o->cyc, nd_ap->in.use_t1); /* NWS4B */
+            pm_gpu_plan_key(nd_ap->in.w0, nd_ap->in.w1, o->cyc, nd_ap->in.use_t1, nd_ap->in.dblend); /* NWS4B; KAMEK2 */
             pm_gpu_set_plan(&cur_plan);
         } else {
             pm_gpu_set_combine(leg_mode);
@@ -319,7 +319,9 @@ void nd_trect_run(const uint32_t* u) {
             nd_direct_tex(&d);
             uint32_t w0 = r->w0, w1 = r->w1; /* INTERP9: an anchored resized rectangle maps its corners */
             if ((r->pad & 2u) && pm_interp_repl) nd_anchor_tr_words(&w0, &w1);
-            nd_direct_rect(w0, w1, r->hs, r->hd);
+            uint32_t hs = r->hs; int ds, dt; /* INTERP10: a scroll rectangle moves its texture s, t by the t = 0.5 shift */
+            if ((r->pad >> 8) && pm_interp_repl && pm_scroll_shift(r->pad >> 8, &ds, &dt)) hs = nd_scroll_hs(hs, ds, dt);
+            nd_direct_rect(w0, w1, hs, r->hd);
             nd_direct_end();
             return;
         }
@@ -332,7 +334,7 @@ void nd_trect_run(const uint32_t* u) {
 
 /* NDR2B, core 1: one texture rectangle: its pso snap and record (nd_dir_rec), then the feed of nd_ds. */
 void nd_trect_rec(const NdTRect* r0) { nd_uq_sync(); /* L1Q1 */ NdPsoN64 pd; uint32_t au[32]; uint32_t* q = au; NdTRect c_ = *r0; const NdTRect* r = &c_; /* NAT5R */
-    if (nd_anchor_mark) c_.pad |= 2u; /* INTERP9: the rectangle of an open anchor */
+    c_.pad |= (nd_anchor_mark ? 2u : 0u) | (nd_scroll_cur << 8); /* INTERP9: the rectangle of an open anchor; INTERP10: bits 8.. its scroll slot; INTERP12: also without an anchor */
     trect_pso(r, &pd); trect_emit(r, &q);
     nd_dir_rec_alt(nd_trect_run, r, sizeof *r / 8u, &pd, (r->pad & 1u) ? nd_ds.w.prim : r->prim, au, (unsigned)(q - au) / 2u); }
 

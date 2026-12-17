@@ -557,3 +557,4 @@ NdNapiRun nd_sv_enc(const NdDs* s, uint32_t w0, uint32_t w1, uint32_t* v) { /* N
 unsigned nd_sv_sync(uint32_t w0) { const unsigned id = w0 >> 24, sft = w0 & 0xffu, len = (w0 >> 8) & 0xffu; /* 1: the old setter ends with nd_comb_sync (set_om cycle type, PRIM, ENV, TEXTURE, RARE, COMB) */ /* NSET1 */
     if (id == ND_FS_OMH) return sft <= G_MDSFT_CYCLETYPE && sft + len > G_MDSFT_CYCLETYPE; /* NSET1 */
     return id == ND_FS_PRIM || id == ND_FS_ENV || id == ND_FS_TEXTURE || id == ND_FS_RARE || id == ND_FS_COMB; } /* NSET1 */
+void nd_sky_ds_get(uint32_t o[5]) { o[0] = nd_ds.fogc; o[1] = nd_ds.blendc; o[2] = nd_ds.w.prim; o[3] = nd_ds.w.prim_lod; o[4] = nd_ds.w.envc; } /* STATELEAK-SV: the sky state of nd_ds (the caller runs nd_uq_sync first, background.c) */

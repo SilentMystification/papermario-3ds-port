@@ -1392,13 +1392,25 @@ def cmd_run(a):  # TOOLDET7: a single azahar run whose new shot record is frozen
         rec = row_shots_run(bd["name"], a.row)
         if not retry_needed(rec, prev):
             break
-        print("retry %d: %s" % (n, frozen(rec)))
+        if rec.get("result") == "tool:stale" and (prev or {}).get("result") == "tool:stale":  # TOOLDET11: the second stale run stops, no third start
+            break
+        print("retry %d: %s" % (n, "tool:stale" if rec.get("result") == "tool:stale" else frozen(rec)))
         prev, rc = rec, cmd_run_once(a)
+    rec = row_shots_run(bd["name"], a.row)
+    if rec and rec.get("result") == "tool:stale":  # TOOLDET11: a stale run left after the retries stops the gate (rc 6)
+        print("TOOL FAULT: shot stale in the run log %s (the run is not compared). Stop: the gate needs the user or the orchestrator." % rec.get("log_path"))
+        rc = rc or 6
     return rc
 
 
-def retry_needed(rec, prev):  # TOOLDET7: rec is a new log_pass run (not prev) whose shots read a frozen or zero target
-    return bool(rec) and rec is not prev and rec.get("shot_path") != (prev or {}).get("shot_path") and rec.get("result") == "log_pass" and bool(frozen(rec))
+def retry_needed(rec, prev):  # TOOLDET7: rec is a new run (not prev, by log_path and ts: every run of a row writes one shot folder) that is a tool:stale fault, or a log_pass run whose shots read a frozen or zero target
+    if not rec or (prev and rec.get("log_path") == prev.get("log_path") and rec.get("ts") == prev.get("ts")) or rec is prev:
+        return False
+    return rec.get("result") == "tool:stale" or (rec.get("result") == "log_pass" and bool(frozen(rec)))
+
+
+def shot_stale_seqs(text):  # TOOLDET11: the seq of each "shot stale" line of a run log (the diag of pm_gpu.c dump_shot: an equal readback while the frame drew)
+    return [int(m.group(1)) for m in (re.search(r"shot stale .* seq (\d+)", ln) for ln in text.splitlines()) if m]
 
 
 def cmd_run_once(a):
@@ -1763,13 +1775,17 @@ def stored_why(commit, bench):
     return ""
 
 
-def stored(commit, bench):
+def stored(commit, bench, drop=False):
     """True when the store holds the shots of bench at commit for the inputs of now. Cache safety: meta.json holds the content
-    key (shots_key) and the sha1 of every stored file; every use checks both, and a failed entry is removed."""
+    key (shots_key) and the sha1 of every stored file; every use checks both. TOOLDET10: a failed entry is removed only when the
+    caller writes the base (drop=True: bench.py base and the base fill). cmp and the checks only report it and keep it."""
     why = stored_why(commit, bench)
     if why and why != "missing":
-        print("base %s at %s: %s" % (bench, commit[:9], why))
-        drop_stored(commit, bench)
+        if drop:
+            print("base %s at %s: %s" % (bench, commit[:9], why))
+            drop_stored(commit, bench)
+        else:
+            print("base %s at %s: %s (kept: only bench.py base replaces a base)" % (bench, commit[:9], why.split(":")[0]))
     return not why
 
 
@@ -1987,6 +2003,26 @@ def shot_names(d):
     """FRAMEHASH4: the compared files of a shot folder: the *.ppm shots, fhash.txt (frame hashes), drec.txt (HOSTCORE2: draw records) and gst.txt (DO0: state hashes), sorted."""
     d = Path(d)
     return sorted(p.name for p in d.glob("*.ppm")) + [n for n in ("fhash.txt", "drec.txt", "gst.txt") if (d / n).is_file()]
+
+
+def ppm_payload(b):  # TOOLDET9: the pixel bytes of a P6 ppm (the header up to the maxval and one white space); other bytes as they are
+    m = re.match(rb"P6\s+\d+\s+\d+\s+\d+\s", b)
+    return b[m.end():] if m else b
+
+
+def shot_defect(d):  # TOOLDET9: "" when the shots of folder d are pictures, else the reason a base must not store them
+    """A base holds the byte reference of cmp. A zero shot (no pixel set, or all bytes 0) is no scene picture; a folder of two or more
+    shots that all show one picture (one payload sha1) is a frozen copy. Both are refused at store time (base_run)."""
+    ppm = sorted(Path(d).glob("*.ppm"))
+    hs = []
+    for p in ppm:
+        pay = ppm_payload(p.read_bytes())
+        if not pay or pay.count(0) == len(pay):
+            return "zero shot %s" % p.name
+        hs.append(hashlib.sha1(pay).hexdigest())
+    if len(hs) >= 2 and len(set(hs)) == 1:
+        return "%d shots repeat one picture" % len(hs)
+    return ""
 
 
 def fhash_extract(log, folder):
@@ -2239,6 +2275,11 @@ def base_run(bds, commit, build_no, row, lane, label, why):
                 bd["name"], len(fails), "; ".join("%s %s" % f for f in fails), keep, " ".join(logs) or "none", fails[0][0], ff))
             bad += 1
             continue
+        sdef = "" if logonly else shot_defect(Path(last["shot_path"]))  # TOOLDET9: a zero or repeated base is refused at store time
+        if sdef:
+            print("base %s: TOOL FAULT: %s, not stored." % (bd["name"], sdef))
+            bad += 1
+            continue
         names = store_base(commit, bd["name"], s["name"], Path(last["shot_path"]), REPO / "build3ds" / "azt" / "logs" / (s["name"] + ".txt"),
                            {"row": row, "label": label, "build_no": build_no, "run_log_path": last.get("log_path"),
                             "two_runs_log_paths": [first.get("log_path"), last.get("log_path")], "scen_hash": scen_hash(s), "tools": tools_hash()})  # BASEREUSE
@@ -2374,7 +2415,7 @@ def base_build_run(bds, commit, row):
         print("base %s: lock still held after 40 min. Nothing stored." % short)
         return 6
     try:
-        if all(stored(commit, bd["name"]) for bd in bds):
+        if all(stored(commit, bd["name"], drop=True) for bd in bds):  # TOOLDET10: the base command writes the base
             print("base stored by another run: %s" % short)
             return 0
         try:
@@ -2566,7 +2607,7 @@ def base_check_shots(a, live, random):
     idx = load_index()["commits"]
     # BASEKEEP2: the candidates are read with stored_why (no removal): stored() here removed the entries of row benches (FACT
     # build3ds/out/post_merge_f1216481d1.txt:8978, entself_fx_drec at b514cebcd). CHECK_PURE False is the seeded fault.
-    check = (lambda c, b: not stored_why(c, b)) if CHECK_PURE else stored
+    check = (lambda c, b: not stored_why(c, b)) if CHECK_PURE else (lambda c, b: stored(c, b, drop=True))  # BASECHK: the seeded fault removes as the old check did
     cands = [(c, b) for c in live for b in (idx.get(c) or {}).get("benches", []) if check(c, b)]
     if not cands:
         print("cachecheck shots: no stored bench of a commit with a basebin entry")
@@ -2580,7 +2621,7 @@ def base_check_shots(a, live, random):
     drop_stored(commit, b)
     try:
         rc = base_build_run([bench_def(b)], commit, a.row)
-        new = rc == 0 and stored(commit, b)
+        new = rc == 0 and stored(commit, b, drop=True)
         diff = shots_diff(str(keep), str(old)) if new else "the new run was not stored (rc %d)" % rc
         if not new and RESTORE_KEPT:  # BASEKEEP2: the checked entry was valid: it goes back (RESTORE_KEPT False is the seeded fault)
             shutil.rmtree(old, ignore_errors=True)
@@ -2651,7 +2692,7 @@ def cmd_base(a):
         return 5
     todo = []
     for bd in bds:
-        if stored(commit, bd["name"]) or base_alias(commit, bd["name"]):  # BASEREUSE: an alias copy counts as stored
+        if stored(commit, bd["name"], drop=True) or base_alias(commit, bd["name"]):  # BASEREUSE: an alias copy counts as stored
             n = len(shot_names(store_root() / commit / bd["name"]))
             print("base %s at %s: stored, %d shots at %s. No build, no run." % (bd["name"], commit[:9], n, store_root() / commit / bd["name"]))
         else:
@@ -2683,7 +2724,7 @@ def base_fill(a):
             print("base --fill: build3ds/pm_3ds.3dsx is build %d git %s, main HEAD is %s, and %s. Nothing was run." % (bld, hcommit, head[:9], stale))
             return 5
         print("base --fill: build %d git %s has the build inputs of HEAD %s (same build key): stored under HEAD." % (bld, hcommit, head[:9]))
-    todo = [n for n in BASE_FILL if not stored(head, n)]
+    todo = [n for n in BASE_FILL if not stored(head, n, drop=True)]
     if not todo:
         print("base --fill: the %d standard stores are at %s already. No run." % (len(BASE_FILL), head[:9]))
         return 0
@@ -2968,10 +3009,16 @@ def cmd_ingest_last(a):
     text = p.read_text(encoding="utf-8", errors="replace")
     b, c = resolve_build(p, text, a.build, a.commit, "azahar")
     result = "log_pass" if a.rc == 0 else ("broken" if a.rc == 10 else "fail:%d" % a.rc) # AZT11-5: rc 10 = no until line in the cap (broken, not a code fail)
+    stale_ = shot_stale_seqs(text)  # TOOLDET11: a readback equal to the last shot while the frame drew is a tool fault: the record is tool:stale (not compared), cmd_run retries it
+    if result == "log_pass" and stale_:
+        result = "tool:stale"
+        print("tool fault: shot stale in %s, seqs %s. The run is recorded as tool:stale and not compared." % (p, ",".join(str(x) for x in stale_)))
     note = "picture: a person reads the shot" if bd and bd["kind"] == "azahar_pic" else ""
     shot = a.shots or str(SHOTS / s / (os.environ.get("PM_LANE") or "main"))  # SHOTLANE: per scenario and build
     ingest_fhash(bd, p, shot)  # FRAMEHASH4: before snap_shots, so the base copy holds fhash.txt
     shot = snap_shots(shot, s, p) or shot  # BASEVERIFY: a base list's run keeps its own shot copy (PM_BASE_SNAP)
+    if Path(shot).is_dir() and shot_names(Path(shot)):  # TOOLDET10: this run's log beside its shots: frozen() and shot_zero_lines read it (the lane log and azt/logs are not this run's later)
+        shutil.copy2(p, str(shot) + ".log")
     dv = os.environ.get("PM_BENCH_DIRTY")
     lb, _ = log_build(text)
     if a.build is not None and lb is not None and lb != a.build:  # BF-4: the boot line is not the build that was run

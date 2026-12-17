@@ -5201,23 +5201,6 @@
       "gates": []
     },
     {
-      "name": "chapter_native_pic",
-      "kind": "azahar_pic",
-      "speed": "normal",
-      "default": false,
-      "purpose": "WIDE3 gate 3: kmr_22 chapter screen with wide on, 4:3 letterboxed like the intro, log chapter: native aspect on. A person reads the shot.",
-      "scenario": "chapter_native",
-      "cap": 25,
-      "until": "shot \\d+ frame 5[0-9]\\b",
-      "tags": [
-        "azahar",
-        "pic",
-        "wide",
-        "chapter"
-      ],
-      "gates": []
-    },
-    {
       "name": "shop_wide_pic",
       "kind": "azahar_pic",
       "speed": "normal",
@@ -5298,6 +5281,18 @@
         "wide",
         "fps60"
       ],
+      "gates": []
+    },
+    {
+      "name": "kamek_drec",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "KAMEK2: drec of the intro Kamek lightning part draw (scenario kamek_drec). Log and drec.txt only; the until-line is kamek_lightning part draw.",
+      "scenario": "kamek_drec",
+      "cap": 45,
+      "until": "drec f\\d+ draws",
+      "tags": ["azahar", "kamek"],
       "gates": []
     },
     {

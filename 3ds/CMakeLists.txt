@@ -6,6 +6,20 @@ set(CMAKE_C_EXTENSIONS ON)
 
 set(DECOMP "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
+# ASSETS S4 (lite build, OFF by default: the default build is unchanged). PM_NOASSET=ON with PM_LITE_DIR (made by
+# 3ds/tools/romfill_gen.py --lite): the lite folder comes first in the include path and in the assembler .incbin path, so the vtx arrays
+# and the INCLUDE_IMG / INCLUDE_PAL binaries are zero stubs of the same size. pm_romfill.c fills them from the ROM at boot.
+option(PM_NOASSET "ASSETS S4 lite build: zero stubs for the ROM asset arrays, filled at boot" OFF)
+set(PM_LITE_DIR "" CACHE PATH "folder made by romfill_gen.py --lite")
+if(PM_NOASSET)
+    if(NOT PM_LITE_DIR OR NOT EXISTS "${PM_LITE_DIR}/assets/us")
+        message(FATAL_ERROR "PM_NOASSET needs PM_LITE_DIR (python3 3ds/tools/romfill_gen.py --lite <dir>)")
+    endif()
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:-Wa,-I${PM_LITE_DIR}>)
+    add_compile_definitions(PM_NOASSET=1)
+    include_directories(BEFORE ${PM_LITE_DIR}/assets/us)
+endif()
+
 # LINKFAST: -g1 (after the toolchain -g, the last level wins) keeps function names and line tables for decode_dump.py and
 # entcap.py. FACT (oracle FASTLOOP, 84 objects): debug bytes -g 10.3 MB, -g1 0.42 MB, .text equal. The link reads 391 MB at -g.
 add_compile_options(-O2 -g1 -fsigned-char -fno-strict-aliasing -fwrapv -ffunction-sections -fdata-sections)
@@ -351,7 +365,14 @@ list(REMOVE_ITEM PORT_SRC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pm_fncov.c
     # PROF4 lane only: added with PM_FPROF below
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pm_fprof.c
+    # ASSETS S4 lite build only: added below with PM_NOASSET
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pm_romfill.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/romfill_tab.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/romfill_dst.c
 )
+if(PM_NOASSET)
+    list(APPEND PORT_SRC src/pm_romfill.c src/romfill_tab.c src/romfill_dst.c)
+endif()
 
 # CORE2-1: every non-static snd_* function of snd_interface.c is wrapped (src/pm_audio_gate.c joins the audio job first). A new
 # snd_* function without a wrapper in pm_audio_gate.c fails the link (undefined __wrap_).

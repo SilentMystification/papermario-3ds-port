@@ -12,6 +12,7 @@ _Static_assert(offsetof(NdMSnap, prim) == 4u * MSW_PRIM && offsetof(NdMSnap, tss
 void nd_msnap_take(const NdDs* s, NdMSnap* m) {
     memset(m, 0, sizeof *m);
     m->magic = ND_MSNAP_MAGIC;
+    m->d_dual = (uint32_t)s->dual_on; /* STATELEAK */
     m->prim = s->w.prim; m->prim_lod = s->w.prim_lod; m->omh = s->w.omode_h; m->oml = s->w.omode_l; m->kh = s->w.om_kh; m->kl = s->w.om_kl;
     m->tss = (s->w.tex_ss << 16) | (s->w.tex_ts & 0xffffu); m->geom = s->w.geom; m->cw0 = s->w.comb_w0; m->cw1 = s->w.comb_w1; m->fogc = s->fogc; m->blendc = s->blendc; m->envc = s->w.envc;
     nd_snap_bind(&s->w.td[0], &s->w.tst1, 0, &m->b[0]); nd_snap_bind(&s->w.td[1], &s->w.tst1, 1, &m->b[1]);

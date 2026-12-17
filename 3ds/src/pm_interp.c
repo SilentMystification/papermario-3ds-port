@@ -204,6 +204,58 @@ static void vtx_lerp(float t) {
     if (nvslot && vlog++ % 60 == 1) pm_log("ivtx f%u slots %d subst %u drop %u", frames, nvslot, vsubst, vdrop);
 }
 
+/* INTERP10: texture scroll. A producer records its scroll value (s, t) with the rectangle it draws (pm_scroll_rec, PM_ARECT_S). The t = 0.5
+ * pass shifts the texture s, t of that rectangle by -(1 - t) times the step change, the short way round the wrap period (ws, wt). The key
+ * pass (repl 0) keeps the value of step N. Records (core 1) and the shifts (pm_interp_lerp, read by the walker) are kept apart. */
+#define SC_N 32
+typedef struct { const void* key; unsigned idx, gen; int cur[2], prev[2], w[2]; } ScRec;
+static ScRec screc[SC_N];
+static unsigned nscrec, scover;
+static int scsh[SC_N][2];
+static int scwrap(int d, int w) {
+    const int h = w >> 1;
+#ifdef SCROLL_FAULT /* seeded fault for interp10.sh: no short way round the wrap */
+    (void)h; return d;
+#endif
+    if (w <= 0) return d;
+    while (d > h) d -= w;
+    while (d < -h) d += w;
+    return d;
+}
+unsigned pm_scroll_rec(const void* key, unsigned idx, int s, int t, int ws, int wt) {
+    unsigned i;
+    ScRec* e;
+    if (!recording) return 0u;
+    for (i = 0; i < nscrec; i++)
+        if (screc[i].key == key && screc[i].idx == idx) break;
+    if (i == nscrec) {
+        if (nscrec >= SC_N) { scover++; return 0u; }
+        screc[i] = (ScRec){ key, idx, ~0u, { 0, 0 }, { 0, 0 }, { 0, 0 } }; /* no step yet */
+        nscrec++;
+    }
+    e = &screc[i];
+    if (e->gen != frames + 1u) { /* the first record of this step: the previous step's value is the old one */
+        e->prev[0] = e->gen == frames ? e->cur[0] : s;
+        e->prev[1] = e->gen == frames ? e->cur[1] : t;
+    }
+    e->cur[0] = s; e->cur[1] = t; e->w[0] = ws; e->w[1] = wt; e->gen = frames + 1u;
+    return i + 1u;
+}
+
+/* The shift of a scroll rectangle in the t = 0.5 pass, from pm_interp_lerp. slot is pm_scroll_rec + 0 of the rectangle (0: none). */
+int pm_scroll_shift(unsigned slot, int* ds, int* dt) {
+    *ds = *dt = 0;
+    if (!slot || slot > nscrec) return 0;
+    *ds = scsh[slot - 1][0];
+    *dt = scsh[slot - 1][1];
+    return *ds != 0 || *dt != 0;
+}
+
+static int scroll_round(float t, int d) {
+    const float x = -(1.f - t) * (float)d;
+    return (int)(x < 0.f ? x - 0.5f : x + 0.5f);
+}
+
 #ifdef INTERP8_FAULT /* seeded fault for interp8.sh: the (node, idx) key */
 #define I8_KEY(lf) hash4((lf)->node, (lf)->idx, 0, 0)
 #define I8_SAME(o, l) ((o)->node != (l)->node || (o)->idx != (l)->idx)
@@ -216,6 +268,13 @@ void pm_interp_lerp(float t) {
     int paired = 0;
     memset(rtab, 0, RT_SIZE * sizeof(RT));
     vtx_lerp(t);
+    for (unsigned i = 0; i < nscrec; i++) { /* INTERP10: a scroll rectangle recorded in the last step moves by its change, else 0 */
+        const ScRec* e = &screc[i];
+        scsh[i][0] = scsh[i][1] = 0;
+        if (e->gen != frames + 1u) continue; /* recorded in this step: the lerp runs before pm_interp_stop */
+        scsh[i][0] = scroll_round(t, scwrap(e->cur[0] - e->prev[0], e->w[0]));
+        scsh[i][1] = scroll_round(t, scwrap(e->cur[1] - e->prev[1], e->w[1]));
+    }
     if (!recording || !pnleaf) return;
     memset(ptab, 0, PT_SIZE * sizeof(short));
 #ifdef INTERP8_FAULT

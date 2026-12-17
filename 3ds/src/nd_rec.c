@@ -533,6 +533,9 @@ void nd_rec_ent(const void* rec) {
 void nd_snap_mesh(void); /* NDR0E2: prototype (fix: implicit declaration warning); strong in nd_snap.c */
 void nd_snap_rect(void); /* NDR1C: strong in nd_snap.c */
 int nd_anchor_mark; /* INTERP3: 1 while a HUD anchor is open (core 1, hud_element.c); the texrect records of it carry p[1] = 1 */
+unsigned nd_scroll_cur; /* INTERP10: the scroll slot (pm_scroll_rec) of the rectangle being recorded; 0 none */
+/* INTERP10: the scroll shift of a slot in the t = 0.5 pass (pm_interp.c). The default is the no-scroll answer for a unit without pm_interp.c. */
+__attribute__((weak)) int pm_scroll_shift(unsigned slot, int* ds, int* dt) { (void)slot; *ds = *dt = 0; return 0; }
 void nd_rec_texrect(uint32_t w0, uint32_t w1, uint32_t hs, uint32_t hd) {
     NDT_B(tq); /* PROF2 */
     nd_snap_rect(); /* NDR1C: the snap of every texture rectangle (memo: one per new input) */
@@ -540,7 +543,7 @@ void nd_rec_texrect(uint32_t w0, uint32_t w1, uint32_t hs, uint32_t hd) {
     uint32_t* p = rec_take(6);
     ndc_n[NDC_TEXRECT]++;
     p[0] = NDC_HDR(NDC_TEXRECT, 2, 0);
-    p[1] = (uint32_t)nd_anchor_mark; /* INTERP3 */
+    p[1] = (uint32_t)nd_anchor_mark | (nd_scroll_cur << 8); /* INTERP3; INTERP10: bits 8.. the scroll slot; INTERP12: also without an anchor */
     p[2] = w0;
     p[3] = w1;
     p[4] = hs;

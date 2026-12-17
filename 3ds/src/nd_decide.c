@@ -144,7 +144,7 @@ static float dc_rdp(float a, float b, float c, float d) {
     return dc_clamp((a - b) * c + d);
 }
 
-static void dc_eval(const unsigned s[2][8], int two, const DcIn* in, float prlod, float out[4]) {
+static void dc_eval(const unsigned s[2][8], int two, const DcIn* in, float prlod, float out[4], int dblend) { /* dblend: KAMEK2, the cycle 1 alpha of TEXEL0 alone is a*a */
     float cb[4] = { 0, 0, 0, 0 };
     for (int cyc = 0; cyc < (two ? 2 : 1); cyc++) {
         float r[4];
@@ -158,6 +158,9 @@ static void dc_eval(const unsigned s[2][8], int two, const DcIn* in, float prlod
             float c = dc_v(2, s[cyc][6], 3, in, cb, 1, prlod), d = dc_v(3, s[cyc][7], 3, in, cb, 1, prlod);
             r[3] = dc_rdp(a, b, c, d);
         }
+#ifndef DC_NO_SQUARE /* seeded fault of 3ds/tools/nd_kamek2_dec_test.c */
+        if (dblend && cyc == 0 && s[0][4] == 7 && s[0][5] == 7 && s[0][6] == 7 && s[0][7] == 1) r[3] = r[3] * r[3]; /* KAMEK2: as pm_comb.c, the dither + blend alpha */
+#endif
         memcpy(cb, r, sizeof cb);
     }
     memcpy(out, cb, sizeof cb);
@@ -171,6 +174,7 @@ static DecTab dt0 = { dec0, 128, 0, 0, 0 }, dt1 = { dec1, 64, 0, 0, 0 };
 /* the 24 random inputs of the decision: a fixed seed per decision, so the choice is repeatable (the seed is the caller's) */
 static float lcg_f(unsigned* s) { *s = *s * 1664525u + 1013904223u; return (float)((*s >> 8) & 0xffff) / 65535.f; }
 
+float nd_dec_ep_dblend; /* KAMEK2: largest plan error (dc_new ep) over the decisions with dblend */
 static Dec* dc_new(DecTab* tb, const NdCombIn* c, int two, unsigned key, unsigned vprim, int own_k4) {
     Dec* d;
     if (tb->n < tb->cap) d = &tb->dec[tb->n++];
@@ -181,7 +185,7 @@ static Dec* dc_new(DecTab* tb, const NdCombIn* c, int two, unsigned key, unsigne
     d->key = key;
     dc_decode(c->w0, c->w1, s);
     if (c->leg_mode == 4) { d->why = -2; return d; } /* mode 4 is exact by construction (nd_const_rgb) */
-    d->why = pm_comb_build_v(c->w0, c->w1, two, c->use_t1, (int)vprim, &d->plan);
+    d->why = pm_comb_build_dv(c->w0, c->w1, two, c->use_t1, (int)vprim, c->dblend, &d->plan); /* KAMEK2 */
     if (!d->why && d->plan.uses_tex1 && !c->t1_valid) d->why = 6; /* TEXEL1 read, tile 1 not loaded */
     {
         float el = 0.f, ep = 0.f;
@@ -196,7 +200,7 @@ static Dec* dc_new(DecTab* tb, const NdCombIn* c, int two, unsigned key, unsigne
                 pc = pc << 8 | pcs[0]; ec = ec << 8 | pcs[1];
             }
             unpack8(pc, in.pr); unpack8(ec, in.en); unpack8(c->key_c, in.ke); unpack8(c->key_s, in.ks); in.k4 = (float)c->conv_k4 / 255.f;
-            dc_eval(s, two, &in, plod_f, f);
+            dc_eval(s, two, &in, plod_f, f, c->dblend);
             dc_legacy_col(c->leg_mode, &in, c->use_t1, g, c);
             for (int ch = 0; ch < 4; ch++) { float e = f[ch] > g[ch] ? f[ch] - g[ch] : g[ch] - f[ch]; if (e > el) el = e; }
             if (!d->why) {
@@ -209,6 +213,7 @@ static Dec* dc_new(DecTab* tb, const NdCombIn* c, int two, unsigned key, unsigne
         }
         d->el = el;
         d->ep = d->why ? 9.f : ep;
+        if (c->dblend && d->ep > nd_dec_ep_dblend) nd_dec_ep_dblend = d->ep; /* KAMEK2: the largest plan error of a dither + blend decision (the test) */
         d->use = !d->why && el > 0.012f && ep < el;
     }
     return d;
@@ -217,7 +222,7 @@ static Dec* dc_new(DecTab* tb, const NdCombIn* c, int two, unsigned key, unsigne
 static Dec* dc_pick(DecTab* tb, const NdCombIn* c, int two, unsigned vprim, int own_k4) {
     unsigned key = 2166136261u, i;
     unsigned parts[] = { c->w0, c->w1, (unsigned)two, (unsigned)c->leg_mode, (unsigned)(c->tex_on | c->use_t1 << 1 | c->t1_valid << 2), (unsigned)c->comb_alpha_shade,
-                         (unsigned)(uint8_t)c->prim_lo8, c->key_c, c->key_s, c->conv_k4, vprim }; /* pm_comb_colours and the K4 input read these too */
+                         (unsigned)(uint8_t)c->prim_lo8, c->key_c, c->key_s, c->conv_k4, vprim, (unsigned)c->dblend }; /* pm_comb_colours and the K4 input read these too; KAMEK2: dblend */
     for (i = 0; i < sizeof parts / sizeof parts[0]; i++) key = (key ^ parts[i]) * 16777619u;
     {
         if (tb->last < (unsigned)tb->n && tb->dec[tb->last].key == key) return &tb->dec[tb->last];
@@ -240,7 +245,7 @@ static void comb_core(DecTab* tb, int own_k4, const NdCombIn* in, unsigned vprim
         out->use = d->use; out->why = d->why;
         if (d->use) { out->plan = d->plan; out->plan_on = 1; }
     }
-    out->leg = c.leg_mode; out->pat = c.box_pat;
+    out->leg = c.leg_mode; out->pat = c.box_pat; out->dblend = c.dblend; /* KAMEK2 */
 }
 
 void nd_comb_core(const NdCombIn* in, unsigned vprim, int mode5_prev, NdCombOut* out) { comb_core(&dt0, 0, in, vprim, mode5_prev, out); }
@@ -252,6 +257,7 @@ void nd_comb_core1(const NdCombIn* in, unsigned vprim, int mode5_prev, NdCombOut
 static void pso_in(const NdPsoDesc* d, uint32_t prim, uint32_t env, NdCombIn* in) {
     memset(in, 0, sizeof *in);
     in->w0 = d->cw0; in->w1 = d->cw1; in->omode_h = d->omh; in->prim = prim; in->env = env; in->prim_lo8 = d->plod;
+    in->dblend = nd_dblend_of(d->oml); /* KAMEK2 */
     in->key_c = d->key_c; in->key_s = d->key_s; in->conv_k4 = d->conv_k4;
     nd_comb_tst(d->cw0, d->cw1, d->use_t1, d->box_folded, in->tst);
     in->leg_mode = d->leg_prev; in->tex_on = d->tex_on; in->use_t1 = d->use_t1; in->t1_valid = d->t1_valid; in->dual_on = d->dual_on;

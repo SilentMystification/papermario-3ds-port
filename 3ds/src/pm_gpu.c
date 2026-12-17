@@ -103,6 +103,10 @@ static C3D_RenderTarget* target;
 static C3D_RenderTarget *targetR;
 static int stereo_frame;
 static float eye_slider, eye_conv;
+/* TOOLDET11: the last render target set by C3D_FrameDrawOn (fd_on) and the frame window of the per-frame diag lines (f195..f210). */
+static C3D_RenderTarget* fd_last;
+static int fd_on(C3D_RenderTarget* t) { fd_last = t; return C3D_FrameDrawOn(t); }
+#define FD_WIN(f) ((f) >= 195u && (f) <= 210u)
 float pm_eye_conv = 300.f;
 static int u_eye = -1, u_eyd = -1; /* the same registers in pm4 and pm5 (checked at init) */
 #define PM_EYE_E 0.015f /* NDC shift per eye at slider 1 for a point at infinity (3 px of 400). The calibration knob. */
@@ -516,12 +520,11 @@ void pm_gpu_gbiprof_report(unsigned frames) { /* the six most frequent causes si
     fl_rects = fl_consec = 0;
     for (int i = 0; i < fl_nt; i++) fl_tab[i].n = fl_tab[i].e = 0;
 }
-/* V19: decal depth bias (0.00003 would be about 2 float24 steps at mid range) */
-static float decal_bias(void) { return 0.001f; }
+/* V19: decal depth bias, fixed in window depth units = z^2 in world units, so it stays under 0.5 unit up to eye z 2000 (SEAM3) */
+static float decal_bias(void) { return ND_DECAL_BIAS; }
 /* V16b: an N64 decal (Z_CMP, ZMODE_DEC) passes only where the stored depth is close to the depth of the decal. GPU_GEQUAL with a bias passes everywhere the decal is
  * nearer, so an overlay on a sprite also landed on the wall behind it (Thunder Rage on Shy Guys: a flickering rectangle). Two passes with the stencil: pass 1 marks the
  * pixels where the stored depth is not farther than decal - DECAL_EPS, pass 2 draws where the mark is set and the usual test (decal + bias is not behind) passes. */
-#define DECAL_EPS 0.003f
 typedef struct { int combine, tex, tex1, i8_0, i8_1, rgb_scale, r_mix, draw_3d, rect_2d, dview, off_active, off_i8, r_memblend, r_replace, r_blend; unsigned prim, cconst, mixcol; unsigned plan_gen; } TevKey;
 unsigned pm_tex_census_id(int unit);
 /* CEN1: draw census (debug tool, switch drawcensus=<frame>). Each flush batch adds one entry: template key (TevKey without plan_gen, z, raw, program, cull), texture ids of unit 0 and 1, triangle count. At the end of the frame the switch frame prints one line per distinct entry and a summary. Without the switch only the draw and triangle counts of the prof line are kept (no hash, no table). */
@@ -725,6 +728,12 @@ unsigned pm_mq_run; static unsigned mq_b[5], mq_why[8], mq_hits, mq_draws, mq_ba
 static int mq_moved(void) { u32 *cb, sz, off; GPUCMD_GetBuffer(&cb, &sz, &off); return cb != mq_cb || off != mq_off; } /* L1C0A: words since the last hit */ static void mq_mark(void) { u32 sz; GPUCMD_GetBuffer(&mq_cb, &sz, &mq_off); }
 static void mq_drain(void); /* L1C0B */
 void pm_mq_cut_do(unsigned r) { if (mq_moved()) mq_bad++; const unsigned b = 31u - (unsigned)__builtin_clz(pm_mq_run); mq_b[b < 4u ? b : 4u] += pm_mq_run; mq_why[r & 7u]++; mq_drain(); } /* L1C0B */
+/* KAMEK3: arm the draw record window from the game (no drec= switch): frames first .. first+count-1, one window per run. Called once from the effect code. */
+void pm_drec_arm(unsigned first, unsigned count) {
+    if (drec_win == -2) drec_vx = PMDL("drecvx"); /* as drec_begin: the init that reads the switch is skipped once armed */
+    if (drec_win > 0 || count == 0u) return;
+    drec_win = 1; drec_first = first; drec_count = count; drec_step = 1u;
+}
 static __attribute__((cold, noinline)) void drec_begin(void) { /* per frame, from pm_gpu_begin_w */
     if (drec_win == -2) {
         drec_vx = PMDL("drecvx"); /* CRK2 */
@@ -1325,12 +1334,17 @@ static __attribute__((cold, noinline)) void wclip_note(int top, int bottom, int 
     pm_log_evt("wclip f%u g %d %d old %d %d new %d %d", fr, gsci_wx0, gsci_wx1, ot, ob, top, bottom);
 }
 
+/* CHAPW1: the scissor class of a batch (1: UI, 1:1 and centred; 0: 3D, 1.25 x). A 2D batch with the scene bracket open in wide is a 3D-mapped piece
+ * (pm_gpu_rect.c px), so its scissor widens with the view as well. Pure: the host test chapw1.sh extracts it. */
+extern int nd_scene2d;
+int pm_scissor_ui(int wout, int draw3d, int ortho, int wide, int scn2d) { return wout && (!draw3d || ortho) && !(wide && scn2d); }
+
 /* the scissor of the main target (flush_draw and the native draw): the game scissor in the rotated 240 x 400 buffer */
 static void stage_scissor(void) {
         int left = 240 - gsci_y1;
         int right = 240 - gsci_y0;
         /* F07-3: a 2D or orthographic batch is 1:1 and centered (40 + x). A scissor edge at 0 or 320 reaches the screen edge. A 3D batch scales by 1.25. */
-        int ui = pm_wout && (!nb.draw_3d || ui_ortho);
+        int ui = pm_scissor_ui(pm_wout, nb.draw_3d, ui_ortho, pm_wide, nd_scene2d);
         /* WCLIP1: one x rule for every mode (nd_sci.c). Native uses the clamped edges; wide and Fullscreen use the raw edges. */
         const int mode = pm_stretch ? 2 : pm_wide ? 1 : 0; int top, bottom;
         nd_sci_x(mode ? gsci_wx0 : gsci_x0, gsci_y0, mode ? gsci_wx1 : gsci_x1, gsci_y1, mode, ui, &top, &bottom);
@@ -1857,7 +1871,7 @@ static int nd_raw_native(void) {
     nk.r_replace = (uint8_t)r_replace; nk.r_blend = (uint8_t)gs.r_blend; nk.noise = (uint8_t)noise;
     const int decal2 = z && gs.r_zcmp && gs.r_decal && gs.r_blend && !gs.r_nocol && nb.draw_3d && !gs.r_zmark; /* S6-2c-3: as flush_draw: pass A marks the stencil, pass B draws where it is set (nd_model_state, S5-1 b) */
     if (decal2) nk.pass = 2;
-    if (gs.combine == 8) { nk.w0 = plan_k[0]; nk.w1 = plan_k[1]; nk.two = (uint8_t)plan_k[2]; nk.t1only = (uint8_t)plan_k[3]; }
+    if (gs.combine == 8) { nk.w0 = plan_k[0]; nk.w1 = plan_k[1]; nk.two = (uint8_t)plan_k[2]; nk.t1only = (uint8_t)(plan_k[3] & 1u); nk.dblend = (uint8_t)((plan_k[3] >> 4) & 1u); } /* KAMEK2 */
     int id = nd_tmpl_build(&nk);
     if (id < 0) { nd_native_refused++; nraw_why[9]++; cen_why = CW_NRK(9); return 0; }
     if (gs.combine == 8 && __builtin_expect(ndplan_on != 0, 0)) ndplan_check(nk.w0, nk.w1, nk.two, nk.t1only);
@@ -2174,8 +2188,8 @@ static void pm_gpu_menu_present_w(void) {
     stereo_frame = targetR && u_eye >= 0 && eye_slider > 0.02f;
     gfxSet3D(stereo_frame);
     raw1_reset(); sh_clear(); sr_on = 0; C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-    sh_clear(); C3D_FrameDrawOn(target);
-    if (stereo_frame) C3D_FrameDrawOn(targetR);
+    sh_clear(); fd_on(target);
+    if (stereo_frame) fd_on(targetR);
     rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
     pm_gpu_menu_grey(); /* PAUSE GREY: the present drew the colour frame on the top screen; grey the next top buffer and swap it, so every present while paused shows grey */
 }
@@ -2383,6 +2397,7 @@ static void dump_shot(void) {
       if (!shot_lin) shot_lin = (unsigned char*)pm_linear_alloc(240u * 400u * 4u);
       if (!shot_lin) { pm_log_w("shot: no linear buffer"); return; }
       if (qn) { gxCmdQueueRun(q); gxCmdQueueWait(q, -1); gxCmdQueueStop(q); gxCmdQueueClear(q); }
+      if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag src f%u seq %u src %p pre %08x fdlast %p target %p", pm_frame_count(), pm_gpu_seq, (const void*)src, shot_fnv(src, 240u * 400u * 4u), (void*)fd_last, (void*)target); /* TOOLDET11: the colour source before the copy */
       for (retry = 0; retry < 2; retry++) {
           memset(shot_lin, 0x5A, 240u * 400u * 4u);
           GSPGPU_FlushDataCache(shot_lin, 240u * 400u * 4u);
@@ -2394,6 +2409,15 @@ static void dump_shot(void) {
       }
       if (retry > 1) retry = 1; /* the log holds 1 when the retry ran */
       pm_log_evt("shot read dma q %u retry %d lost %d draws %u seq %u h %08x zero %d", qn, retry, lost, draws_prev, pm_gpu_seq, shot_fnv(shot_lin, 240u * 400u * 4u), shot_zero(shot_lin, 240u * 400u * 4u)); /* TOOLDET4, TOOLDET7 */
+      { /* TOOLDET11: the readback hash against the last shot. stale: the same picture as the last shot while the frame drew. */
+        static unsigned shot_prev_h; static int shot_prev_ok;
+        const unsigned hv_ = shot_fnv(shot_lin, 240u * 400u * 4u);
+        const int same_ = shot_prev_ok && hv_ == shot_prev_h;
+        const int stale_ = shot_stale(hv_, shot_prev_h, shot_prev_ok, draws_prev);
+        pm_log_evt("shot diag eye %d menu %d grey %d same %d stale %d h %08x seq %u", stereo_frame, menu_dirty, menu_grey_top, same_, stale_, hv_, pm_gpu_seq);
+        if (stale_) pm_log_evt("shot stale h %08x prev %08x draws %u seq %u", hv_, shot_prev_h, draws_prev, pm_gpu_seq);
+        shot_prev_h = hv_; shot_prev_ok = 1;
+      }
       src = shot_lin;
     }
     mkdir("sdmc:/3ds/PaperMario/shots", 0777); /* the relative mkdir("shots") left no folder (sdmc: prefix as in pm_main.c) */
@@ -2538,7 +2562,7 @@ int pm_gpu_off_begin(const void* base, int stride, int siz, int band_h) {
     Mtx_Ortho(&off_proj, 0.f, (float)off_w, 0.f, (float)off_h, 0.f, 1.f, true);
     gs.off_active = 1;
     rebuild_3d();
-    sh.has &= ~SH_SC; pm_tex_bind_reset(); C3D_FrameDrawOn(gs.offs[i].rt); /* FSELLAG1: a target switch changes only the scissor of the sh state */
+    sh.has &= ~SH_SC; pm_tex_bind_reset(); fd_on(gs.offs[i].rt); /* FSELLAG1: a target switch changes only the scissor of the sh state */
     return 1;
 }
 
@@ -2750,7 +2774,7 @@ static void sr_split(void) {
  * bind list with eye -eye_e is built (not queued), then the target bind list with eye eye_e is queued; the replay swaps them. */
 static void bind_main(void) {
     if (!sr_on || sr_over) {
-        sh_clear(); C3D_FrameDrawOn(target);
+        sh_clear(); fd_on(target);
         if (eye_gpu != eye_e) eye_put(eye_e); /* mono after stereo: the eye goes back to 0 */
         return;
     }
@@ -2760,10 +2784,10 @@ static void bind_main(void) {
     GPUCMD_GetBuffer(&cb, &csz, &coff);
     if (coff) sr_split();
     u32* ra; u32 rn;
-    C3D_FrameDrawOn(targetR); C3Di_UpdateContext(); eye_put(-eye_e);
+    fd_on(targetR); C3Di_UpdateContext(); eye_put(-eye_e);
     GPUCMD_Split(&ra, &rn); /* finalised, queued only by the replay */
     pm_fl_dc(ra, rn * 4u); /* SRFL: the replay reads the list from memory; the GPU must see it flushed */
-    C3D_FrameDrawOn(target); C3Di_UpdateContext(); eye_put(eye_e);
+    fd_on(target); C3Di_UpdateContext(); eye_put(eye_e);
     pm_gx_room();
     rd_sync(); C3D_FrameSplit(GX_CMDLIST_FLUSH); sc_spl++;
     {
@@ -2797,7 +2821,7 @@ static __attribute__((cold, noinline)) void sr_fallback(void) { /* the record ov
     if (n++ < 4u) pm_log_w("stereo: replay record full or lost (%u entries, %u binds), the right eye copies the left (f%u)", sr_n, sr_fbn, pm_frame_count());
     pm_gx_room();
     GX_TextureCopy((u32*)target->frameBuf.colorBuf, GX_BUFFER_DIM(7680 / 16, 0), (u32*)targetR->frameBuf.colorBuf, GX_BUFFER_DIM(7680 / 16, 0), 240u * 400u * 4u, BIT(3));
-    C3D_FrameDrawOn(targetR); C3D_FrameDrawOn(target); /* targetR is used: C3D_FrameEnd sends it */
+    fd_on(targetR); fd_on(target); /* targetR is used: C3D_FrameEnd sends it */
 }
 /* the right eye: the recorded entries again, before C3D_FrameEnd (its display transfer then sends both targets) */
 static void sr_replay(void) {
@@ -2839,7 +2863,7 @@ void pm_gpu_off_end(void) {
     gs.off_active = 0;
     off_i8 = 0;
     rebuild_3d();
-    if (!sr_on || sr_over) { sh.has &= ~SH_SC; pm_tex_bind_reset(); C3D_FrameDrawOn(target); if (eye_gpu != eye_e) eye_put(eye_e); } else bind_main(); /* FSELLAG1 */
+    if (!sr_on || sr_over) { sh.has &= ~SH_SC; pm_tex_bind_reset(); fd_on(target); if (eye_gpu != eye_e) eye_put(eye_e); } else bind_main(); /* FSELLAG1 */
 }
 
 int pm_gpu_stereo_flag(void) { return stereo_frame; } /* read only (the prof line) */
@@ -3209,6 +3233,7 @@ static void sync60_pace(void) {
  * pm_gpu_begin_wait: at the first gbi task, at the first CPU read of GPU memory, at pm_gpu_drew and at pm_gpu_end. So the game
  * logic and the draw recording run before the wait for the GPU tail of the last frame. */
 static int begin_pend, begin_clear;
+static int fd_off0; /* TOOLDET11 */
 static int fh_on(void); /* FRAMEHASH3: defined with fh_frame, above pm_gpu_end_w */
 unsigned pm_gpu_seq; /* GRABSEQ: one step per frame begin, where the off-screen slots drop (nd_target.c grab_cur keys the grab hold and the splash grab on it) */
 void pm_gpu_begin_wait(void) {
@@ -3217,6 +3242,7 @@ void pm_gpu_begin_wait(void) {
     if (pm_apt_regs_lost) { pm_apt_regs_lost = 0; sr_force_all(); } /* HOME: the HOME Menu changed registers the shadow does not know */
     if (!begin_pend) return;
     begin_pend = 0;
+    fd_off0 = gs.off_active; /* TOOLDET11: off_active before the frame begin resets it */
     pm_gpu_seq++; /* GRABSEQ: a walked key frame and the next L frame share pm_frame_count(); each begin is a new drawn frame */
     if ((off_mask_f || off_sused) && off_trace_n++ < 400) pm_log_d("offuse f%u full %d mask %x small %d", pm_frame_count(), off_used, off_mask_f, off_sused); /* VRAM3 trace */
     off_mask_f = 0;
@@ -3247,7 +3273,7 @@ void pm_gpu_begin_wait(void) {
     gsci_y1 = 240;
     gsci_wx0 = 0; gsci_wx1 = 320; /* WCLIP1 */
     nb.draw_3d = 0;
-    if (!gs.gpu_ok) return;
+    if (!gs.gpu_ok) { if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag skip f%u gpu_ok 0", pm_frame_count()); return; }
     pm_tex_upload_vram_before_frame();
     FS_MARK(FS_GWAIT);
     PH_PUSH(PH_FBEGIN); /* C3D_FRAME_SYNCDRAW: waits for the previous frame on the GPU */
@@ -3260,7 +3286,9 @@ void pm_gpu_begin_wait(void) {
     if (pm_interp_on > 0) sync60_pace();
     if (pm_pf_on) { const unsigned n_ = (unsigned)svcGetSystemTick(); pm_c0i_t[1] += n_ - c0t_; c0t_ = n_; }
     if (pm_wd_wake_frames) pm_wd_wake_frames--;
-    raw1_reset(); sh_clear(); C3D_FrameBegin(fb_flags);
+    raw1_reset(); sh_clear();
+    { const int fbr_ = C3D_FrameBegin(fb_flags); /* TOOLDET11: the return value */
+      if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag begin f%u seq %u fbret %d flags %u gpu_ok %d off0 %d draws_prev %u fdlast %p target %p numq %u", pm_frame_count(), pm_gpu_seq, fbr_, (unsigned)fb_flags, gs.gpu_ok, fd_off0, draws_prev, (void*)fd_last, (void*)target, (unsigned)((gxCmdQueue_s*)&__C3D_Context)->numEntries); }
     if (pm_pf_on) pm_c0i_t[2] += (unsigned)svcGetSystemTick() - c0t_;
     if (pm_pf_on && c0k_kf) { pm_c0k[3] += (unsigned)(C3D_GetDrawingTime() * 1000.f); pm_c0k[5]++; } /* CPT0: the GPU time of the K frame */
     c0k_kf = 0;
@@ -3452,8 +3480,8 @@ void pm_gpu_key_show(void) {
     u32 *cb, csz, coff;
     GPUCMD_GetBuffer(&cb, &csz, &coff);
     if (kc_tail_n && coff + kc_tail_n < csz) { memcpy(cb + coff, kc_buf + kc_tail_w, kc_tail_n * 4u); GPUCMD_SetBufferOffset(coff + kc_tail_n); if (kc_fl) *(volatile unsigned*)(__C3D_Context + 32) |= 2u; } /* FPS60FL: C3D_FrameEnd adds the flush, as in the L frame */
-    if (stereo_frame) C3D_FrameDrawOn(targetR); /* the targets C3D_FrameEnd sends */
-    C3D_FrameDrawOn(target);
+    if (stereo_frame) fd_on(targetR); /* the targets C3D_FrameEnd sends */
+    fd_on(target);
     pres_gate(); pres_tx++; /* PRES1: pres_tx counts before C3D_FrameEnd runs the queue */
     pres_arm_set(2u); /* PRES0 */
     if (__builtin_expect(pm_mb_on, 0)) pm_mb_key(kc_tail_w + kc_tail_n);
@@ -3540,6 +3568,7 @@ static void pm_gpu_end_w(void) {
     FS_MARK(FS_FLUSH);
     flush();
     cen_frame_end();
+    if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag offend f%u off_active %d drew %d target %p fdlast %p", pm_frame_count(), gs.off_active, drew, (void*)target, (void*)fd_last);
     if (gs.off_active) pm_gpu_off_end();
     /* X01: a frame the game did not draw (it skips gfx_draw_frame while the pause screen takes the picture) keeps the last
      * picture on screen, as the N64 does when no task swaps the buffer. A clear here would show black for that frame. The clear
@@ -3587,7 +3616,9 @@ static void pm_gpu_end_w(void) {
                oc.ent + ((const gxCmdQueue_s*)&__C3D_Context)->numEntries, sc_spl - oc.spl0);
     }
     oc.pass = oc.snap = oc.room = oc.drain = oc.ent = 0; oc.spl0 = sc_spl;
-    ndunit_scan(); qtm_fill_snap(); rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
+    ndunit_scan(); qtm_fill_snap(); rd_sync();
+    if (FD_WIN(pm_frame_count())) pm_log_evt("frame diag end f%u fdlast %p target %p numq %u", pm_frame_count(), (void*)fd_last, (void*)target, (unsigned)((gxCmdQueue_s*)&__C3D_Context)->numEntries);
+    C3D_FrameEnd(GX_CMDLIST_FLUSH);
     if (__builtin_expect(pm_ff_on(), 0)) pm_ff_end(pm_frame_count(), pm_ticks(), off_used, off_sused, grab_split + kick_done, OFF_N); /* FLIPLOG: the counts of this frame */
     if (pm_ph_on) { gb_sub = pm_ticks(); gb_on = 1; } /* S0-6: submit tick of a sampled frame */
     PH_POP();
@@ -4307,17 +4338,17 @@ static int model_draw(const uint32_t* rec, const uint32_t* modew, const uint32_t
     if (r13 && r13cw[3]) c.tss = r13cw[2]; /* MDL-1: the block's G_TEXTURE scale */ /* B9: the list TEXTURE wins; gv per range in nd_model_draw */
     if (ds) { int w = 8, h = 8; while (w < ds->w) w <<= 1; while (h < ds->h) h <<= 1; c.tex_w = w; c.tex_h = h; } /* the size of the record's texture, not the walker-bound slot */
     c.draw_3d = 1; /* S3N-3c: a native batch goes through pm_gpu_grange, which sets draw_3d */
-    c.zmark = gs.r_zmark; c.zn = gs.r_zmark_zn; /* S5-2 (a) */
-    c.dview = dv_mode(); c.r_memblend = r_memblend; c.r_replace = r_replace; /* MERLEE: r_mix and mixcol below, from the record's other mode */
-    c.prim = msw[MSW_PRIM]; c.prim_lod = msw[MSW_PLOD]; c.env = msw[MSW_ENVC]; c.cconst = cconst; /* B9: prim from the bridge state */
+    c.dview = dv_mode(); c.r_memblend = r_memblend; c.r_replace = 0; /* MERLEE: r_mix and mixcol below, from the record's other mode */
+    c.prim = msw[MSW_PRIM]; c.prim_lod = msw[MSW_PLOD]; c.env = msw[MSW_ENVC]; c.cconst = 0u; /* B9: prim from the bridge state */
     { float db = decal_bias(); memcpy(&c.dbias, &db, 4); }
     c.base_oh = ax_ok ? (msw[MSW_OMH] & ~ax.wh) | ax.om_h : msw[MSW_OMH]; c.base_ol = ax_ok ? (msw[MSW_OML] & ~ax.wl) | ax.om_l : msw[MSW_OML]; /* B8; S3L-3: the R13 mode ops first */
     c.known_h = msw[MSW_KH] | (ax_ok ? ax.wh : 0u); c.known_l = msw[MSW_KL] | (ax_ok ? ax.wl : 0u);
     { /* MERLEE: the V06 colour mix (the room shroud, PM_RM_SHROUD) from this record's own other mode (the base, then its list; the shroud word is the last list op, nd_recs.c)
        * and the fog and blend colours rec_apply set. gs.r_mix is the state of the walker's last nd_rnd_sync, not of this record. The F08 fog mix (2) stays the walker's. */
         unsigned mixc; const uint32_t ol_ = *mode_ok ? (c.base_ol & ~mdl_mode.wl) | mdl_mode.om_l : c.base_ol;
-        if (nd_snap_mix(ol_, msw[MSW_FOGC], msw[MSW_BLENDC], pm_nofog, &mixc) == 1) { c.r_mix = 1; c.mixcol = mixc; }
-        else { c.r_mix = gs.r_mix == 2 ? 2 : 0; c.mixcol = r_mixcol; }
+        const uint32_t oh_ = *mode_ok ? (c.base_oh & ~mdl_mode.wh) | mdl_mode.om_h : c.base_oh;
+        const int mk_ = nd_snap_mix(ol_, msw[MSW_FOGC], msw[MSW_BLENDC], pm_nofog, &mixc); c.r_mix = mk_; c.mixcol = mk_ ? mixc : 0u;
+        { extern int nd_zmark_own(uint32_t ol, uint32_t oh, uint32_t prim, float* zn); c.zmark = nd_zmark_own(ol_, oh_, msw[MSW_PRIM], &c.zn); } /* STATELEAK: the zmark of this record's own words */
     }
     /* PM5-3: the normal rows of the walker's matrix (gm_nrm: model view rows 0 to 2, w 0) for a lit or fogged range */
     c.nrm_ok = gv5_on; for (int r_ = 0; r_ < 3; r_++) { c.nrm5[r_][0] = nd_mv[nd_mv_sp][r_][0]; c.nrm5[r_][1] = nd_mv[nd_mv_sp][r_][1]; c.nrm5[r_][2] = nd_mv[nd_mv_sp][r_][2]; c.nrm5[r_][3] = 0.f; }
@@ -4783,7 +4814,7 @@ static void plan_layout_field_diffs(const PmPlan* a, const PmPlan* b) {
 }
 
 void pm_gpu_render_src(unsigned omode_h, unsigned omode_l, int depth_img) { rs_src[0] = omode_h; rs_src[1] = omode_l; rs_src[2] = (unsigned)depth_img; }
-void pm_gpu_plan_key(unsigned w0, unsigned w1, int two, int t1only) { plan_kp[0] = w0; plan_kp[1] = w1; plan_kp[2] = (unsigned)two; plan_kp[3] = (unsigned)t1only; }
+void pm_gpu_plan_key(unsigned w0, unsigned w1, int two, int t1only, int dblend) { plan_kp[0] = w0; plan_kp[1] = w1; plan_kp[2] = (unsigned)two; plan_kp[3] = (unsigned)(t1only & 1) | (dblend ? 0x10u : 0u); } /* KAMEK2: bit 4 of [3] is dblend */
 unsigned gv_vc_vbase; /* PBATCH2: ring vertices below this were loaded before the last routed colour change */
 void pm_gpu_set_plan(const PmPlan* p) {
     if (gs.combine == 8 && memcmp(&gs.plan, p, sizeof gs.plan) == 0) return;
@@ -4999,7 +5030,7 @@ int pm_gpu_spr_build(const uint32_t* rec, NdDraw* n, NdMState* st, float pal0[16
     NdMCtx c;
     memset(&c, 0, sizeof c);
     c.mode = &mode; c.u0 = (tex || shaded) ? &un : NULL; c.i8_0 = 0; c.gv = &gv;
-    c.rgb_scale = shaded ? (dual_boost_on() ? 2 : 1) : rgb_scale; /* S4-1 fix 1: the walker's sticky rgb scale (1 or 2, set by pm_gpu_set_rgb_scale) at the batch; the key diff showed rgb_scale 0/1. Shaded: the walker sets 2 under the dual boost, else 1 */
+    c.rgb_scale = shaded ? (dual_boost_on() ? 2 : 1) : (gv.boost ? 2 : 1); /* STATELEAK: the boost of this sprite's own gv, not the walker's sticky scale. S4-1 fix 1: the walker's sticky rgb scale (1 or 2, set by pm_gpu_set_rgb_scale) at the batch; the key diff showed rgb_scale 0/1. Shaded: the walker sets 2 under the dual boost, else 1 */
     c.has_comb = 1; c.comb_w0 = sw_cw0; c.comb_w1 = sw_cw1;
     c.tex_w = tw; c.tex_h = th; c.tss = mode.has_tx ? mode.tw1 : sw_tss;
     c.geom_base = sw_geo; c.wind = gv_wind; c.geom_at_set = 0;
