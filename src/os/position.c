@@ -1,3 +1,4 @@
+#define PM_GU_NO_SITE
 #include "PR/guint.h"
 
 f32 sin_rad(f32 x);
