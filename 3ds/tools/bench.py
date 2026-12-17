@@ -1382,7 +1382,26 @@ def cmd_slow(a):
               "%.1f" % sorted(v["w"])[len(v["w"]) // 2] if v["w"] else "-", v["broken"], until or "-", fm.group(1) if fm else "-"))
 
 
-def cmd_run(a):
+def cmd_run(a):  # TOOLDET7: a single azahar run whose new shot record is frozen or zero is a tool fault: up to 3 starts in total
+    bd = None if "," in a.bench else bench_def(a.bench)
+    if not bd or not bd["kind"].startswith("azahar"):
+        return cmd_run_once(a)
+    prev = row_shots_run(bd["name"], a.row)
+    rc = cmd_run_once(a)
+    for n in (1, 2):
+        rec = row_shots_run(bd["name"], a.row)
+        if not retry_needed(rec, prev):
+            break
+        print("retry %d: %s" % (n, frozen(rec)))
+        prev, rc = rec, cmd_run_once(a)
+    return rc
+
+
+def retry_needed(rec, prev):  # TOOLDET7: rec is a new log_pass run (not prev) whose shots read a frozen or zero target
+    return bool(rec) and rec is not prev and rec.get("shot_path") != (prev or {}).get("shot_path") and rec.get("result") == "log_pass" and bool(frozen(rec))
+
+
+def cmd_run_once(a):
     if "," in a.bench:
         return run_azahar_list(a)
     bd = bench_def(a.bench)
@@ -1399,6 +1418,7 @@ def cmd_run(a):
         if not s:
             print("scenario %s is not in azt_scenarios.json. Nothing was run." % bd["scenario"])
             return 5
+        if re.search(r"\bshots\b", s.get("debug", "")): env["PM_AZ_EXCL"] = "1"  # TOOLDET6: a shot run holds every Azahar slot (frozen shot reads under host load)
         a.lane = default_lane(a.lane)
         if lane_problem(a.lane):
             print("%s. Nothing was run." % lane_problem(a.lane))
@@ -1691,11 +1711,12 @@ def basebin_key(commit):
 
 def shots_key(commit, bench):
     """Cache safety: the content key of the stored base shots of bench at commit. Inputs: the base build key, the bench and
-    scenario definitions (all fields), the Azahar program of slot 1 and the runner scripts azt.ps1, run_azahar.ps1, azslot.ps1."""
+    scenario definitions (all fields), the Azahar program of slot 1, the runner scripts azt.ps1, run_azahar.ps1, azslot.ps1 and the Azahar config (run_azahar.sh, azcfg_det.sh, qt-config.ini)."""
     bd = bench_def(bench) or {}
     s = scenario(bd.get("scenario") or "") or {}
     exe = main_root() / "build3ds" / "azslots" / "slot1" / "azahar.exe"
-    run = [REPO / "3ds" / "tools" / "azt.ps1", REPO / "3ds" / "run_azahar.ps1", REPO / "3ds" / "tools" / "azslot.ps1"]
+    run = [REPO / "3ds" / "tools" / "azt.ps1", REPO / "3ds" / "run_azahar.ps1", REPO / "3ds" / "tools" / "azslot.ps1",
+           REPO / "3ds" / "run_azahar.sh", REPO / "3ds" / "tools" / "azcfg_det.sh", REPO / "3ds" / "tools" / "azahar" / "qt-config.ini"]  # TOOLDET4 fix: the Azahar config and its runner are inputs too
     return "\n".join(["shots v1", "build %s" % bb.sha1_bytes(basebin_key(commit).encode("utf-8")),
                       "bench %s" % json.dumps(bd, sort_keys=True), "scenario %s" % json.dumps(s, sort_keys=True),
                       "azahar %s" % (bb.sha1_file(exe) if exe.exists() else "none")]
@@ -1789,7 +1810,7 @@ def store_base(commit, bench, scenario_name, shots, log, info):
 
 BASE_ADOPT_MAX = 4  # BASEREUSE: after this many adoptions of a bench the next row runs a full base (base_adopt)
 NONINPUT = ("docs/", "3ds/logs/", "build3ds/out/", ".claude/", "CLAUDE.md")  # BASEREUSE: paths that no run or base reads (inputs_equal); build3ds/out holds the gate outputs the gate commit adds with git add -f
-MEASURE_TOOLS = ("3ds/tools/bench.py", "3ds/tools/basebin.py", "3ds/tools/bench_defs.json", "3ds/tools/azt_scenarios.json", "3ds/tools/azahar/qt-config.ini", "3ds/tools/azahar/options.ini")  # BASEREUSE: the tools of a measure (tools_hash)
+MEASURE_TOOLS = ("3ds/tools/bench.py", "3ds/tools/basebin.py", "3ds/tools/bench_defs.json", "3ds/tools/azt_scenarios.json", "3ds/tools/azahar/qt-config.ini", "3ds/tools/azahar/options.ini", "3ds/run_azahar.sh", "3ds/tools/azcfg_det.sh")  # BASEREUSE; TOOLDET4: the Azahar config tools: the tools of a measure (tools_hash)
 
 
 def changed_paths(a, b):  # BASEREUSE: the paths that differ between commits a and b; None when git cannot compare them
@@ -2017,6 +2038,78 @@ def gst_cmp(a, b):
     return (0 if nd else 1), ["  gst %d draws equal" % nd if nd else "  gst.txt has no draw"]
 
 
+def shot_hashes(rec):  # TOOLDET4/TOOLDET6: (distinct h, n, seqs) of the "shot read dma" lines of a run: the log is <shot_path>.log, else log_path
+    hs, seqs = [], []
+    cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
+             str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
+    log = next((p for p in cands if p and p != ".log" and Path(p).is_file()), None)
+    try:
+        for ln in Path(log or "x").read_text(errors="replace").splitlines():
+            m = re.search(r"shot read dma .* h ([0-9a-f]{8})", ln)
+            if m:
+                hs.append(m.group(1))
+                s = re.search(r"seq (\d+)", ln)
+                seqs.append(int(s.group(1)) if s else -1)
+    except OSError:
+        pass
+    return len(set(hs)), len(hs), seqs, (hs[0] if hs else "")
+
+def shot_zero_lines(rec):  # TOOLDET7: the first "shot read dma" line with zero 1 and draws above 0, as (index, seq, draws), else None
+    cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
+             str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
+    log = next((p for p in cands if p and p != ".log" and Path(p).is_file()), None)
+    try:
+        lines = Path(log or "x").read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    i = 0
+    for ln in lines:
+        if "shot read dma " not in ln:
+            continue
+        i += 1
+        if re.search(r"\bzero 1\b", ln):
+            d = re.search(r"draws (\d+)", ln)
+            sq = re.search(r"seq (\d+)", ln)
+            dr = int(d.group(1)) if d else 0
+            if dr > 0:
+                return (i, int(sq.group(1)) if sq else -1, dr)
+    return None
+
+def frozen(rec):  # TOOLDET6: a run whose shots all show one h while the game advanced (2 or more seq values) read a frozen buffer
+    d, n, seqs, h = shot_hashes(rec)
+    if n >= 3 and d == 1 and len(set(seqs)) >= 2:
+        return "frozen: %d shots h %s seq %d-%d" % (n, h, min(seqs), max(seqs))
+    zs = shot_zero_lines(rec)  # TOOLDET7: a zero target (the clear value) is no scene picture
+    if zs:
+        return "zero: shot %d seq %d draws %d" % zs
+    st = stale_run(rec)  # SEWERDIM5: a stale copy repeats one h over consecutive shots while seq rises (a partial freeze)
+    if st:
+        return st
+    return None
+
+def stale_run(rec):  # SEWERDIM5: 3 or more consecutive "shot read dma" lines with one h and seq rising, else None
+    hs, sq = [], []
+    cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
+             str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
+    log = next((p for p in cands if p and p != ".log" and Path(p).is_file()), None)
+    try:
+        for ln in Path(log or "x").read_text(errors="replace").splitlines():
+            m = re.search(r"shot read dma .* h ([0-9a-f]{8})", ln)
+            if m:
+                hs.append(m.group(1))
+                s = re.search(r"seq (\d+)", ln)
+                sq.append(int(s.group(1)) if s else -1)
+    except OSError:
+        return None
+    run, best = 0, (0, -1, "")
+    for i in range(len(hs)):
+        run = run + 1 if (i > 0 and hs[i] == hs[i - 1] and sq[i] > sq[i - 1]) else 1
+        if run > best[0]:
+            best = (run, i, hs[i])
+    if best[0] >= 3:
+        return "stale: %d consecutive shots h %s ending at seq %d" % (best[0], best[2], sq[best[1]])
+    return None
+
 def shots_diff(a, b):
     """"" when the two shot folders hold the same shot names with the same bytes, else a text for the first difference."""
     an = shot_names(a)
@@ -2057,13 +2150,13 @@ def shots_diff_all(a, b):
 
 
 BASE_TWICE = 2  # a base is stored only when this many warm runs of its scenario in one list are byte-equal on every shot
-BASE_MAX_RUNS = 4  # BASEKEY: a list of 2, then single runs until two warm runs pass
+BASE_MAX_RUNS = 6  # BASEKEY: a list of 2, then single runs until two warm runs pass (TOOLDET7: up to 3 attempts per run of the pair)
 
 
 def base_warm(bd, row, label, commit, since):
     """BASEKEY: (recs, warm): the run records of bd since since, and those of them that are log_pass and warm."""
     recs = base_records(bd["name"], row, label, commit, since)
-    warm = [r for r in recs if r.get("result") == "log_pass" and r.get("warm") == 1]
+    warm = [r for r in recs if r.get("result") == "log_pass" and r.get("warm") == 1 and not frozen(r)]  # TOOLDET7: a frozen or zero run is retried, not warm
     return recs, warm
 
 
@@ -2077,6 +2170,7 @@ def base_run(bds, commit, build_no, row, lane, label, why):
     shutil.rmtree(snap, ignore_errors=True)
     since = now_iso()
     os.environ["PM_BASE_SNAP"] = str(snap)
+    os.environ["PM_AZ_EXCL"] = "1"  # TOOLDET6: base runs are shot runs: exclusive Azahar
     try:
         rc = cmd_run(argparse.Namespace(bench=",".join([name] * BASE_TWICE), row=row, why=why, label=label, build=build_no, commit=commit,
                                         speed=None, lane=lane))
@@ -2091,12 +2185,16 @@ def base_run(bds, commit, build_no, row, lane, label, why):
                     and all(r.get("result") == "log_pass" for r in base_warm(bd, row, label, commit, since)[0])]
             if not need:
                 break
+            nf = sum(1 for bd in bds for r in base_warm(bd, row, label, commit, since)[0] if r.get("result") == "log_pass" and r.get("warm") == 1 and frozen(r))
+            if nf:
+                print("retry %d: frozen/zero" % nf)  # TOOLDET7
             rc = cmd_run(argparse.Namespace(bench=",".join(b["name"] for b in need), row=row, why=why, label=label, build=build_no,
                                             commit=commit, speed=None, lane=lane))
             n += 1
     finally:
         os.environ.pop("PM_BASE_SNAP", None)
         os.environ.pop("PM_AZT_BASE_SLOT", None)  # TOOLB4
+        os.environ.pop("PM_AZ_EXCL", None)  # TOOLDET6
     bad = 0
     for bd in bds:
         s = scenario(bd["scenario"])
@@ -2118,6 +2216,14 @@ def base_run(bds, commit, build_no, row, lane, label, why):
         # ISEED: a log-only bench (needs_picture false) makes no shot folder; the stored base is its log (store_base copies run.log)
         logonly = not s.get("needs_picture", True) and not Path(last.get("shot_path") or "x").is_dir()
         diff = "" if logonly else shots_diff(first.get("shot_path") or "", last.get("shot_path") or "")
+        ha, hb = shot_hashes(first), shot_hashes(last)  # TOOLDET4
+        fz = [(lab, frozen(r)) for lab, r in (("a", first), ("b", last)) if frozen(r)]  # TOOLDET6: a frozen run is a tool fault
+        if fz:
+            for lab, text in fz:
+                print("base %s: TOOL FAULT: run %s %s, not stored." % (bd["name"], lab, text))
+            bad += 1
+            continue
+        print("base %s: hashes a %d/%d b %d/%d" % (bd["name"], ha[0], ha[1], hb[0], hb[1]))
         if diff:
             # BASEKEEP: keep both shot sets of the pair and name every differing shot
             fails = shots_diff_all(first.get("shot_path") or "", last.get("shot_path") or "")
@@ -2710,6 +2816,10 @@ def cmd_cmp(a):
     out = REPO / "build3ds" / "basecmp" / a.row / a.bench
     print("cmp %s: row %s run at commit %s build %s, base %s (%d shots)" % (
         a.bench, a.row, (rr.get("commit") or "?")[:9], rr.get("build_no"), commit[:9], len(base_names)))
+    fz = frozen(rr)  # TOOLDET6: a frozen row run is a tool fault: no compare
+    if fz:
+        print("cmp %s: TOOL FAULT: the row run is %s. Run it again." % (a.bench, fz))
+        return 3
     if rr.get("warm") == 0: print("cmp %s: the row run was a cold start (warm 0); the base is two warm runs. Run the bench once more (the slot keeps its Azahar: warm), then cmp." % a.bench); return 1  # TOOLB9
     equal, bad = 0, 0
     exp_pass, bad_drec = False, 0

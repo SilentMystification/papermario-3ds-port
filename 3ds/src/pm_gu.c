@@ -1,3 +1,4 @@
+#define PM_GU_NO_SITE
 #include <math.h>
 #include "ultra64.h"
 #include "pm_port.h"

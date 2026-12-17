@@ -465,6 +465,10 @@ void nd_geom_vtx(u32 w0, u32 w1, const NdW2* list, uint32_t geom, uint32_t tss) 
         nd_bad_vtx(w1, w0, (u32)list);
         src = NULL;
     }
+    if (src && pm_interp_repl) { /* INTERP7: the t = 0.5 walk loads the lerped copy of a vertex slot (pm_interp_vfind) */
+        const Vtx* r_ = (const Vtx*)pm_interp_vfind(src, n);
+        if (r_ != src) { src = (Vtx*)r_; pm_gpu_kc_cut(); }
+    }
     if (src && n <= 64) {
         for (unsigned pk = 0; pk < n * 16u; pk += 32u) __builtin_prefetch((const char*)src + pk);
         if (v0 >= 64) n = 0; /* S30: a vertex load that starts past the buffer (garbage list) copied 4 GB */

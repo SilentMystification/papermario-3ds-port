@@ -6,6 +6,13 @@ extern void pm_interp_close(void);
 #define FI_OPEN(n, t) pm_interp_open((unsigned)(n), (unsigned)(t))
 #define FI_CLOSE() pm_interp_close()
 extern void pm_interp_copy(void* dst, const void* src); /* IMOV1: Mtx copy with interp leaf */
+#if !defined(PM_GU_NO_SITE)
+extern unsigned pm_interp_site;
+#ifndef PM_SITE
+#define PM_SITE ((unsigned)__LINE__ * 2654435761u ^ (unsigned)(unsigned long)__FILE__)
+#endif
+#define pm_interp_copy(d, s) (pm_interp_site = PM_SITE, pm_interp_copy(d, s))
+#endif
 /* PaperBoat TAG_ENTRY: object index and id packed in the key */
 #define FI_ENTRY(id, idx) (((((unsigned)(idx)) << 16) & 0x0FFF0000u) | ((((unsigned)(id)) << 8) & 0x0000FF00u))
 #define FI_TAG(kind, id, idx) ((unsigned)(kind) | FI_ENTRY(id, idx))
@@ -14,4 +21,7 @@ extern void pm_anchor_begin(const void* key, unsigned idx, int x, int y);
 extern void pm_anchor_end(void);
 extern int pm_anchor_rect(int ulx, int uly, int lrx, int lry, int tile, int s, int t, int dsdx, int dtdy);
 extern int pm_anchor_on(void);
+/* INTERP9: an anchor with the rectangle's own size (w, h) and pixel x, y: the key leaf is a scale and translate. */
+extern void pm_anchor_begin_s(const void* key, unsigned idx, int x, int y, int w, int h);
+#define PM_ARECT(key, idx, x, y, w, h, stmt) do { pm_anchor_begin_s((const void*)(key), (unsigned)(idx), (x), (y), (w), (h)); stmt; pm_anchor_end(); } while (0)
 #endif

@@ -149,6 +149,26 @@ extern void guPositionF(float mf[4][4], float r, float p, float h, float s,
 			float x, float y, float z);
 extern void guMtxF2L(float mf[4][4], Mtx *m);
 extern void guMtxL2F(float mf[4][4], Mtx *m);
+#if !defined(PM_GU_NO_SITE)
+extern unsigned pm_interp_site;
+#ifndef PM_SITE
+#define PM_SITE ((unsigned)__LINE__ * 2654435761u ^ (unsigned)(unsigned long)__FILE__)
+#endif
+#define guTranslate(m, ...) (pm_interp_site = PM_SITE, guTranslate(m, __VA_ARGS__))
+#define guScale(m, ...) (pm_interp_site = PM_SITE, guScale(m, __VA_ARGS__))
+#define guRotate(m, ...) (pm_interp_site = PM_SITE, guRotate(m, __VA_ARGS__))
+#define guRotateRPY(m, ...) (pm_interp_site = PM_SITE, guRotateRPY(m, __VA_ARGS__))
+#define guPosition(m, ...) (pm_interp_site = PM_SITE, guPosition(m, __VA_ARGS__))
+#define guAlign(m, ...) (pm_interp_site = PM_SITE, guAlign(m, __VA_ARGS__))
+#define guOrtho(m, ...) (pm_interp_site = PM_SITE, guOrtho(m, __VA_ARGS__))
+#define guFrustum(m, ...) (pm_interp_site = PM_SITE, guFrustum(m, __VA_ARGS__))
+#define guPerspective(m, ...) (pm_interp_site = PM_SITE, guPerspective(m, __VA_ARGS__))
+#define guLookAt(m, ...) (pm_interp_site = PM_SITE, guLookAt(m, __VA_ARGS__))
+#define guLookAtReflect(m, ...) (pm_interp_site = PM_SITE, guLookAtReflect(m, __VA_ARGS__))
+#define guLookAtHilite(m, ...) (pm_interp_site = PM_SITE, guLookAtHilite(m, __VA_ARGS__))
+#define guMtxF2L(mf, m) (pm_interp_site = PM_SITE, guMtxF2L(mf, m))
+#define guMtxIdent(m) (pm_interp_site = PM_SITE, guMtxIdent(m))
+#endif
 extern void guMtxCatF(float m[4][4], float n[4][4], float r[4][4]);
 extern void guMtxCatL(Mtx *m, Mtx *n, Mtx *res);
 extern void guMtxXFMF(float mf[4][4], float x, float y, float z,

@@ -53,4 +53,53 @@ wait "$kp" 2>/dev/null || true
 kout=$(HOLD=0 timeout 20 sh "$T/dummy.sh" k2 2>&1) || fail "after a killed holder the next dummy did not get the slot: $kout"
 grep -q "^end " "$T/rec/k2" || fail "dummy k2 did not end after the killed holder"
 echo "killed holder: the next dummy took the slot and ended"
+# Case X (TOOLDET6): an exclusive take (PM_AZ_EXCL=1) holds every slot. A holder keeps slot 2 for 6 s: the exclusive take waits,
+# gets slot 1 within 3 s after the holder ends, and a normal take after the release gets slot 1.
+# Seed: PM_AZ_EXCL_TEST=0 (a normal take in the exclusive shell) takes slot 1 at once: case X fails.
+rm -rf "$T/xslots"; mkdir -p "$T/xslots"
+export PM_AZSLOT_DIR="$T/xslots" PM_AZ_SLOTS=3
+cat > "$T/xexcl.sh" <<'XEX'
+#!/bin/sh
+. "$ROOT/3ds/tools/az_slot.sh"
+PM_AZ_EXCL=${PM_AZ_EXCL_TEST:-1} azslot_take || exit 11
+echo "took $AZ_SLOT $(date +%s%N)"
+azslot_release
+XEX
+cat > "$T/xnorm.sh" <<'XNO'
+#!/bin/sh
+. "$ROOT/3ds/tools/az_slot.sh"
+azslot_take || exit 12
+echo "normal $AZ_SLOT"
+azslot_release
+XNO
+export ROOT
+sh -c 'exec 8>"$PM_AZSLOT_DIR/slot2.lock"; flock 8 && date +%s%N > "$T/xhold"; sleep 6' &
+sleep 1
+xs=$(cat "$T/xhold" 2>/dev/null || echo 0)
+[ "$xs" -gt 0 ] || fail "case X: holder did not take slot 2"
+sh "$T/xexcl.sh" > "$T/xout" 2> "$T/xerr" || fail "case X: exclusive take failed"
+wait
+line=$(grep "^took " "$T/xout" || true)
+[ -n "$line" ] || fail "case X: no took line"
+xslot=$(echo "$line" | awk '{print $2}'); xt=$(echo "$line" | awk '{print $3}')
+[ "$xslot" = 1 ] || fail "case X: exclusive take got slot $xslot, want 1"
+[ $((xt - xs)) -ge 5000000000 ] || fail "case X: exclusive take did not wait for slot 2 (took $((xt - xs)) ns after the holder)"
+[ $((xt - xs)) -le 9500000000 ] || fail "case X: exclusive take came later than 3 s after slot 2 was free ($((xt - xs)) ns)"
+sh "$T/xnorm.sh" > "$T/xnout" 2>/dev/null || fail "case X: normal take after the release failed"
+grep -q "^normal 1$" "$T/xnout" || fail "case X: normal take after the release did not get slot 1: $(cat "$T/xnout")"
+echo "azslot excl ok"
+# TOOLDET6 frozen(): 3 equal h with seq 1, 2, 3 is frozen; 3 equal h with one seq is not.
+mkdir -p "$T/fz"
+printf 'shot read dma q 0 retry 0 lost 0 draws 1 seq 1 h 53b94dc5\nshot read dma q 0 retry 0 lost 0 draws 1 seq 2 h 53b94dc5\nshot read dma q 0 retry 0 lost 0 draws 1 seq 3 h 53b94dc5\n' > "$T/fz/a.log"
+printf 'shot read dma q 0 retry 0 lost 0 draws 1 seq 5 h 53b94dc5\nshot read dma q 0 retry 0 lost 0 draws 1 seq 5 h 53b94dc5\nshot read dma q 0 retry 0 lost 0 draws 1 seq 5 h 53b94dc5\n' > "$T/fz/b.log"
+python3 -I - "$ROOT/3ds/tools" "$T/fz/a.log" "$T/fz/b.log" <<'PYF' || fail "frozen(): check failed"
+import sys
+sys.path.insert(0, sys.argv[1])
+import bench
+fa = bench.frozen({"log_path": sys.argv[2]})
+fb = bench.frozen({"log_path": sys.argv[3]})
+assert fa == "frozen: 3 shots h 53b94dc5 seq 1-3", fa
+assert fb is None, fb
+print("frozen ok")
+PYF
 echo "azslot test: ok"

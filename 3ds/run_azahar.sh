@@ -81,6 +81,7 @@ UQC=3ds/tools/azahar/qt-config.ini
 sed -i -e "s/^graphics_api=.*/graphics_api=${PM_GAPI:-$(sed -n 's/^graphics_api=//p' "$QC")}/" -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' "$QC"  # TOOLDET: the pinned file's value unless PM_GAPI is set
 # Async shader compile skips a draw until its shader is ready, so a run with a cold shader cache gives other shots. Off for each run.
 sed -i -e 's/^async_shader_compilation=.*/async_shader_compilation=false/' -e 's/^async_shader_compilation\\default=.*/async_shader_compilation\\default=false/' "$QC"
+sh 3ds/tools/azcfg_det.sh "$QC" || exit 8 # TOOLDET4 E1a: file operations on emulated time
 [ -n "${PM_N3DS:-}" ] && sed -i -e "s/^is_new_3ds=.*/is_new_3ds=$PM_N3DS/" -e 's/^is_new_3ds\\default=.*/is_new_3ds\\default=false/' "$QC"
 echo "config: $(grep -E '^(graphics_api|is_new_3ds)=' "$QC" | tr '\n' ' ')"
 ENVS=""
@@ -100,7 +101,7 @@ fi
 # The slot's XDG dirs (config, data, cache, state) keep this instance's files apart from the other slots. The slot's lock fd is closed
 # in the launcher, so only this script holds the slot.
 fdc=$(azslot_fd "$AZ_SLOT")
-( eval "exec $fdc>&-"; exec xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
+( exec 7>&- 8>&- 9>&-; exec xvfb-run -a -s "-screen 0 1280x960x24" flatpak run --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=QT_QPA_PLATFORM=xcb \
     $ENVS --command=sh $APP -c 'export XDG_CONFIG_HOME=$0 XDG_DATA_HOME=$1 XDG_CACHE_HOME=$2 XDG_STATE_HOME=$3; exec azahar-launcher "$4"' \
     "$SR/config" "$SR/data" "$SR/cache" "$SR/state" "$RUN" >"$SR/stdout.txt" 2>&1 ) &
 PID=$!
@@ -113,6 +114,7 @@ while [ -z "$AZ_INST" ] && [ "$i" -lt 60 ]; do
 done
 [ -n "$AZ_INST" ] && echo "$AZ_INST" > "$SR/inst"
 start=$(date +%s); t0=$(date +%s%N); tl=0; gs=0; reason="timeout ($T s)"; last=-1; lastgrow=$start
+SILENT=${PM_SILENT_S:-10}; [ "${PM_GAPI:-}" = 0 ] && SILENT=${PM_SILENT_S:-30}  # TOOLDET7: the software renderer (PM_GAPI=0) runs slow frames: silence limit 30 s
 # The cap counts from the game start (gs, set with tl at the first log line), not from the Azahar launch: the boot is not in the cap.
 while :; do
     now=$(date +%s); [ "$gs" != 0 ] && [ $((now - gs)) -ge "$T" ] && break
@@ -121,10 +123,10 @@ while :; do
         if [ "$tl" = 0 ]; then tl=$(date +%s%N); gs=$(date +%s); fi
         sz=$(wc -c < "$SD/log.txt")
         if [ "$sz" != "$last" ]; then last=$sz; lastgrow=$(date +%s)
-        elif [ $(( $(date +%s) - lastgrow )) -gt 10 ]; then reason="game log silent for 10 s"; break; fi
+        elif [ $(( $(date +%s) - lastgrow )) -gt "$SILENT" ]; then reason="game log silent for $SILENT s"; break; fi
         if grep -q '\[CRASH\]' "$SD/log.txt"; then reason=crash; break; fi
         if [ -n "$U" ] && [ "$(grep -cP "$U" "$SD/log.txt")" -ge "$C" ]; then reason="matched $U"; break; fi
-    elif [ $(( $(date +%s) - start )) -gt 40 ]; then reason="no game log after 40 s (dialog?)"; break; fi
+    elif [ $(( $(date +%s) - start )) -gt "${PM_BOOT_S:-120}" ]; then reason="no game log after ${PM_BOOT_S:-120} s (boot or dialog)"; break; fi
 done
 sleep 1; azah_stop; wait 2>/dev/null
 rm -f "$SD/debug3ds.txt"
@@ -135,4 +137,5 @@ t1=$(date +%s%N); run_ms=$(( (t1 - t0) / 1000000 )); log_ms=0
 echo "stopped after $(( $(date +%s) - start )) s: $reason (run ms $run_ms, from first log line ms $log_ms)"
 echo "$(date +%Y-%m-%dT%H:%M:%S),$ROW,$sha,x=$X d=$D,end,0,$reason" >> $B
 azslot_release
+[ -f "$O" ] || { echo "no game log: $reason"; exit 4; } # TOOLFIX: a missing log is rc 4 (was tail rc 1 with no message)
 tail -n 8 "$O" 2>/dev/null

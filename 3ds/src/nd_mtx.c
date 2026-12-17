@@ -7,6 +7,7 @@
 #include <string.h>
 #include <math.h>
 #include "nd.h"
+#include "nd_amap.h" /* INTERP9 */
 
 float nd_mv[ND_MV_DEPTH][4][4];
 ND_HOTD int nd_mv_sp;
@@ -29,6 +30,29 @@ int nd_anchor_dxy(int repl, int* dx4, int* dy4) {
     *dx4 = (int)floorf(dx * 4.f + 0.5f);
     *dy4 = (int)floorf(dy * 4.f + 0.5f);
     return *dx4 != 0 || *dy4 != 0;
+}
+
+/* INTERP9: the L and K top modelview of the t = 0.5 pass map a corner. Translate in q units, size in the unit of the key. */
+int nd_anchor_scaled(void) {
+    const int s = nd_mv_sp;
+    return nd_mv[s][0][0] != nd_mv_k[s][0][0] || nd_mv[s][1][1] != nd_mv_k[s][1][1];
+}
+
+void nd_anchor_px(int q, int* x0, int* y0, int* x1, int* y1) {
+    const int s = nd_mv_sp;
+    const float qf = (float)q;
+    const float lx = nd_mv[s][3][0] * qf, ly = nd_mv[s][3][1] * qf, kx = nd_mv_k[s][3][0] * qf, ky = nd_mv_k[s][3][1] * qf;
+    const float sLx = nd_mv[s][0][0], sKx = nd_mv_k[s][0][0], sLy = nd_mv[s][1][1], sKy = nd_mv_k[s][1][1];
+    *x0 = nd_amap(lx, kx, sLx, sKx, *x0); *y0 = nd_amap(ly, ky, sLy, sKy, *y0);
+    *x1 = nd_amap(lx, kx, sLx, sKx, *x1); *y1 = nd_amap(ly, ky, sLy, sKy, *y1);
+}
+
+static int nd_anchor_s12(uint32_t f) { return (int)((f & 0xfffu) << 20) >> 20; }
+void nd_anchor_tr_words(uint32_t* w0, uint32_t* w1) {
+    int x0 = nd_anchor_s12(*w1 >> 12), y0 = nd_anchor_s12(*w1), x1 = nd_anchor_s12(*w0 >> 12), y1 = nd_anchor_s12(*w0);
+    nd_anchor_px(4, &x0, &y0, &x1, &y1);
+    *w1 = (*w1 & 0xff000000u) | (((uint32_t)x0 & 0xfffu) << 12) | ((uint32_t)y0 & 0xfffu);
+    *w0 = (*w0 & 0xff000000u) | (((uint32_t)x1 & 0xfffu) << 12) | ((uint32_t)y1 & 0xfffu);
 }
 
 /* INTERP3: add dx4, dy4 (quarter pixels) to the two 12 bit signed fields (x at bit 12, y at bit 0) of a texture rectangle word; the top 8 bits stay. */

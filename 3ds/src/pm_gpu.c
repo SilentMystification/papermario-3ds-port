@@ -108,6 +108,7 @@ static int u_eye = -1, u_eyd = -1; /* the same registers in pm4 and pm5 (checked
 #define PM_EYE_E 0.015f /* NDC shift per eye at slider 1 for a point at infinity (3 px of 400). The calibration knob. */
 /* H02 GPU limit stats, maxima since the last `mem` log line. Verts and command buffer overflow drop work without a message. */
 static unsigned draws_frame, draws_max, frames_seen;
+static unsigned draws_prev; /* TOOLDET4: the draws of the frame before the last begin (the shot log) */
 enum { PP_KICK, PP_RING, PP_TEX, PP_SPLIT, PP_OFF, PP_ROOM, PP_N }; /* PIPE0: fence kinds (plan_pipe.md 3) */
 void pm_pipe_note(unsigned k);
 static float cmd_max;
@@ -2359,6 +2360,7 @@ static void shot_decide(void) {
     }
     shot_pending = 1;
 }
+extern unsigned pm_gpu_seq;
 static void dump_shot(void) {
     char path[64];
     char msg[160];
@@ -2391,7 +2393,7 @@ static void dump_shot(void) {
           if (!lost) break;
       }
       if (retry > 1) retry = 1; /* the log holds 1 when the retry ran */
-      pm_log_evt("shot read dma q %u retry %d lost %d", qn, retry, lost);
+      pm_log_evt("shot read dma q %u retry %d lost %d draws %u seq %u h %08x zero %d", qn, retry, lost, draws_prev, pm_gpu_seq, shot_fnv(shot_lin, 240u * 400u * 4u), shot_zero(shot_lin, 240u * 400u * 4u)); /* TOOLDET4, TOOLDET7 */
       src = shot_lin;
     }
     mkdir("sdmc:/3ds/PaperMario/shots", 0777); /* the relative mkdir("shots") left no folder (sdmc: prefix as in pm_main.c) */
@@ -3234,6 +3236,7 @@ void pm_gpu_begin_wait(void) {
     grab_dy0 = grab_dy1 = grab_n = grab_split = 0;
     pm_tex_clear_offscreen();
     dv_draw = 0;
+    draws_prev = draws_frame; /* TOOLDET4 */
     draws_frame = 0;
     drew = 0;
     nb.gni = 0; nb.pal_n = 0; post_gen++; ring_frame_begin(); /* PO3b, GV1c; FB-1: chunk 0 with empty fills */

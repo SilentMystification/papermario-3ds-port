@@ -1,3 +1,4 @@
+#define PM_GU_NO_SITE
 #include "PR/gu.h"
 
 void guOrthoF(float mf[4][4], float l, float r, float b, float t, float n, float f, float scale) {
