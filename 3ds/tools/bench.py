@@ -1717,10 +1717,13 @@ def shots_key(commit, bench):
     exe = main_root() / "build3ds" / "azslots" / "slot1" / "azahar.exe"
     run = [REPO / "3ds" / "tools" / "azt.ps1", REPO / "3ds" / "run_azahar.ps1", REPO / "3ds" / "tools" / "azslot.ps1",
            REPO / "3ds" / "run_azahar.sh", REPO / "3ds" / "tools" / "azcfg_det.sh", REPO / "3ds" / "tools" / "azahar" / "qt-config.ini"]  # TOOLDET4 fix: the Azahar config and its runner are inputs too
+    # DETDROP: a PM_DEBUG_ADD switch (drec=220:1 ...) changes the shots, so it is a key input. Without it the key is the old one (no line added).
+    dbg_add = os.environ.get("PM_DEBUG_ADD", "")
     return "\n".join(["shots v1", "build %s" % bb.sha1_bytes(basebin_key(commit).encode("utf-8")),
                       "bench %s" % json.dumps(bd, sort_keys=True), "scenario %s" % json.dumps(s, sort_keys=True),
                       "azahar %s" % (bb.sha1_file(exe) if exe.exists() else "none")]
-                     + ["runner %s %s" % (p.name, bb.sha1_file(p) if p.exists() else "none") for p in run])
+                     + ["runner %s %s" % (p.name, bb.sha1_file(p) if p.exists() else "none") for p in run]
+                     + (["debug add %s" % dbg_add] if dbg_add else []))
 
 
 def drop_stored(commit, bench):
@@ -2772,6 +2775,27 @@ def expect_check(log_text, seq, word):
     return mm <= frame, frame, mm
 
 
+def cmd_selftest_key(a):
+    """DETDROP: the base key of a plain run and of a PM_DEBUG_ADD run differ, two debug switches differ, and the plain key is the same again after the switch is removed."""
+    commit = base_commit(None) or "none"
+    saved = os.environ.pop("PM_DEBUG_ADD", None)
+    try:
+        k_plain = shots_key(commit, "mac02_thouse_det")
+        os.environ["PM_DEBUG_ADD"] = "drec=220:1"
+        k_drec = shots_key(commit, "mac02_thouse_det")
+        os.environ["PM_DEBUG_ADD"] = "drec=231:1"
+        k_drec2 = shots_key(commit, "mac02_thouse_det")
+        del os.environ["PM_DEBUG_ADD"]
+        k_again = shots_key(commit, "mac02_thouse_det")
+    finally:
+        os.environ.pop("PM_DEBUG_ADD", None)
+        if saved is not None: os.environ["PM_DEBUG_ADD"] = saved
+    ok = k_plain != k_drec and k_drec != k_drec2 and k_plain == k_again and "debug add" not in k_plain and "debug add drec=220:1" in k_drec
+    print("selftest-key plain %s drec220 %s drec231 %s" % (bb.sha1_bytes(k_plain.encode("utf-8"))[:12], bb.sha1_bytes(k_drec.encode("utf-8"))[:12], bb.sha1_bytes(k_drec2.encode("utf-8"))[:12]))
+    print("selftest-key %s" % ("PASS" if ok else "FAIL"))
+    return 0 if ok else 1
+
+
 def cmd_selftest_expect(a):
     import tempfile
     log = "#1 drec frame 200 seq 0\n#2 drec frame 201 seq 2\n"
@@ -3470,6 +3494,7 @@ def main(argv):
     x.set_defaults(f=cmd_cmp)
     x = sub.add_parser("selftest-expect"); x.set_defaults(f=cmd_selftest_expect)
     x = sub.add_parser("selftest-gst"); x.set_defaults(f=cmd_selftest_gst)
+    x = sub.add_parser("selftest-key"); x.set_defaults(f=cmd_selftest_key)
     x = sub.add_parser("import-csv"); x.set_defaults(f=cmd_import_csv)
     x = sub.add_parser("where"); add_area(x); x.set_defaults(f=cmd_where)
     x = sub.add_parser("spots"); add_area(x); x.add_argument("--top", type=int, default=20); x.set_defaults(f=cmd_spots)
