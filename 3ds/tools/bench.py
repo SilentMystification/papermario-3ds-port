@@ -1392,13 +1392,25 @@ def cmd_run(a):  # TOOLDET7: a single azahar run whose new shot record is frozen
         rec = row_shots_run(bd["name"], a.row)
         if not retry_needed(rec, prev):
             break
-        print("retry %d: %s" % (n, frozen(rec)))
+        if rec.get("result") == "tool:stale" and (prev or {}).get("result") == "tool:stale":  # TOOLDET11: the second stale run stops, no third start
+            break
+        print("retry %d: %s" % (n, "tool:stale" if rec.get("result") == "tool:stale" else frozen(rec)))
         prev, rc = rec, cmd_run_once(a)
+    rec = row_shots_run(bd["name"], a.row)
+    if rec and rec.get("result") == "tool:stale":  # TOOLDET11: a stale run left after the retries stops the gate (rc 6)
+        print("TOOL FAULT: shot stale in the run log %s (the run is not compared). Stop: the gate needs the user or the orchestrator." % rec.get("log_path"))
+        rc = rc or 6
     return rc
 
 
-def retry_needed(rec, prev):  # TOOLDET7: rec is a new log_pass run (not prev) whose shots read a frozen or zero target
-    return bool(rec) and rec is not prev and rec.get("shot_path") != (prev or {}).get("shot_path") and rec.get("result") == "log_pass" and bool(frozen(rec))
+def retry_needed(rec, prev):  # TOOLDET7: rec is a new run (not prev, by log_path and ts: every run of a row writes one shot folder) that is a tool:stale fault, or a log_pass run whose shots read a frozen or zero target
+    if not rec or (prev and rec.get("log_path") == prev.get("log_path") and rec.get("ts") == prev.get("ts")) or rec is prev:
+        return False
+    return rec.get("result") == "tool:stale" or (rec.get("result") == "log_pass" and bool(frozen(rec)))
+
+
+def shot_stale_seqs(text):  # TOOLDET11: the seq of each "shot stale" line of a run log (the diag of pm_gpu.c dump_shot: an equal readback while the frame drew)
+    return [int(m.group(1)) for m in (re.search(r"shot stale .* seq (\d+)", ln) for ln in text.splitlines()) if m]
 
 
 def cmd_run_once(a):
@@ -2973,6 +2985,10 @@ def cmd_ingest_last(a):
     text = p.read_text(encoding="utf-8", errors="replace")
     b, c = resolve_build(p, text, a.build, a.commit, "azahar")
     result = "log_pass" if a.rc == 0 else ("broken" if a.rc == 10 else "fail:%d" % a.rc) # AZT11-5: rc 10 = no until line in the cap (broken, not a code fail)
+    stale_ = shot_stale_seqs(text)  # TOOLDET11: a readback equal to the last shot while the frame drew is a tool fault: the record is tool:stale (not compared), cmd_run retries it
+    if result == "log_pass" and stale_:
+        result = "tool:stale"
+        print("tool fault: shot stale in %s, seqs %s. The run is recorded as tool:stale and not compared." % (p, ",".join(str(x) for x in stale_)))
     note = "picture: a person reads the shot" if bd and bd["kind"] == "azahar_pic" else ""
     shot = a.shots or str(SHOTS / s / (os.environ.get("PM_LANE") or "main"))  # SHOTLANE: per scenario and build
     ingest_fhash(bd, p, shot)  # FRAMEHASH4: before snap_shots, so the base copy holds fhash.txt
