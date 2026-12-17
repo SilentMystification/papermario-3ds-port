@@ -4,6 +4,9 @@
 #include "nd_gtab.h"
 #include "nd_val.h"
 #include "nd_tx.h"
+#include "nd_at.h"
+
+extern int pm_wide; /* CHAPW1: game_modes.c pm_aspect_for_mode; the chapter card follows the wide view */
 
 typedef struct {
     /* 0x00 */ NdLst displayList;
@@ -117,7 +120,11 @@ void func_E010E000(ChapterChangeFXData* data, s32 arg1, UnkStruct* arg2) {
 
             temp = it->x - 384;
             nd_val_tile_size(1, (unk_1C * 4 - temp) * 4, 0, (unk_1C * 4 - it->x + 511) * 4, 0);
+            /* CHAPW1: the title rect is a 2D texture rect, so it maps 1:1 + 40 unless the scene bracket is open. Wide: the bracket maps it 1.25 x like the 3D
+             * stage display list above (same frame as the stage); 4:3 keeps 40 + x. */
+            if (pm_wide) nd_mark(G_PM_ND_SCENE2D, 1);
             nd_rect_scis((posX + it->x) * 4, (posY + it->y) * 4, (posX + it->x + it->width) * 4, (posY + it->y + it->height) * 4, G_TX_RENDERTILE, 0, 0, 1024, 1024);
+            if (pm_wide) nd_mark(G_PM_ND_SCENE2D, 0);
         }
 
     }

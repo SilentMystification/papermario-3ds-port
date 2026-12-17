@@ -261,14 +261,6 @@ BSS s16 CurGameMode;
 
 extern int pm_wide, pm_wide_cfg;
 
-/* WIDE3: the chapter screen is map kmr_22 (fx_chapter_change). Its map is set (goto_map) before set_game_mode(GAME_MODE_CHANGE_MAP). */
-static s32 chapter_native_on;
-
-static s32 is_chapter_map(void) {
-    const s32 a = gGameStatusPtr->areaID, m = gGameStatusPtr->mapID;
-    return a >= 0 && a < (s32)ARRAY_COUNT(gAreas) && m >= 0 && m < gAreas[a].mapCount && strcmp(gAreas[a].maps[m].id, "kmr_22") == 0;
-}
-
 /* SCREEN: the aspect flags for a game mode. Intro: Fullscreen (stretch 1) for every Resolution Mode. The demo loop (GAME_MODE_DEMO and
  * every mode while demoState != DEMO_STATE_NONE): 4:3. Logos, title, file select, language select and the chapter screen: 4:3.
  * Other modes: the user setting. pm_map.c __wrap_set_game_mode calls this too (the walker wait). */
@@ -279,9 +271,9 @@ void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch) {
         *wide = pm_wide_cfg; *stretch = !*wide;
         return;
     }
-    /* WIDEINTRO: logos, title, demo and attract loop follow the user setting (wide or Fullscreen out path); file select, language select and the chapter screen keep 4:3 (F07-5, WIDE3) */
+    /* WIDEINTRO: logos, title, demo and attract loop follow the user setting (wide or Fullscreen out path); file select and language select keep 4:3 (F07-5). CHAPW1: the chapter screen (kmr_22) follows the setting like the other modes */
     n43 = mode == GAME_MODE_LANGUAGE_SELECT || mode == GAME_MODE_END_LANGUAGE_SELECT ||
-        mode == GAME_MODE_FILE_SELECT || mode == GAME_MODE_END_FILE_SELECT || is_chapter_map();
+        mode == GAME_MODE_FILE_SELECT || mode == GAME_MODE_END_FILE_SELECT;
     *wide = pm_wide_cfg && !n43;
     *stretch = pm_stretch_cfg && !*wide && !n43;
 }
@@ -291,10 +283,8 @@ void set_game_mode(s16 mode) {
     extern void pm_log_d(const char* fmt, ...);
     s16 prevMode = CurGameMode;
     s32 prevWide = pm_wide;
-    s32 chapter;
     s32 w_, s_;
     CurGameMode = mode;
-    chapter = is_chapter_map();
     {   /* FSUI1, SCREEN: the flags of this mode */
         extern int pm_stretch, pm_wout;
         pm_aspect_for_mode(mode, &w_, &s_);
@@ -307,10 +297,6 @@ void set_game_mode(s16 mode) {
         pm_log_d("intro: native aspect on");
     } else if (prevMode == GAME_MODE_INTRO) {
         pm_log_d("intro: native aspect off (wide %d)", pm_wide);
-    }
-    if (pm_wide_cfg && chapter != chapter_native_on) {
-        chapter_native_on = chapter;
-        pm_log_d(chapter ? "chapter: native aspect on" : "chapter: native aspect off (wide %d)", pm_wide);
     }
     set_game_mode_slot(0, gameModeMap[mode]);
 }
