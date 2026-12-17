@@ -1,13 +1,15 @@
 # Playtest issues (running list; edit in place; delete an item when its fix is merged and the user confirms)
 Format: id | issue | page | state (RUNNING/QUEUED)
+26 TOOLFAULT | Frozen readback (1 in ~12 starts) | TOOLDET12 merged: bench retries tool:stale once; cause open (diag f195-210 stays); base spot_mac01_det missing -> BASE2 rebuilding | RUNNING
+25 FLICKER | tik_01 brick flicker | FLICKER4: block texture keys stable (not the cause); open: depth/geometry/order. Ask user: block entities or battle stage walls? | QUEUED
 16 WIDE-CHAPTER | New chapter screen stretched to widescreen | MERGED 948a9e7773 (WIDE1B; det 6/6, fps60 12/12, host chapw1 ok). User check: chapter card in wide, element positions (not read by picture). Not in a console build.
 17 WIDE-INTRO | Game intro in widescreen: 4:3 picture with black side bars, no wide background | MERGED b1cdf4fb3f (WIDE2E; wide2 ok 18, det 6/6, fps60 12/12). User check: Widescreen intro, strips at picture edges (columns 40-51, 349-359 hold 4:3 window background). Not in a console build.
-18 SEAM | Visible seams between doors and buildings (Koopa Village, Kolorado house nok_02, other places); check the math | SEAM1 findings: decal bias grows as z^2 | QUEUED: oracle picks bias fix
-19 KAMEK | Transparent rectangle around Kamek's attack in intro cutscene | row KAMEK1 | RUNNING
-20 ISK02 | isk_02 background dim wrong; background not shown behind window (older build, unverified on current) | WINDOWS2 + STATELEAK case | RUNNING/QUEUED
-21 MENUMEM | Bottom-screen menu: Select reopens on parent tab (Debug, cursor on Warp area), not inside the submenu; each submenu keeps its last row | 3ds/src/pm_options_ui.c:169 | QUEUED
+18 SEAM | Visible seams between doors and buildings (Koopa Village, Kolorado house nok_02, other places) | MERGED b0eaefe3ec (SEAM3: decal bias constant 0.0000008, host test). User check: seams at distance; if a decal flickers raise ND_DECAL_BIAS toward 1e-6 | CHECK ON CONSOLE
+19 KAMEK | Transparent rectangle around Kamek's attack in intro cutscene | MERGED b1f4492ace (KAMEK2/3: dither-blend plan a*a, host tests incl. real draw inputs; plan key bit 4 by code read only) | CHECK ON CONSOLE
+20 ISK02 | isk_02 background dim wrong; background not shown behind window | STATELEAK merged 0ff9b08856, WINDOWS5 merged 1c01549bb8 (window pane depth-only state) | CHECK ON CONSOLE
+21 MENUMEM | Bottom-screen menu: Select reopens on parent tab; submenu keeps last row | MERGED e7e4877527 | CHECK ON CONSOLE
 22 INTERP10 | Everything that moves must be interpolated at 60 fps | MERGED (INTERP10 msg bg scroll + INTERP12 sky scroll, host tests). OPEN: model TexturePanner (model.c:792,:1440), sun, water, lava, conveyor, HUD slide, sprites, particles; wave sky path | QUEUED rows INTERP11, INTERP13
-23 STATELEAK | Class fix for dimming: walker state leaks into replay draws (8 sites, E1-E7) | ws_STATELEAK.md | QUEUED: Haiku coder next
+23 STATELEAK | Class fix for dimming: walker state leaks into replay draws (E1-E7) | MERGED 0ff9b08856 (stateleak ok 7, det 6/6, fps60 12/12; leg 4 by text check only) | CHECK ON CONSOLE
 24 SELECTDIM | Select menu (pause/options) grey screen: user says it may already dim. Unverified | read the code first (pm_options_ui.c and the grey path); fix only if no dim | QUEUED: Haiku coder reads the code
 1 FADE | Level fades wrong: background doors do not fade (seen in many places). Find root cause and the same class (other background faults). Includes: Toad Town sewers background dims on item use, item block hit, and randomly while moving | ws_FADE.md | MERGED (6e73e8b8b3), in the N3DS build pushed 11:31. User check: door backgrounds fade, house background black, cutscene dims. No Azahar compare (base noise).
 2 FIREFX3 | kkj_27 peach castle tunnel: candle flames missing (similar to Dry Dry Ruins fire). Open branch FIREFX2 | ws_FIREFX3.md | FIREFX5 DONE (e463a3c1ed): the candle record was refused by nd_r11_op (TEXTURE, GEOM ops) so nothing drew; host test pass, spot_mac01_det 6/6 equal; merging. User check: kkj_27 candle flames lit
