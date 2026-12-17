@@ -209,6 +209,8 @@ static __attribute__((cold, noinline)) void orb_enter(unsigned t) {
 static void nr_call(unsigned dbg, const NdW2* at, u32 w0, u32 w1, const uint32_t* ab) { /* NAT5N: ab NULL: the static table */
     NdW2* next = (NdW2*)ptr_of(w1);
     if (!next) return;
+    extern const void* rw_pdl; extern unsigned rw_pn[6]; const int rwp = (const void*)next == rw_pdl; /* WINDOWS4: probe of the pane list: 0 entered, 1 ent drew, 2 ent ring, 3 sg drew, 4 an alt range (ab)  */
+    if (rwp) rw_pn[0]++;
     if (!is_host((u32)next)) { nd_bad_next(w1, w0, (u32)(uintptr_t)at); return; }
     __builtin_prefetch(next);
     const NdNDev* nt = nd_ntab_find(next);
@@ -218,14 +220,15 @@ static void nr_call(unsigned dbg, const NdW2* at, u32 w0, u32 w1, const uint32_t
     int ring = 0; /* PBATCH1: a particle list (ent_gdl -1) runs on the op executor, not nd_sg_try */
     if (ent_skipgen) ent_skipgen = 0;
     else if (!ow && dlc_on && !(nt && !nt->ntri) && !((u32)next - (u32)gMapShapeData < 0x40000u)) {
-        NDT_BD(te, dbg); pm_tex_tagi = 5; nd_ent_src = ab ? 2u : 1u; /* NATEF */ NdGs* const gs0 = nd_gs; nd_gs = &nd_ew; int eh = ent_gdl(next, ab ? (const uint32_t*)(uintptr_t)ab[3] : NULL); nd_gs = gs0; NDT_E(te, NDT_ENT);
+        NDT_BD(te, dbg); pm_tex_tagi = 5; nd_ent_src = ab ? 2u : 1u; /* NATEF */ NdGs* const gs0 = nd_gs; nd_gs = &nd_ew; int eh = ent_gdl(next, ab ? (const uint32_t*)(uintptr_t)ab[3] : NULL); nd_gs = gs0; NDT_E(te, NDT_ENT); if (rwp) rw_pn[eh > 0 ? 1 : eh < 0 ? 2 : 5]++;
         if (eh > 0) return;
         if (eh < 0) ring = 1;
     }
     if (!ow && dlc_on && !ring) {
-        NDT_BD(td, dbg); NdGs* const gs1 = nd_gs; nd_gs = &nd_ew; int dh = nd_sg_try(next); nd_gs = gs1; NDT_E(td, NDT_DLC);
+        NDT_BD(td, dbg); NdGs* const gs1 = nd_gs; nd_gs = &nd_ew; int dh = nd_sg_try(next); nd_gs = gs1; NDT_E(td, NDT_DLC); if (rwp && dh) rw_pn[3]++;
         if (dh) return;
     }
+    if (rwp && ab) rw_pn[4]++;
     if (ab) { const unsigned char m = alt_mode; /* NAT5N: the nested alt range, with the executor the static table took */
         if (!ex_depth) { PM_WALK_OWN(); gv_epoch++; dlc_on = 1; gp_prev_op = -1; pm_walk_side++; ex_depth = 1; alt_mode = 1u; nd_alt_run(ab); ex_depth = 0; pm_walk_side--; gv_streak_flush(); tex_streak_flush(); } /* nd_nr_list keep 1 */
         else if (ex_depth < ND_LIST_DEPTH) { ex_depth++; if (nt && nd_ls_on) nd_lsr_geo(); alt_mode = (nt && nd_ls_on) ? 2u : 1u; nd_alt_run(ab); ex_depth--; }
