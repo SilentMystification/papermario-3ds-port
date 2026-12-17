@@ -2404,6 +2404,15 @@ static void dump_shot(void) {
       }
       if (retry > 1) retry = 1; /* the log holds 1 when the retry ran */
       pm_log_evt("shot read dma q %u retry %d lost %d draws %u seq %u h %08x zero %d", qn, retry, lost, draws_prev, pm_gpu_seq, shot_fnv(shot_lin, 240u * 400u * 4u), shot_zero(shot_lin, 240u * 400u * 4u)); /* TOOLDET4, TOOLDET7 */
+      { /* TOOLDET11: the readback hash against the last shot. stale: the same picture as the last shot while the frame drew. */
+        static unsigned shot_prev_h; static int shot_prev_ok;
+        const unsigned hv_ = shot_fnv(shot_lin, 240u * 400u * 4u);
+        const int same_ = shot_prev_ok && hv_ == shot_prev_h;
+        const int stale_ = shot_stale(hv_, shot_prev_h, shot_prev_ok, draws_prev);
+        pm_log_evt("shot diag eye %d menu %d grey %d same %d stale %d h %08x seq %u", stereo_frame, menu_dirty, menu_grey_top, same_, stale_, hv_, pm_gpu_seq);
+        if (stale_) pm_log_evt("shot stale h %08x prev %08x draws %u seq %u", hv_, shot_prev_h, draws_prev, pm_gpu_seq);
+        shot_prev_h = hv_; shot_prev_ok = 1;
+      }
       src = shot_lin;
     }
     mkdir("sdmc:/3ds/PaperMario/shots", 0777); /* the relative mkdir("shots") left no folder (sdmc: prefix as in pm_main.c) */
