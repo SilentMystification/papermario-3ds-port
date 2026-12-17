@@ -25,6 +25,16 @@ volatile int pm_exit_request; /* PT28: set by the menu row Exit to Homebrew, rea
 #define MODE 1
 /* PT01c: tab PM_OPT_SUB is the Warp area submenu. A open sets tab to it and home_tab keeps the tab it was opened from (B returns there). */
 static int tab, home_tab, sel[PM_OPT_SUB + 1], top[PM_OPT_SUB + 1];
+/* MENUMEM: the last row of each submenu, by pm_optui_sub_key (kind and area, pm_options.c). Stored +1, 0 is no memory. RAM only.
+ * The row is saved when the cursor leaves the page (move, B, A into a page, Select) and restored when the page is entered. */
+#define SUBMEM_N (23 * 130) /* pm_optui_sub_key: kind 0 to 22, 130 areas each */
+static int sub_mem[SUBMEM_N];
+int pm_optui_sub_key(void);
+static void sub_mem_save(void) { if (tab == PM_OPT_SUB) sub_mem[pm_optui_sub_key()] = sel[PM_OPT_SUB] + 1; }
+static void sub_mem_enter(void) { /* the page is entered: its last row, else row 0 */
+    int m = sub_mem[pm_optui_sub_key()], n = pm_optui_rows(PM_OPT_SUB, MODE);
+    sel[PM_OPT_SUB] = m > 0 && m <= n ? m - 1 : 0; top[PM_OPT_SUB] = 0;
+}
 static PmRepeat rep_y, rep_x;
 static const char* const tab_name[PM_OPT_SUB + 1] = { "General", "Controls", "Debug", "Cheats", "Warp area" }; /* Boss is a folder under Debug (MN4) */
 const char* pm_optui_sub_name(void);
@@ -106,6 +116,7 @@ void pm_menu_set(int on) {
     } else {
         pm_log("menu: late console writes %u", pm_log_late_con()); /* B1 check */
         /* MENUGEN part 2: the menu keeps its tab, sub-page and row (tab, sel, top, sub_kind of pm_options.c) for the next open */
+        if (tab == PM_OPT_SUB) { sub_mem_save(); tab = home_tab; } /* MENUMEM: Select closes a submenu to its parent tab, the cursor stays on the entry row */
         pm_options_close(); /* saves options.ini when something changed */
         pm_gpu_menu_draw("");
         pm_log("menu: close");
@@ -132,7 +143,7 @@ void pm_menu_hold(int dx, int dy) {
             if (b != a) { sel[tab] = b; pm_optui_disarm(); pm_log("menu: skip 6 row %d -> %d", a, b); ch = 1; }
         }
     }
-    if (ch) draw();
+    if (ch) { sub_mem_save(); draw(); } /* MENUMEM */
 }
 
 void pm_menu_key(unsigned k) {
@@ -147,6 +158,7 @@ void pm_menu_key(unsigned k) {
     } else if (k & KEY_B) {
         int back;
         if (tab != PM_OPT_SUB) { pm_log("menu: B on a tab, the menu stays open"); return; } /* B closes nothing: Select closes */
+        sub_mem_save(); /* MENUMEM: the row of the page left */
         back = pm_optui_sub_pop(sel[tab]);
         if (back >= 0) { /* MN6 rest: an area page goes back to the area list, the menu stays in the folder */
             sel[tab] = back; top[tab] = 0;
@@ -157,19 +169,26 @@ void pm_menu_key(unsigned k) {
         }
         pm_optui_disarm();
     } else if ((k & KEY_A) && tab == PM_OPT_SUB && pm_optui_warn()) { /* MN6: any other key on the warning page backs out */
+        sub_mem_save(); /* MENUMEM */
         pm_optui_sub_pop(sel[tab]);
         tab = home_tab;
         pm_log("menu: page pop depth 0");
         pm_optui_disarm();
     } else if (k & KEY_A) {
-        int r = pm_optui_act(tab, sel[tab], MODE);
+        int r;
+        sub_mem_save(); /* MENUMEM: the row of the page the entry is in, before the act changes the page */
+        r = pm_optui_act(tab, sel[tab], MODE);
         if (r == 6) { /* LAYOUT: a folder opened from a folder keeps the home tab and is depth 2 */
             int nested = tab == PM_OPT_SUB;
             if (!nested) home_tab = tab;
-            tab = PM_OPT_SUB; sel[tab] = 0; top[tab] = 0; pm_optui_disarm();
+            tab = PM_OPT_SUB; sub_mem_enter(); pm_optui_disarm(); /* MENUMEM: the last row of this folder */
             pm_log("menu: page push %d depth %d", PM_OPT_SUB, nested ? 2 : 1);
         }
-        if (r == 8) { sel[tab] = pm_optui_sub_enter(); top[tab] = 0; pm_optui_disarm(); pm_log("menu: page push %d depth 2", PM_OPT_SUB); } /* MN6 rest: an area page */
+        if (r == 8) { /* MN6 rest: an area page. MENUMEM: its last row, else the area's entry row */
+            if (sub_mem[pm_optui_sub_key()] > 0) sub_mem_enter();
+            else { sel[tab] = pm_optui_sub_enter(); top[tab] = 0; }
+            pm_optui_disarm(); pm_log("menu: page push %d depth 2", PM_OPT_SUB);
+        }
         if (r == 1 || r == 5) { pm_menu_set(0); return; }
         if (r == 7) { /* MN3b: Close game. The app ends and the HOME Menu runs (chainload, region HOME Menu title). */
             pm_log("menu: close game to HOME Menu");

@@ -504,6 +504,8 @@ static int fold_index(int id) { for (unsigned k = 0; k < sizeof fold_tab / sizeo
 static const int setstat_k[8] = { 0, 1, 2, 3, 4, 5, 6, 7 }; /* Max HP, Max FP, BP, Level, Coins, Star points, Star pieces, Fortress keys (PROFILE: the Stats folder) */
 #define SETSTAT_N ((int)(sizeof setstat_k / sizeof setstat_k[0]))
 int pm_optui_sub_kind(void) { return sub_kind; }
+/* MENUMEM: the key of the submenu row memory (pm_options_ui.c sub_mem): kind * 130 + area + 1, area -1 (the list) to 128. Range 0 to 22 * 130 + 129. */
+int pm_optui_sub_key(void) { int a = sub_area < -1 ? -1 : sub_area > 128 ? 128 : sub_area; return sub_kind * 130 + a + 1; }
 static int bt_row; /* BT2: the area row the formation page was opened from */
 int pm_battle_area_count(void); int pm_battle_area_rows(int a); int pm_battle_area_item(int a, int r); const char* pm_battle_area_name(int a); const char* pm_battle_label(int k); int pm_battle_launch(int k);
 /* Set Stats: the Level row (setstat_k 3) is read only, the cursor skips it */
