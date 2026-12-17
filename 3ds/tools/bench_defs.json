@@ -5291,7 +5291,7 @@
       "default": false,
       "purpose": "KAMEK2: drec of the intro Kamek lightning part draw (scenario kamek_drec). Log and drec.txt only; the until-line is kamek_lightning part draw.",
       "scenario": "kamek_drec",
-      "cap": 15,
+      "cap": 45,
       "until": "kamek_lightning part draw",
       "tags": ["azahar", "kamek"],
       "gates": []
