@@ -834,11 +834,13 @@ static int rw_find(int h) {
 
 /* WINDOWS pane pass: the glass of a window texture writes depth only (no colour), so the wall behind it fails the depth test and the sky
  * stays in the glass. The matrix, the glass bind list and the model list are the record's, drawn with their own state. */
+static unsigned rw_pexec, rw_pskip; /* WINDOWS4: pane tasks run / returned early this frame (the fill task logs them) */
 static void appendGfx_model_pane(void* data) {
     Model* model = data;
     TextureHandle* th = &TextureHandles[model->textureID + model->textureVariation];
     int k = rw_find((int)(th - TextureHandles));
-    if (k < 0 || model->modelNode == nullptr || model->modelNode->displayData == nullptr) return;
+    if (k < 0 || model->modelNode == nullptr || model->modelNode->displayData == nullptr) { rw_pskip++; return; }
+    rw_pexec++;
     nd_pso_cyc(G_CYC_1CYCLE);
     nd_pso_geom_set(G_ZBUFFER);
     nd_pso_cc(G_CC_DECALRGBA, G_CC_DECALRGBA);
@@ -858,6 +860,8 @@ static void appendGfx_model_pane(void* data) {
 /* WINDOWS fill pass: black with the shroud alpha over the pixels that kept the clear depth (prim depth 0x7FF0, Z_CMP, no depth write). */
 static void appendGfx_roomwin_fill(void* data) {
     int a = (int)(intptr_t)data;
+    { extern unsigned pm_frame_count(void); extern void pm_log_evt(const char* fmt, ...); /* WINDOWS4: one line per room frame: the pane tasks run and returned early before this fill */
+      pm_log_evt("roomwin exec f%u a %d run %u skip %u", pm_frame_count(), a, rw_pexec, rw_pskip); rw_pexec = rw_pskip = 0; }
     nd_pso_cyc(G_CYC_1CYCLE);
     nd_pso_geom_set(G_ZBUFFER);
     nd_pso_alcmp(G_AC_NONE);
