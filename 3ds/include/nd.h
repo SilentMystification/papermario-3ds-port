@@ -328,7 +328,8 @@ typedef struct NdTmplWord { uint16_t reg; uint32_t val; } NdTmplWord;
 #define ND_TMPL_WORDS 64
 /* the most words nd_emit_draw writes for one draw: the template (2 words a register), 2 texture units, 21 palette entries (20 words each), the uniforms, the draw tail. nd_emit_test proves it. */
 #define ND_EMIT_MAX 768
-#define ND_DECAL_EPS 0.003f /* decal pass A depth map offset */
+#define ND_DECAL_BIAS 0.0000008f /* decal depth map offset, window depth units (13 steps of the 24-bit buffer): 0.4 world unit at eye z 2000, 0.00004 at z 20 (SEAM3, nd_decal_test.c) */
+#define ND_DECAL_EPS 0.0000008f /* decal pass A depth map offset, same size */
 
 /* returns the template id (0..255) of a key, building it on a miss; -1 when the table is full or the combiner words are refused */
 int nd_tmpl_build(const NdTmplKey* k);

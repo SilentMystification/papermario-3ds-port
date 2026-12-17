@@ -57,7 +57,7 @@ static void check_state(const DrawInfo* d, const unsigned char* s) {
     k.pass = (uint8_t)pass; k.raw = (uint8_t)raw;
     k.cull = raw ? (uint8_t)d->cull : 0;
     k.z = hz != 0; k.zmark = zmark != 0; k.zcmp = zcmp != 0; k.zupd = zupd != 0; k.nocol = nocol != 0; k.decal = d->decal != 0;
-    k.dbias = 0x3A83126Fu; /* 0.001f, the decal_bias default */
+    { float db = ND_DECAL_BIAS; memcpy(&k.dbias, &db, 4); } /* the decal_bias default */
     k.atest_on = (int32_t)d->atest >= 0; k.aref = k.atest_on ? (uint8_t)d->atest : 0;
     k.combine = (uint8_t)d->tk[0]; k.tex = (uint8_t)d->tk[1]; k.tex1 = (uint8_t)d->tk[2]; k.i8_0 = (uint8_t)d->tk[3]; k.i8_1 = (uint8_t)d->tk[4];
     k.rgb_scale = (uint8_t)d->tk[5]; k.r_mix = (uint8_t)d->tk[6]; k.draw_3d = (uint8_t)d->tk[7]; k.rect_2d = (uint8_t)d->tk[8]; k.dview = d->tk[9] != 0;
@@ -88,6 +88,9 @@ static void check_state(const DrawInfo* d, const unsigned char* s) {
     CHECK(word_of(w, nw, 0x100, &v) && v == eff[0], "reg 100 template %08x oracle %08x", v, eff[0]);
     CHECK(word_of(w, nw, 0x130, &v) && v == eff[1], "reg 130 template %08x oracle %08x", v, eff[1]);
     CHECK(word_of(w, nw, 0x04D, &v) && v == eff[2], "reg 04D template %08x oracle %08x", v, eff[2]);
+    /* SEAM3: the recorded streams hold the old decal offsets (+0.001 bias, -0.003 pass A eps); the bias is now ND_DECAL_BIAS and ND_DECAL_EPS. Map the oracle word, any other word stays. */
+    if (eff[3] == f32tof24(0.001f)) eff[3] = f32tof24(ND_DECAL_BIAS);
+    else if (eff[3] == f32tof24(-0.003f)) eff[3] = f32tof24(-ND_DECAL_EPS);
     CHECK(word_of(w, nw, 0x04E, &v) && v == eff[3], "reg 04E (pass %u decal %u) template %08x oracle %08x", pass, k.decal, v, eff[3]);
     CHECK(word_of(w, nw, 0x040, &v) && v == (eff[4] & 3u), "cull template %08x oracle %08x", v, eff[4] & 3u);
     CHECK(word_of(w, nw, 0x06D, &v) && v == ((eff[4] >> 8) & 0xFFu), "reg 06D template %08x oracle %08x", v, (eff[4] >> 8) & 0xFFu);

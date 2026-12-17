@@ -19,8 +19,9 @@
 
 #define NEAR_Z 8.0
 #define FAR_Z 16384.0
-#define DECAL_BIAS 0.001 /* pm_gpu.c:520 decal_bias() */
-#define DECAL_EPS 0.003  /* nd.h:331 ND_DECAL_EPS, pass A offset */
+#define DECAL_BIAS 0.001 /* OLD pm_gpu.c decal_bias() */
+#define DECAL_EPS 0.003  /* OLD nd.h ND_DECAL_EPS, pass A offset */
+#define NEW_BIAS 0.0000008 /* SEAM3: nd.h ND_DECAL_BIAS and ND_DECAL_EPS (must equal the header) */
 
 static double window_depth(double z, double f) {
     double n = NEAR_Z;
@@ -73,6 +74,19 @@ int main(void) {
     if (closed_shift(2000, DECAL_BIAS) <= 0.5) { printf("F2 FAIL: bias 0.001 at z=2000 is not above 0.5 unit\n"); fail = 1; }
     if (closed_shift(300, DECAL_EPS) <= 0.5) { printf("F3 FAIL: eps 0.003 at z=300 is not above 0.5 unit\n"); fail = 1; }
     if (lsb_world(20) >= 0.01) { printf("F4 FAIL: 24-bit step at z=20 is not below 0.01 unit\n"); fail = 1; }
+    /* SEAM3: new constant. W1: world shift under 0.5 at z 20..2000 for bias and eps. W2: the shift is above the raster tolerance
+     * (4 steps) so a coplanar decal passes. W3: a surface 2 units in front of the wall (door offset) is more than the shift at z 2000,
+     * so the decal stays hidden behind it (ordering). W4: float24 (16 bit mantissa) keeps the offset within 2^-16 relative. */
+    printf("SEAM3 new bias %.9g (%.1f steps)\nz        old shift    new shift    new/step\n", NEW_BIAS, NEW_BIAS * 16777216.0);
+    for (unsigned i = 0; i < sizeof zs / sizeof zs[0]; i++) {
+        double z = zs[i], nw = closed_shift(z, NEW_BIAS);
+        printf("%-8.0f %-12.6f %-12.6f %-8.1f\n", z, closed_shift(z, DECAL_BIAS), nw, nw / lsb_world(z));
+        if (nw >= 0.5) { printf("W1 FAIL z=%g shift %g\n", z, nw); fail = 1; }
+        if (nw < 4.0 * lsb_world(z)) { printf("W2 FAIL z=%g\n", z); fail = 1; }
+        if (nw >= 2.0) { printf("W3 FAIL z=%g\n", z); fail = 1; }
+    }
+    { int e; double m = frexp(NEW_BIAS, &e); double q = ldexp(floor(ldexp(m, 17) + 0.5), e - 17); /* 1 hidden + 16 mantissa bits */
+      if (fabs(q - NEW_BIAS) / NEW_BIAS > 1.0 / 65536.0 || e < -62) { printf("W4 FAIL\n"); fail = 1; } }
     printf("nd_decal_test %s\n", fail ? "FAIL" : "OK");
     return fail;
 }

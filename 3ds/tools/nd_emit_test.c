@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
                 memset(&key, 0, sizeof key);
                 uint32_t pass = rd32(b), hz = rd32(b + 4), zmark = rd32(b + 8), zcmp = rd32(b + 12), zupd = rd32(b + 16), nocol = rd32(b + 20), noise = rd32(b + 24), raw = rd32(b + 28);
                 key.pass = (uint8_t)pass; key.raw = (uint8_t)raw; key.cull = raw ? (uint8_t)d_cull : 0;
-                key.z = hz != 0; key.zmark = zmark != 0; key.zcmp = zcmp != 0; key.zupd = zupd != 0; key.nocol = nocol != 0; key.decal = d_decal != 0; key.dbias = 0x3A83126Fu;
+                key.z = hz != 0; key.zmark = zmark != 0; key.zcmp = zcmp != 0; key.zupd = zupd != 0; key.nocol = nocol != 0; key.decal = d_decal != 0; { float db_ = ND_DECAL_BIAS; memcpy(&key.dbias, &db_, 4); }
                 key.atest_on = (int32_t)d_atest >= 0; key.aref = key.atest_on ? (uint8_t)d_atest : 0;
                 key.combine = (uint8_t)tk[0]; key.tex = (uint8_t)tk[1]; key.tex1 = (uint8_t)tk[2]; key.i8_0 = (uint8_t)tk[3]; key.i8_1 = (uint8_t)tk[4];
                 key.rgb_scale = (uint8_t)tk[5]; key.r_mix = (uint8_t)tk[6]; key.draw_3d = (uint8_t)tk[7]; key.rect_2d = (uint8_t)tk[8]; key.dview = tk[9] != 0;
@@ -122,6 +122,9 @@ int main(int argc, char** argv) {
                             if (!nr.set[r] || !sr.set[r]) continue;
                             if (r == 0x227 || r == 0x103 || r == 0x126 || r == 0xE0) continue;
                             if (r == 0x106 && !(sr.r[0x105] & 1)) continue;
+                            /* SEAM3: the recorded streams hold the old decal offsets; map them to ND_DECAL_BIAS and ND_DECAL_EPS */
+                            if (r == 0x04E && sr.r[r] == f32tof24(0.001f)) sr.r[r] = f32tof24(ND_DECAL_BIAS);
+                            else if (r == 0x04E && sr.r[r] == f32tof24(-0.003f)) sr.r[r] = f32tof24(-ND_DECAL_EPS);
                             if (r == 0x81 || r == 0x91) continue; /* texture border colour: not in the ndref */
                             if (stale0 && r >= 0x81 && r <= 0x85) continue;
                             n_cmp++;
