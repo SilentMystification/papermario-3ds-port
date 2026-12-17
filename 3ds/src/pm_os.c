@@ -231,6 +231,15 @@ static void low_mem_hint(char* msg, size_t n, int force) {
     snprintf(msg + k, n - k, "\n\nHold R while you start any game to open the Homebrew Launcher with full memory, then start Paper Mario again.");
 }
 
+/* ASSETS S4: the lite rom.pak holds the fill blob (ROM bytes of the asset arrays, rom_pack.py --fill) after the packed image. */
+#ifdef PM_NOASSET
+#include "pm_romfill.h"
+#define PAK_FILL_BYTES pm_romfill_blob_bytes
+unsigned pm_rom_packed_bytes(void) { return PM_ROM_PACKED; }
+#else
+#define PAK_FILL_BYTES 0u
+#endif
+
 /* Returns 1 when the ROM can be used. On 0 the reason is on the bottom screen and the game must not run. */
 int pm_rom_init(void) {
     if (rom_tried) return rom_bytes != NULL;
@@ -267,8 +276,8 @@ int pm_rom_init(void) {
         } else if (magic != 0x80371240u) {
             snprintf(msg, sizeof(msg), "File is not an N64 ROM (header %08x).", (unsigned)magic);
             bad = 1;
-        } else if (sz != (long)(pk ? PM_ROM_PACKED : PM_ROM_FULL)) {
-            snprintf(msg, sizeof(msg), "ROM size is %ld bytes, expected %u. Use the US 1.0 ROM.", sz, (unsigned)(pk ? PM_ROM_PACKED : PM_ROM_FULL));
+        } else if (sz != (long)(pk ? PM_ROM_PACKED + PAK_FILL_BYTES : PM_ROM_FULL)) {
+            snprintf(msg, sizeof(msg), "ROM size is %ld bytes, expected %u. Use the US 1.0 ROM.", sz, (unsigned)(pk ? PM_ROM_PACKED + PAK_FILL_BYTES : PM_ROM_FULL));
             bad = 1;
         } else if (!pk && h != ROM_HEAD_FNV) {
             snprintf(msg, sizeof(msg), "Wrong ROM version (header check %08x). Use the US 1.0 ROM.", (unsigned)h);
