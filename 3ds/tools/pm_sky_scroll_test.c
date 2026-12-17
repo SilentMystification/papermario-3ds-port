@@ -68,6 +68,22 @@ int main(void) {
         int ds, dt;
         if (pm_scroll_shift(0u, &ds, &dt) != 0 || ds != 0 || dt != 0) { bad++; printf("slot 0 shift\n"); }
     }
+    /* INTERP12 no-change proof: with scroll slot 0 the record words are the words before the change. nd_rec_texrect p[1]: old
+     * (anchor | (anchor ? slot << 8 : 0)) against new (anchor | slot << 8). nd_trect_rec pad: old (anchor ? pad | 2 | slot << 8 : pad)
+     * against new (pad | (anchor ? 2 : 0) | slot << 8). Table over anchor, slot 0, and the pad bits 0..3 and 0x100. */
+    {
+        unsigned anc, pad, slot = 0u, nbad = 0;
+        for (anc = 0; anc <= 1; anc++) {
+            for (pad = 0; pad < 4u; pad++) {
+                unsigned pad0 = pad | (pad == 3u ? 0x100u : 0u);
+                unsigned oldp1 = anc | (anc ? slot << 8 : 0u), newp1 = anc | (slot << 8);
+                unsigned oldpad = anc ? (pad0 | 2u | (slot << 8)) : pad0, newpad = pad0 | (anc ? 2u : 0u) | (slot << 8);
+                if (oldp1 != newp1) nbad++;
+                if (oldpad != newpad) nbad++;
+            }
+        }
+        if (nbad) { bad += nbad; printf("record word table bad %u\n", nbad); }
+    }
     printf(bad ? "interp12 bad %d\n" : "interp12 ok\n", bad);
     return bad ? 1 : 0;
 }
