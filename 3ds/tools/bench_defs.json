@@ -3955,6 +3955,22 @@
       "gates": []
     },
     {
+      "name": "mac02_thouse_det",
+      "kind": "azahar_pic",
+      "speed": "normal",
+      "default": false,
+      "purpose": "WINDOWS gate: mac_02 T house room, det cold start. The sky is black except the glass of the windows.",
+      "scenario": "mac02_thouse_det",
+      "cap": 45,
+      "until": "shot \\d+ frame 231\\b",
+      "tags": [
+        "azahar",
+        "det",
+        "cold"
+      ],
+      "gates": []
+    },
+    {
       "name": "sten_enter_det",
       "kind": "azahar_pic",
       "speed": "normal",

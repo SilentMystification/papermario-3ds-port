@@ -188,6 +188,15 @@ static __attribute__((cold, noinline)) void cps_log(void) { static unsigned fr =
 void nd_snapcp_run(const uint32_t* rec) { if (__builtin_expect(pm_drec_now(), 0) && memcmp(nd_ap, (const void*)(uintptr_t)rec[0], sizeof *nd_ap) != 0) cps_log(); nd_snapchk_run(rec); } /* NWS4A, core 0: a copy snap; the drec marker of UD-N5 when it differs from the snap applied before */
 
 
+/* WINDOWS5: a DLC segment with no armed snap and no range snap (sn 0, ls 0) draws with the walker state of its list (nd_gs, the other mode
+ * words the list's state ops set: the pane OML 50503230 of model.c appendGfx_roomwin_pane), not with the last snap. nd_snap_render's compare applies. */
+void nd_seg_render(const NdGs* g) {
+    NdRender rs; unsigned mixc = 0;
+    memset(&rs, 0, sizeof rs);
+    nd_render_state(g->omh, g->oml, 0, &rs);
+    const int mixk = nd_snap_mix(g->oml, nd_ap->fogc, nd_ap->blendc, pm_nofog, &mixc);
+    nd_render_apply(&rs, mixk, mixc, g->omh, g->oml, g->oml ^ (g->omh * 2654435761u) ^ g->geom);
+}
 void nd_snap_render(void) { /* NDR0F2: the render state and mix of the armed snapshot, at the triangle epoch (nd_geom.c gv_epoch_enter) */
     const unsigned sg = nd_ap->oml ^ (nd_ap->in.omode_h * 2654435761u) ^ nd_ap->geom ^ (unsigned)nd_ap->role;
     nd_snap_rpend = 0; /* DEL3A: the rnd compare is deleted */

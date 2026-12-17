@@ -1236,6 +1236,27 @@
       "reason": "SEWERDIM diagnosis: cap 45 s, until the last shot of the window (frame 300). Byte compare only, no picture gate."
     },
     {
+      "name": "mac02_thouse_det",
+      "status": "unverified",
+      "subject": "Toad Town mac_02, Mario walks to the door of the Tayce T house by padscript and enters; cold det start. Shots at frames 220 to 231 show the room fade to black (the room fade ends at frame 229).",
+      "proves": "WINDOWS: in the room the sky is black except the glass of the windows (roomwin f<n> a 255 panes <k>); the picture is a function of the build (det).",
+      "debug": "warp=mac_02:0 story=ch0_toad_town padscript=go_-162_-222_300,go_-200_-260_150,A,wait100,A,wait400 shots shotwin=220:12:1 loglevel=debug det",
+      "extra": [],
+      "until": "shot \\d+ frame 231\\b",
+      "cap": 45,
+      "deadline": 40,
+      "first_marker": "warp: mac_02 entry 0",
+      "expects": "warp",
+      "needs_picture": true,
+      "expected_events": [
+        {
+          "name": "shot",
+          "regex": "shot \\d+ frame 231\\b"
+        }
+      ],
+      "reason": "WINDOWS gate: door walk of the T house (outside point -162 -222, door centre -183 -243), cold det start. Cap 45 s."
+    },
+    {
       "name": "sten_enter_det",
       "status": "unverified",
       "subject": "Toad Town mac_01, Mario placed at pos 0 0 200 (warp entry 0), cold det start, no prof switch. The Mario stencil fade-in: 12 shots at frames 37 to 48 (step 1), until frame 48.",

@@ -4,6 +4,7 @@
 #include "nd_st.h"
 void nd_sky_ds_get(uint32_t o[5]); /* STATELEAK-SV: nd_ds.c (nd_ds.h cannot be included here: it clashes with nusys.h) */
 #include "nd_tx.h"
+#include "pm_roomwin.h"
 #include "pm_interp_fi.h" /* INTERP12: PM_SCROLL_S */
 
 char gCloudyFlowerFieldsBg[] = "fla_bg";
@@ -165,6 +166,7 @@ void appendGfx_background_texture(void) {
     u16 blendedR, blendedG, blendedB;
     s32 i;
     s32 bgMix = 0; /* BTLDIM: the shroud fade is mixed by the GPU (PM_RM_SHROUD) instead of a palette lerp */
+    s32 bgRoom = 0; /* WINDOWS: room mode, the sky is plain and the black comes from the fill after the opaque models */
     s32 bgRemap = 0; /* SKYTINT: the remap tint is applied by the GPU (PM_CC_BG_REMAP) */
 
     f32 theta, sinTheta, cosTheta, scrollValue, f5, waveOffset;
@@ -189,6 +191,7 @@ void appendGfx_background_texture(void) {
         BG_BLEND_SHOULD_BLEND   = 4,
     };
 
+    pm_roomwin_a = 0; /* WINDOWS: set below in room mode */
     if (is_world_fog_enabled()) {
         get_world_fog_color(&fogR, &fogG, &fogB, &fogA);
         flags = BG_BLEND_HAS_FOG;
@@ -246,6 +249,11 @@ void appendGfx_background_texture(void) {
                 /* BTLDIM: a shroud fade (Shooting Star, Merlee) is mixed on the GPU over the source palette. The palette lerp
                  * rewrote 256 entries and forced a new CI8 decode, VRAM slot and copy per fade step (pm_tex.c load_miss).
                  * Here only the mix colour is set (4 GBI words below). The full black case (fogA 255) stays a palette fill. */
+                if (pm_roomwin_on(flags, gGameStatusPtr->context, gGameStatusPtr->backgroundRaster != nullptr)) {
+                    pm_roomwin_a = fogA; /* WINDOWS: the fill alpha; the glass of the windows keeps the plain sky */
+                    bgRoom = 1;
+                    break;
+                }
                 if (fogA != 255 && (flags & BG_BLEND_SHOULD_LERP)) {
                     bgMix = 1;
                     break;
@@ -329,7 +337,7 @@ void appendGfx_background_texture(void) {
     if (bg_fill) {
         nd_pso_cyc(G_CYC_FILL);
         nd_val_fill(PACK_FILL_COLOR(0, 0, 0, 1)); /* BG_PAL(1): the colour of every entry of the full black palette */
-    } else if (!(gGameStatusPtr->backgroundFlags & BACKGROUND_FLAG_FOG) || bgMix || bgRemap) {
+    } else if (!(gGameStatusPtr->backgroundFlags & BACKGROUND_FLAG_FOG) || bgMix || bgRemap || bgRoom) {
         nd_tex_load_tlut256(gGameStatusPtr->backgroundPalette);
     } else {
         nd_tex_load_tlut256(gBackgroundPalette);
