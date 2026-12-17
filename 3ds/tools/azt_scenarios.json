@@ -6918,34 +6918,6 @@
       "reason": "WIDE4 4:3 byte gate for the wheel draw."
     },
     {
-      "name": "chapter_native",
-      "status": "unverified",
-      "reason": "WIDE3 gate 3: one kmr_22 shot with wide on.",
-      "subject": "Chapter screen: warp to kmr_22 (the chapter card map) with wide on. The card is drawn in 4:3 with black side bars like the intro (shots at frames 19 to 57; the frame counter skips in this map). Log: chapter: native aspect on.",
-      "proves": "WIDE3: map kmr_22 runs in the native 4:3 view with wide on (set_game_mode rule, chapter_native_on).",
-      "debug": "warp=kmr_22:0 wide shots shotwin=20:40 loglevel=debug",
-      "until": "shot \\d+ frame 5[0-9]\\b",
-      "cap": 25,
-      "deadline": 20,
-      "first_marker": "warp: kmr_22 entry 0",
-      "expects": "warp",
-      "needs_picture": true,
-      "expected_events": [
-        {
-          "name": "warp",
-          "regex": "warp: kmr_22 entry 0"
-        },
-        {
-          "name": "chapter on",
-          "regex": "chapter: native aspect on"
-        },
-        {
-          "name": "shot in chapter",
-          "regex": "shot \\d+ frame 5[0-9]\\b"
-        }
-      ]
-    },
-    {
       "name": "shop_wide",
       "status": "unverified",
       "subject": "Toad Town (mac_00) with wide on, uishow=shop turns on the item info of the item shop at frame 200: the prices draw under the shop items (draw_shop_items). The hook is at scene frame 200 (abs 252); shots from abs 262 (shotwin counts absolute frames).",

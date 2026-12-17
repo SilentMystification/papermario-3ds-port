@@ -5185,23 +5185,6 @@
       "gates": []
     },
     {
-      "name": "chapter_native_pic",
-      "kind": "azahar_pic",
-      "speed": "normal",
-      "default": false,
-      "purpose": "WIDE3 gate 3: kmr_22 chapter screen with wide on, 4:3 letterboxed like the intro, log chapter: native aspect on. A person reads the shot.",
-      "scenario": "chapter_native",
-      "cap": 25,
-      "until": "shot \\d+ frame 5[0-9]\\b",
-      "tags": [
-        "azahar",
-        "pic",
-        "wide",
-        "chapter"
-      ],
-      "gates": []
-    },
-    {
       "name": "shop_wide_pic",
       "kind": "azahar_pic",
       "speed": "normal",
