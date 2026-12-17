@@ -27,9 +27,9 @@ BSS s16 IntroFadeColorB;
 BSS s32 IntroOverlayType;
 BSS s32 D_800A0964; // related to skipping the intro
 
-/* WIDE2: black side bars of the 4:3 intro scene, game x -40..-1 and 320..359 (pm_intro_bars.h). Widescreen only. */
+/* WIDE2: black side bars of the 4:3 intro scene, game x -40..-1 and 320..359 (pm_intro_bars.h). Widescreen and Fullscreen (pm_wout). */
 static void intro_side_bars(void) {
-    if (!pm_intro_bars_on(pm_wide)) return;
+    if (!pm_intro_bars_on(pm_wout, get_game_mode() == GAME_MODE_INTRO)) return;
     nd_pso_rm(G_RM_NOOP, G_RM_NOOP2);
     nd_pso_cc(G_CC_DECALRGB, G_CC_DECALRGB);
     nd_pso_cyc(G_CYC_FILL);
