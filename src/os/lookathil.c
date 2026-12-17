@@ -1,3 +1,4 @@
+#define PM_GU_NO_SITE
 #include "PR/guint.h"
 
 void guLookAtHiliteF(f32 mf[4][4], LookAt *l, Hilite *h,
