@@ -1,26 +1,42 @@
-Model: none (no coder). The design needs one map name from the user. It waits for the FADE2 merge.
-# WINDOWS: in a house the background goes black, but the windows show the sky
-## Facts (code read)
-- The sky is one layer per frame. background.c:240-280 picks one state (bgMix, bg_fill, palette lerp or bgRemap) for the whole frame.
-  background.c:326-333 loads one palette (or one fill colour) and bg_sky_rows (:354-355) draws every sky row with it.
-  So the bg layer cannot be black in one screen region and clear in another region of the same frame.
-- Vanilla (first commit 7a9df943ad rooms.c, RoomVisibilityToggleImpl) calls set_background_color_blend(0, 0, 0, alpha), the shroud setter.
-  Vanilla background.c reads it (same flags switch). So in vanilla the bg sky is black in the whole frame inside a house, the windows too.
-  The camera fill colour also goes to 0 (rooms.c:278-283).
-- FADE2 (branch FADE2 5203f0ebf0, rooms.c:277) restores this vanilla call. With FADE2 the windows show black, as vanilla does.
-- The outside models (group script->varTable[15], rooms.c:264) get ENV_TINT_SHROUD. At amount 255 they do not draw (model.c:950).
-- So a window that shows the sky in a house must draw the sky as a model (a window texture or a sky model in the inside group).
-  That model is not shroud class, so FADE2 does not blacken it.
-## What only the user can give (OPEN)
-- The map and the house where a window shows black after FADE2 and must show the sky.
-- With the map, the oracle reads its model tree (inside group, window models, their render class) and names the cause:
-  1. The window model is in the outside group (varTable[15]) and goes black or hidden. That is vanilla data.
-  2. The window model is in the inside group and still draws wrong. That is a port fault, and the oracle writes the fix page.
-## Not allowed as a design
-- Keep the sky clear and black out the rest by screen region. No per-pixel data names the region "outside the house but not a window"
-  (the hidden outside models leave the depth buffer clear in both regions). A stencil design needs the house mesh per map. That is new
-  behaviour, not vanilla. It needs the user's yes and a Sonnet coder.
-## Order
-- Merge FADE2 first. WINDOWS touches the same files (rooms.c, model.c, background.c). Do not run it in parallel with FADE2.
-## Decision for the user (default)
-- Default: accept FADE2 as the vanilla look (black windows) and park WINDOWS until the user names a map where vanilla shows the sky.
+Model: Sonnet (reason: new behaviour across background.c and model.c, a new draw pass with no vanilla form, a new door-walk scenario). The user said yes.
+# WINDOWS: in a room the sky goes black, but the glass of the windows shows the sky (test: mac_02 Tayce T house)
+## ROM facts (scratch reader /tmp/claude-1000/-home-andrew-Documents-GitHub-papermario-3ds-port/377cdb79-34ed-416f-ae41-f5dd52885c2d/scratchpad/wscr/*.py)
+- Copy them to 3ds/tools/rom_shape/ (no ROM bytes). `python3 -I .../shape_tree.py ver/us/baserom.z64 mac_02_shape [model,...]`.
+- The interior window is o325 (0x50) in cook_in (0x5A): render mode 0x0D (ALPHATEST), texture mac_mac_window3tif, 3 quads.
+- mac_mac_window3tif is CI4 32x64. Palette index 0 (alpha 0) is one region at texels x 0-19 (beside the window shape).
+  Index 1 (light grey, alpha 1) is 2 closed regions at x 20-29, y 16-25 and y 32-44: the glass panes.
+- The opaque interior wall o320 (mac_mac_house6tif) lies 2-3 units behind each quad and covers it. So vanilla never shows the sky
+  through a T house window: the glass is grey paint on a wall. The design must cut the wall behind the glass.
+## Design (room mode = world context, bg texture, shroud lerp only: background.c flags == BG_BLEND_SHOULD_LERP)
+1. New file 3ds/src/pm_roomwin.c (pure, host-built): `int pm_roomwin_on(int flags, int context, int bgtex)`,
+   `int pm_roomwin_glass(const char* tex)` (table: "mac_mac_window3tif" gives 1, else -1),
+   `void pm_roomwin_pal(const u16* src, int n, int glass, u16* frame_only, u16* glass_only)`: frame_only = src with the glass
+   alpha bit cleared. glass_only = every alpha bit cleared except the glass entry (set). Colour bits stay.
+2. background.c:240 case ENV_TINT_NONE/SHROUD: when pm_roomwin_on(...) is true, set `pm_roomwin_a = fogA`, set bgRoom = 1, break
+   (no bgMix, no bg_fill). background.c:329: add `|| bgRoom` to the plain palette test.
+3. model.c load_texture_impl, after make_texture_gfx (:1597): when pm_roomwin_glass(header->name) >= 0 and the format is CI,
+   copy the palette twice in the heap (pm_roomwin_pal) and build 2 more bind lists with make_texture_gfx (frame_only, glass_only).
+   Keep them by handle index (8 entries, cleared with the heap). 4. model.c:958: in room mode such a handle puts frame_only in rw[1].
+5. render_models (model.c:2540 loop): in room mode, collect each queued model whose handle has variants (max 8). Queue 2 tasks.
+   Set `ret->dist` after queue_render_task: pane pass 900000 (after the <= 800k group, before OPA 1M, model.c:4189-4230),
+   fill 8500000 (after ALPHATEST 9M, before XLU 8M). Then set pm_roomwin_a = 0.
+6. Pane pass: for each collected model, the same matrix ops as its record (R1/R2, nd_recs.c:35-40), the glass_only list,
+   render mode Z_CMP|Z_UPD|CVG_DST_FULL|ZMODE_OPA|CVG_X_ALPHA|ALPHA_CVG_SEL|GBL_c1(G_BL_CLR_MEM,G_BL_A_IN,G_BL_CLR_MEM,G_BL_1MA)
+   (nocol: nd_tmpl.c:309, alpha test: :303), G_AC_NONE, then the model list (form: water_gfx.c:13-21). The glass writes depth
+   only. The wall behind then fails the depth test (GREATER, drec r 107 = ...61). The sky stays in the glass pixels.
+7. Fill task: nd_pso_cyc(G_CYC_1CYCLE), geometry G_ZBUFFER, G_AC_NONE, rm G_RM_ZB_XLU_SURF/2, nd_pso_zsrc(G_ZS_PRIM),
+   nd_val_primz(0x7FF0, 0) (water_gfx.c:14), prim 0,0,0,pm_roomwin_a, nd_rect_fill(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT), zsrc
+   G_ZS_PIXEL. Path: nd_rect.c:342-345 (ZS_PRIM fill, prim alpha blend). Only clear-depth pixels turn black. Log once per
+   frame in room mode: `roomwin f<n> a <a> panes <k>`.
+## Tests
+- 3ds/tests/host.d/roomwin.sh: build pm_roomwin.c with a test main. Cases: window3 gives 1, house6 gives -1, on(2,0,1)=1,
+  on(3,0,1)=0, on(2,1,1)=0, on(2,0,0)=0, pal on 16 entries (alpha and colour bits per entry). Seed -DRW_SEED keeps the glass
+  alpha in frame_only: the test must fail. Print `roomwin ok`.
+- Gate (1 build, 2 runs after the base): `bench.py cmp spot_mac01_det --row WINDOWS --commit $(git merge-base HEAD main)`
+  all equal (room mode is off outdoors). New scenario and bench mac02_thouse_det in one commit: warp=mac_02:0
+  story=ch0_toad_town det, padscript to the door (outside point -162 -222, door centre -183 -243, FACT mtx.py ck_door), A, wait.
+  Until `roomwin f\d+ a 255`. Base pair at the merge-base, then 1 row run with PM_DEBUG_ADD=drec=<F+2> (F: base until frame).
+- Pass: drec has one draw with r 107 = 00001061 (depth only) before one draw with r 107 bit 12 clear and r 101 not 01010000
+  (fill). No shot pixel is non-black in the base and 0,0,0 in the row (the fill never covers the room; a script over the bytes).
+## Seam (ws_MACINT2 a): no shared cause (a wall gap has clear depth: the fill keeps it black, as vanilla). Hand back: hash,
+`roomwin ok`, the cmp line, the 2 drec lines, the pixel rule result. Stop at the first fail.
