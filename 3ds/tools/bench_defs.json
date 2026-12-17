@@ -3962,7 +3962,7 @@
       "purpose": "WINDOWS gate: mac_02 T house room, det cold start. The sky is black except the glass of the windows.",
       "scenario": "mac02_thouse_det",
       "cap": 45,
-      "until": "roomwin f\\d+ a 255",
+      "until": "shot \\d+ frame 231\\b",
       "tags": [
         "azahar",
         "det",
