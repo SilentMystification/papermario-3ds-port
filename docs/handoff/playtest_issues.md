@@ -6,7 +6,7 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 19 KAMEK | Transparent rectangle around Kamek's attack in intro cutscene | row KAMEK1 | RUNNING
 20 ISK02 | isk_02 background dim wrong; background not shown behind window (older build, unverified on current) | WINDOWS2 + STATELEAK case | RUNNING/QUEUED
 21 MENUMEM | Bottom-screen menu: Select reopens on parent tab (Debug, cursor on Warp area), not inside the submenu; each submenu keeps its last row | 3ds/src/pm_options_ui.c:169 | QUEUED
-22 INTERP10 | Everything that moves must be interpolated at 60 fps (texture scroll, msg bg, tattle bg, strip overlays) | row INTERP10 | RUNNING
+22 INTERP10 | Everything that moves must be interpolated at 60 fps | MERGED (INTERP10 msg bg scroll + INTERP12 sky scroll, host tests). OPEN: model TexturePanner (model.c:792,:1440), sun, water, lava, conveyor, HUD slide, sprites, particles; wave sky path | QUEUED rows INTERP11, INTERP13
 23 STATELEAK | Class fix for dimming: walker state leaks into replay draws (8 sites, E1-E7) | ws_STATELEAK.md | QUEUED: Haiku coder next
 24 SELECTDIM | Select menu (pause/options) grey screen: user says it may already dim. Unverified | read the code first (pm_options_ui.c and the grey path); fix only if no dim | QUEUED: Haiku coder reads the code
 1 FADE | Level fades wrong: background doors do not fade (seen in many places). Find root cause and the same class (other background faults). Includes: Toad Town sewers background dims on item use, item block hit, and randomly while moving | ws_FADE.md | MERGED (6e73e8b8b3), in the N3DS build pushed 11:31. User check: door backgrounds fade, house background black, cutscene dims. No Azahar compare (base noise).
