@@ -2082,6 +2082,32 @@ def frozen(rec):  # TOOLDET6: a run whose shots all show one h while the game ad
     zs = shot_zero_lines(rec)  # TOOLDET7: a zero target (the clear value) is no scene picture
     if zs:
         return "zero: shot %d seq %d draws %d" % zs
+    st = stale_run(rec)  # SEWERDIM5: a stale copy repeats one h over consecutive shots while seq rises (a partial freeze)
+    if st:
+        return st
+    return None
+
+def stale_run(rec):  # SEWERDIM5: 3 or more consecutive "shot read dma" lines with one h and seq rising, else None
+    hs, sq = [], []
+    cands = [str(rec.get("shot_path") or "") + ".log", str(rec.get("log_path") or ""),
+             str(REPO / "build3ds" / "azt" / "logs" / ((rec.get("scene") or "x") + ".txt"))]
+    log = next((p for p in cands if p and p != ".log" and Path(p).is_file()), None)
+    try:
+        for ln in Path(log or "x").read_text(errors="replace").splitlines():
+            m = re.search(r"shot read dma .* h ([0-9a-f]{8})", ln)
+            if m:
+                hs.append(m.group(1))
+                s = re.search(r"seq (\d+)", ln)
+                sq.append(int(s.group(1)) if s else -1)
+    except OSError:
+        return None
+    run, best = 0, (0, -1, "")
+    for i in range(len(hs)):
+        run = run + 1 if (i > 0 and hs[i] == hs[i - 1] and sq[i] > sq[i - 1]) else 1
+        if run > best[0]:
+            best = (run, i, hs[i])
+    if best[0] >= 3:
+        return "stale: %d consecutive shots h %s ending at seq %d" % (best[0], best[2], sq[best[1]])
     return None
 
 def shots_diff(a, b):

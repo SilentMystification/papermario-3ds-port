@@ -3907,6 +3907,38 @@
       "gates": []
     },
     {
+      "name": "sewer_noitem_det",
+      "kind": "azahar_pic",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SEWERDIM: tik_01 sewer shots 20 to 300, det cold start, no item. Byte compare per shot against the other run.",
+      "scenario": "sewer_noitem_det",
+      "cap": 45,
+      "until": "shot \\d+ frame 310\\b",
+      "tags": [
+        "azahar",
+        "det",
+        "cold"
+      ],
+      "gates": []
+    },
+    {
+      "name": "sewer_item_det",
+      "kind": "azahar_pic",
+      "speed": "normal",
+      "default": false,
+      "purpose": "SEWERDIM: tik_01 sewer shots 20 to 300, det cold start, testitem=m. Byte compare per shot against the other run.",
+      "scenario": "sewer_item_det",
+      "cap": 45,
+      "until": "shot \\d+ frame 310\\b",
+      "tags": [
+        "azahar",
+        "det",
+        "cold"
+      ],
+      "gates": []
+    },
+    {
       "name": "spot_mac01_det",
       "kind": "azahar_pic",
       "speed": "normal",
