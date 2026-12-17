@@ -834,13 +834,15 @@ static int rw_find(int h) {
 
 /* WINDOWS pane pass: the glass of a window texture writes depth only (no colour), so the wall behind it fails the depth test and the sky
  * stays in the glass. The matrix, the glass bind list and the model list are the record's, drawn with their own state. */
-static unsigned rw_pexec, rw_pskip; /* WINDOWS4: pane tasks run / returned early this frame (the fill task logs them) */
+static unsigned rw_pexec, rw_pskip, rw_ptri, rw_ptri_n, rw_pst; /* WINDOWS4: pane tasks run / returned early this frame, triangles of their display lists (the fill task logs them) */
+/* WINDOWS4: the ND device table of a model display list (unit word pairs, not Gfx): its triangle count and its state-only flag (nd_gtab.h NdNDev). Cold: once per pane task. */
+static void pane_dl_info(const void* dl, unsigned* tri, unsigned* st) { const NdNDev* nt = nd_ntab_find(dl); if (!nt) { *tri = 0xFFFFu; *st = 2u; return; } *tri = nt->ntri; *st = nt->fl != 0u; }
 static void appendGfx_model_pane(void* data) {
     Model* model = data;
     TextureHandle* th = &TextureHandles[model->textureID + model->textureVariation];
     int k = rw_find((int)(th - TextureHandles));
     if (k < 0 || model->modelNode == nullptr || model->modelNode->displayData == nullptr) { rw_pskip++; return; }
-    rw_pexec++;
+    rw_pexec++; { unsigned t_, s_; pane_dl_info(model->modelNode->displayData->displayList, &t_, &s_); rw_ptri += t_; rw_pst += s_; } rw_ptri_n++;
     nd_pso_cyc(G_CYC_1CYCLE);
     nd_pso_geom_set(G_ZBUFFER);
     nd_pso_cc(G_CC_DECALRGBA, G_CC_DECALRGBA);
@@ -861,7 +863,8 @@ static void appendGfx_model_pane(void* data) {
 static void appendGfx_roomwin_fill(void* data) {
     int a = (int)(intptr_t)data;
     { extern unsigned pm_frame_count(void); extern void pm_log_evt(const char* fmt, ...); /* WINDOWS4: one line per room frame: the pane tasks run and returned early before this fill */
-      pm_log_evt("roomwin exec f%u a %d run %u skip %u", pm_frame_count(), a, rw_pexec, rw_pskip); rw_pexec = rw_pskip = 0; }
+      pm_log_evt("roomwin exec f%u a %d run %u skip %u", pm_frame_count(), a, rw_pexec, rw_pskip);
+      pm_log_evt("roomwin dl f%u tris %u st %u tasks %u", pm_frame_count(), rw_ptri, rw_pst, rw_ptri_n); rw_pexec = rw_pskip = rw_ptri = rw_ptri_n = rw_pst = 0; }
     nd_pso_cyc(G_CYC_1CYCLE);
     nd_pso_geom_set(G_ZBUFFER);
     nd_pso_alcmp(G_AC_NONE);

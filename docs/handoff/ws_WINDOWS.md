@@ -34,7 +34,9 @@ Model: Sonnet (reason: new behaviour across background.c and model.c, a new draw
   all equal (room mode is off outdoors). New scenario and bench mac02_thouse_det in one commit: warp=mac_02:0
   story=ch0_toad_town det, padscript to the door (outside point -162 -222, door centre -183 -243, FACT mtx.py ck_door), A, wait.
   Until `roomwin f\d+ a 255`. Base pair at the merge-base, then 1 row run with PM_DEBUG_ADD=drec=<F+2> (F: base until frame).
-- Pass: drec has one draw with r 107 = 50503230 (depth only; src/model.c:846 nd_pso_rm c0|c1, nd_at.h:12, GBL_c1/GBL_c2 in include/PR/gbi.h:684-688: 40403230|10103230) before one draw with r 107 bit 12 clear and r 101 not 01010000
-  (fill). No shot pixel is non-black in the base and 0,0,0 in the row (the fill never covers the room; a script over the bytes).
+- Pass (step 7, mechanical, no pixel count: rule 2): drec has one draw with r 107 = 50503230 (depth only; src/model.c:846 nd_pso_rm c0|c1,
+  nd_at.h:12, GBL_c1/GBL_c2 in include/PR/gbi.h:684-688: 40403230|10103230) before one draw with r 107 bit 12 clear and r 101 not 01010000.
+  The recorded form is open: WINDOWS4 logs (model.c roomwin dl) show the pane display list is not in the ND device table (nd_ntab_find NULL,
+  nd_gtab.c:70), so its draws take the generic list walk (nd_walk.c nr_call:209). Set the record form by code read, then this line.
 ## Seam (ws_MACINT2 a): no shared cause (a wall gap has clear depth: the fill keeps it black, as vanilla). Hand back: hash,
-`roomwin ok`, the cmp line, the 2 drec lines, the pixel rule result. Stop at the first fail.
+`roomwin ok`, the cmp line, the 2 drec lines, the drec register match result (no pixel count). Stop at the first fail.
