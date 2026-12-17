@@ -516,6 +516,8 @@ int pm_optui_red(int tab, int row) { return tab == PM_OPT_SUB && sub_kind == 2 &
  * the presets and the areas; A on an area opens its page (level 2, sub_area = area index): one row per map, < > moves the entry, A warps.
  * The last area row and the last map row of the warp memory are kept in RAM (not saved), entering again restores them and logs it. */
 static int warp_warn, warp_last_row, sub_area = -1, warp_mem_area = -1, warp_mem_row;
+/* MENUMEM: the key of the submenu row memory (pm_options_ui.c sub_mem): kind * 130 + area + 1, area -1 (the list) to 128. Range 0 to 22 * 130 + 129. */
+int pm_optui_sub_key(void) { int a = sub_area < -1 ? -1 : sub_area > 128 ? 128 : sub_area; return sub_kind * 130 + a + 1; }
 static char sub_nm[48];
 int pm_optui_warn(void) { return warp_warn; }
 void pm_optui_warn_confirm(void) { warp_warn = 0; }
