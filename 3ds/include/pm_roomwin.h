@@ -13,5 +13,4 @@ int pm_roomwin_glass(const char* tex);
 void pm_roomwin_pal(const uint16_t* src, int n, int glass, uint16_t* frame_only, uint16_t* glass_only);
 
 extern int pm_roomwin_a;    /* fill alpha of this frame (0 = no fill), set by the background pass */
-extern int pm_roomwin_pane; /* 1 while a pane task draws its model */
 #endif

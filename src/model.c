@@ -15,6 +15,7 @@
 #include "nd_vcopy.h"
 #include "nd_at.h"
 #include "nd_tx.h"
+#include "pm_roomwin.h"
 
 // models are rendered in two stages by the RDP:
 // (1) main and aux textures are combined in the color combiner
@@ -811,6 +812,64 @@ extern Addr BattleEntityHeapBottom; // todo ???
 
 void func_80117D00(Model* model);
 void appendGfx_model_group(void* model);
+/* WINDOWS: palette variants of a window texture (3ds/src/pm_roomwin.c). Entry k: handle index, bind list with the glass alpha cleared (frame only)
+ * and bind list with only the glass alpha set (glass only). Cleared with the heap (mdl_load_all_textures). */
+#define RW_MAX 8
+static int rw_n;
+static int rw_room; /* 1 while the tasks of a room mode camera pass run (set by render_models) */
+static int rw_h[RW_MAX];
+static const uint32_t* rw_f[RW_MAX];
+static const uint32_t* rw_g[RW_MAX];
+static const void* rw_pf[RW_MAX];
+static const void* rw_pg[RW_MAX];
+extern void nd_tex_handle_variant(int index, const void* gfx, const void* palette);
+extern void nd_tex_handle_variant_reset(void);
+static int rw_find(int h) {
+    int k;
+    for (k = 0; k < rw_n; k++) {
+        if (rw_h[k] == h) return k;
+    }
+    return -1;
+}
+
+/* WINDOWS pane pass: the glass of a window texture writes depth only (no colour), so the wall behind it fails the depth test and the sky
+ * stays in the glass. The matrix, the glass bind list and the model list are the record's, drawn with their own state. */
+static void appendGfx_model_pane(void* data) {
+    Model* model = data;
+    TextureHandle* th = &TextureHandles[model->textureID + model->textureVariation];
+    int k = rw_find((int)(th - TextureHandles));
+    if (k < 0 || model->modelNode == nullptr || model->modelNode->displayData == nullptr) return;
+    nd_pso_cyc(G_CYC_1CYCLE);
+    nd_pso_geom_set(G_ZBUFFER);
+    nd_pso_cc(G_CC_DECALRGBA, G_CC_DECALRGBA);
+    nd_pso_alcmp(G_AC_NONE);
+    nd_pso_rm(Z_CMP | Z_UPD | CVG_DST_FULL | ZMODE_OPA | CVG_X_ALPHA | ALPHA_CVG_SEL | GBL_c1(G_BL_CLR_MEM, G_BL_A_IN, G_BL_CLR_MEM, G_BL_1MA),
+              Z_CMP | Z_UPD | CVG_DST_FULL | ZMODE_OPA | CVG_X_ALPHA | ALPHA_CVG_SEL | GBL_c2(G_BL_CLR_MEM, G_BL_A_IN, G_BL_CLR_MEM, G_BL_1MA));
+    NDCTL_CALL(nd_nr, rw_g[k]);
+    if (!(model->flags & MODEL_FLAG_IGNORE_MATRIX)) {
+        nd_xf_push(model->finalMtx, ((model->flags & MODEL_FLAG_TRANSFORM_GROUP_MEMBER) ? G_MTX_MUL : G_MTX_LOAD) | G_MTX_PUSH | G_MTX_MODELVIEW);
+    }
+    NDCTL_CALL(nd_nr, model->modelNode->displayData->displayList);
+    if (!(model->flags & MODEL_FLAG_IGNORE_MATRIX)) {
+        nd_xf_pop(G_MTX_MODELVIEW);
+    }
+}
+
+/* WINDOWS fill pass: black with the shroud alpha over the pixels that kept the clear depth (prim depth 0x7FF0, Z_CMP, no depth write). */
+static void appendGfx_roomwin_fill(void* data) {
+    int a = (int)(intptr_t)data;
+    nd_pso_cyc(G_CYC_1CYCLE);
+    nd_pso_geom_set(G_ZBUFFER);
+    nd_pso_alcmp(G_AC_NONE);
+    nd_pso_rm(G_RM_ZB_XLU_SURF, G_RM_ZB_XLU_SURF2);
+    nd_pso_cc(G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    nd_pso_zsrc(G_ZS_PRIM);
+    nd_val_primz(0x7FF0, 0);
+    nd_val_prim(0, 0, 0, 0, 0, (unsigned)a);
+    nd_rect_fill(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    nd_pso_zsrc(G_ZS_PIXEL);
+}
+
 void render_transform_group_node(ModelNode* node);
 void render_transform_group(void* group);
 void make_texture_gfx(TextureHeader*, uint32_t**, IMG_PTR raster, PAL_PTR palette, IMG_PTR auxRaster, PAL_PTR auxPalette, u8, u8, u16, u16);
@@ -956,6 +1015,10 @@ void appendGfx_model(void* data) {
         nrp += 2 * G_PM_REC_WORDS;
         rw[0] = (u32)G_PM_REC << 24;
         rw[1] = (textureHandle != nullptr) ? (u32)textureHandle->gfx : 0u; /* S3G-2: 0 for an untextured model */
+        if (textureHandle != nullptr && rw_room) { /* WINDOWS: in room mode a window texture draws its frame only (the glass is the pane pass) */
+            int k = rw_find((int)(textureHandle - TextureHandles));
+            if (k >= 0) rw[1] = (u32)(uintptr_t)rw_f[k];
+        }
         rw[2] = (u32)((((flags & MODEL_FLAG_TRANSFORM_GROUP_MEMBER) ? G_MTX_MUL : G_MTX_LOAD) | G_MTX_PUSH | G_MTX_MODELVIEW) ^ G_MTX_PUSH);
         rw[3] = hdrW1;
         rw[4] = (model->groupData != nullptr) ? (u32)model->groupData->numLights : 0u;
@@ -1597,12 +1660,44 @@ void load_texture_impl(u32 romOffset, TextureHandle* handle, TextureHeader* head
     make_texture_gfx(header, &nrp, handle->raster, handle->palette, handle->auxRaster, handle->auxPalette, 0, 0, 0, 0);
     NDST_END(ND_NR_AT);
     TextureHeapPos = nrp;
+    if (header->mainFmt == G_IM_FMT_CI && handle->palette != nullptr && pm_roomwin_glass((const char*)header->name) >= 0) {
+        /* WINDOWS: the frame-only and glass-only palette copies, each with its own bind list */
+        int n = header->mainBitDepth == G_IM_SIZ_4b ? 16 : 256;
+        int hi = (int)(handle - TextureHandles);
+        int k = rw_find(hi);
+        u8* hp = (u8*)TextureHeapPos;
+        if (k < 0 && rw_n < RW_MAX && (u32)(end - hp) > (u32)n * 4u + 0x400u) {
+            uint16_t* pf = (uint16_t*)(((uintptr_t)hp + 7u) & ~(uintptr_t)7u);
+            uint16_t* pg = pf + n;
+            uint32_t* vp = (uint32_t*)(pg + n);
+            pm_roomwin_pal((const uint16_t*)handle->palette, n, pm_roomwin_glass((const char*)header->name), pf, pg);
+            nrp = vp;
+            rw_f[rw_n] = nrp;
+            make_texture_gfx(header, &nrp, handle->raster, (PAL_PTR)pf, handle->auxRaster, handle->auxPalette, 0, 0, 0, 0);
+            NDST_END(ND_NR_AT);
+            rw_g[rw_n] = nrp;
+            make_texture_gfx(header, &nrp, handle->raster, (PAL_PTR)pg, handle->auxRaster, handle->auxPalette, 0, 0, 0, 0);
+            NDST_END(ND_NR_AT);
+            rw_h[rw_n] = hi;
+            rw_pf[rw_n] = pf;
+            rw_pg[rw_n] = pg;
+            TextureHeapPos = nrp;
+            rw_n++;
+        }
+    }
     { /* S3N-1 (B4): the texture descriptor of this handle for the native model draw (3ds/src/nd_model.c) */
         extern void nd_tex_handle_set(int index, const void* gfx, const void* raster, const void* palette, unsigned w, unsigned h, unsigned fmt, unsigned siz,
                                       unsigned wrap_w, unsigned wrap_h, unsigned masks, unsigned maskt, unsigned extra, int has_aux);
         nd_tex_handle_set((int)(handle - TextureHandles), handle->gfx, handle->raster, handle->palette, header->mainW, header->mainH, header->mainFmt,
                           header->mainBitDepth, header->mainWrapW, header->mainWrapH, INTEGER_LOG2(header->mainW), INTEGER_LOG2(header->mainH),
                           header->extraTiles, handle->auxRaster != nullptr);
+        { /* WINDOWS: the variant lists reuse the handle descriptor with their own palette */
+            int k = rw_find((int)(handle - TextureHandles));
+            if (k >= 0) {
+                nd_tex_handle_variant(rw_h[k], rw_f[k], rw_pf[k]);
+                nd_tex_handle_variant(rw_h[k], rw_g[k], rw_pg[k]);
+            }
+        }
     }
 }
 
@@ -1910,6 +2005,8 @@ void mdl_load_all_textures(ModelNode* rootModel, s32 romOffset, s32 size) {
     }
 
     TextureHeapPos = TextureHeapBase + baseOffset;
+    rw_n = 0; /* WINDOWS */
+    nd_tex_handle_variant_reset();
 
     if (rootModel != nullptr && romOffset != 0 && size != 0) {
         s32 i;
@@ -2387,6 +2484,7 @@ void render_models(void) {
     s32 distance;
     s32 notVisible;
     s32 i;
+    s32 roomPanes = 0; /* WINDOWS */
 
 #define TEST_POINT_VISIBILITY \
     outX = (m00 * xComp) + (m10 * yComp) + (m20 * zComp) + m30; \
@@ -2539,6 +2637,17 @@ void render_models(void) {
         rtPtr->dist = -distance;
         rtPtr->renderMode = model->renderMode;
         queue_render_task(rtPtr);
+        if (pm_roomwin_a != 0 && model->textureID != 0 && model->modelNode->type != SHAPE_TYPE_GROUP
+            && !(model->flags & (MODEL_FLAG_USES_CUSTOM_GFX | MODEL_FLAG_HAS_TEX_PANNER | MODEL_FLAG_BILLBOARD | MODEL_FLAG_HAS_LOCAL_VERTEX_COPY))
+            && rw_find((int)(model->textureID + model->textureVariation)) >= 0) {
+            RenderTask* pr; /* WINDOWS: the pane pass of this model, after the <= 800k group and before the opaque models */
+            rtPtr->appendGfxArg = model;
+            rtPtr->appendGfx = appendGfx_model_pane;
+            rtPtr->dist = 0;
+            pr = queue_render_task(rtPtr);
+            pr->dist = 900000;
+            roomPanes++;
+        }
     }
 
     // enqueue models in transform groups
@@ -2579,6 +2688,26 @@ void render_models(void) {
             rtPtr->renderMode = transformGroup->renderMode;
             queue_render_task(rtPtr);
         }
+    }
+
+    rw_room = pm_roomwin_a != 0;
+    if (rw_room) { /* WINDOWS: the black fill after the alpha test models, before the translucent ones */
+        RenderTask* fr;
+        static int lastA = -1, lastP = -1;
+        rtPtr->appendGfxArg = (void*)(intptr_t)pm_roomwin_a;
+        rtPtr->appendGfx = appendGfx_roomwin_fill;
+        rtPtr->dist = 0;
+        rtPtr->renderMode = RENDER_MODE_SURFACE_OPA;
+        fr = queue_render_task(rtPtr);
+        fr->dist = 8500000;
+        if (lastA != pm_roomwin_a || lastP != roomPanes) {
+            extern unsigned pm_frame_count(void);
+            extern void pm_log_evt(const char* fmt, ...);
+            lastA = pm_roomwin_a;
+            lastP = roomPanes;
+            pm_log_evt("roomwin f%u a %d panes %d", pm_frame_count(), pm_roomwin_a, roomPanes);
+        }
+        pm_roomwin_a = 0;
     }
 }
 

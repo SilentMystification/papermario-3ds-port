@@ -132,9 +132,25 @@ void nd_tex_handle_set(int index, const void* gfx, const void* raster, const voi
     if (ok) hd_desc[index] = d;
 }
 
-unsigned nd_tex_handle_extra(int index, const void* gfx) { return index < 0 || index >= ND_HANDLE_N || hd_gfx[index] != gfx ? 9u : hd_extra[index] & 3u; }
+/* WINDOWS: a palette variant of a handle (3ds/src/pm_roomwin.c): its own bind list and palette, the descriptor of the handle otherwise. */
+#define ND_HV_N 16
+static struct { int index; const void* gfx; NdTexDesc d; } hv[ND_HV_N];
+static int hv_n;
+void nd_tex_handle_variant_reset(void) { hv_n = 0; }
+void nd_tex_handle_variant(int index, const void* gfx, const void* palette) {
+    if (index < 0 || index >= ND_HANDLE_N || hv_n >= ND_HV_N || !hd_ok[index]) return;
+    hv[hv_n].index = index; hv[hv_n].gfx = gfx; hv[hv_n].d = hd_desc[index]; hv[hv_n].d.pal = palette;
+    hv_n++;
+}
+static int hv_find(int index, const void* gfx) {
+    for (int k = 0; k < hv_n; k++) if (hv[k].index == index && hv[k].gfx == gfx) return k;
+    return -1;
+}
+
+unsigned nd_tex_handle_extra(int index, const void* gfx) { if (hv_n && hv_find(index, gfx) >= 0) return hd_extra[index] & 3u; return index < 0 || index >= ND_HANDLE_N || hd_gfx[index] != gfx ? 9u : hd_extra[index] & 3u; }
 
 const NdTexDesc* nd_tex_handle_desc(int index, const void* gfx) {
+    if (hv_n) { const int k = hv_find(index, gfx); if (k >= 0) return &hv[k].d; }
     if (index < 0 || index >= ND_HANDLE_N || !hd_ok[index] || hd_gfx[index] != gfx) return NULL;
     return &hd_desc[index];
 }

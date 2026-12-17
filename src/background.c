@@ -189,6 +189,7 @@ void appendGfx_background_texture(void) {
         BG_BLEND_SHOULD_BLEND   = 4,
     };
 
+    pm_roomwin_a = 0; /* WINDOWS: set below in room mode */
     if (is_world_fog_enabled()) {
         get_world_fog_color(&fogR, &fogG, &fogB, &fogA);
         flags = BG_BLEND_HAS_FOG;

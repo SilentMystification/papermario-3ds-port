@@ -3,7 +3,6 @@
 #include "pm_roomwin.h"
 
 int pm_roomwin_a;
-int pm_roomwin_pane;
 
 int pm_roomwin_on(int flags, int context, int bgtex) {
     return flags == 2 && context == 0 && bgtex != 0;
