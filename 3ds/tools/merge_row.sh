@@ -76,7 +76,7 @@ esac
 # into main's store as branch row-<row>. Refused (exit 9) while the commit is still missing.
 base=$(git merge-base main "$row" 2>/dev/null) || base=
 if [ -n "$base" ]; then
-    git diff --raw "$base" "$row" | awk -F'\t' '{ split($1, a, " "); if (a[2] == "160000" && a[4] !~ /^0+$/) print a[4] "\t" $2 }' > "$tmpd/subs"
+    git diff --raw --no-abbrev "$base" "$row" | awk -F'\t' '{ split($1, a, " "); if (a[2] == "160000" && a[4] !~ /^0+$/) print a[4] "\t" $2 }' > "$tmpd/subs"
 else
     : > "$tmpd/subs"
 fi

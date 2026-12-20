@@ -19,7 +19,7 @@ pt_kit_repo() {
 pt_main() {
     mkdir -p "$1" && pt_git -C "$1" init -q -b main || return 1
     mkdir -p "$1/3ds/tools" "$1/3ds/logs/perf" "$1/docs/handoff" || return 1
-    for t in wt_new.sh postmerge_bg.sh merge_row.sh; do cp "$pt_root/3ds/tools/$t" "$1/3ds/tools/$t" || return 1; done
+    for t in wt_new.sh postmerge_bg.sh merge_row.sh post_merge.sh pm_smoke.sh; do cp "$pt_root/3ds/tools/$t" "$1/3ds/tools/$t" || return 1; done
     printf '#!/bin/sh\nexit 0\n' > "$1/3ds/tools/wt_sync.sh"
     printf 'x\n' > "$1/README.txt"
     printf 'build3ds/\n' > "$1/.gitignore"

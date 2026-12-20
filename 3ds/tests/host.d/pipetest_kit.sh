@@ -54,13 +54,13 @@ route_bk() {
     pt_kit_commit "$M" v2 >/dev/null || return 1
     if [ "$1" = 1 ]; then
         # seeded fault: the old copy of the kit folder (the running working files, v2) instead of the gitlink
-        rm -rf "$pt_T/bkd$2"; cp -r "$M/libs/ctr-devkit" "$pt_T/bkd$2" && rm -rf "$pt_T/bkd$2/.git"
+        rm -rf "$pt_T/bkd$2"; mkdir -p "$pt_T/bkd$2/libs" && cp -r "$M/libs/ctr-devkit" "$pt_T/bkd$2/libs/ctr-devkit" && rm -rf "$pt_T/bkd$2/libs/ctr-devkit/.git"
     else
         python3 -c "
 import sys; sys.path.insert(0, '$pt_root/3ds/tools'); import bench
-bench.kit_checkout('$M', '$C1', '$pt_T/bkd$2')" > "$pt_T/o_bk$2" 2>&1 || return 1
+from pathlib import Path; bench.kit_checkout('$C1', Path('$pt_T/bkd$2'), repo=Path('$M'))" > "$pt_T/o_bk$2" 2>&1 || return 1
     fi
-    [ "$(cat "$pt_T/bkd$2/kit.txt" 2>/dev/null)" = v1 ]
+    [ "$(cat "$pt_T/bkd$2/libs/ctr-devkit/kit.txt" 2>/dev/null)" = v1 ]
 }
 
 # route_mr <seed 0|1> <tag>: a row sets a new kit commit in its own worktree; merge_row.sh merges it; main's kit = gitlink
