@@ -1,0 +1,36 @@
+# xfer_capture.txt: census lines of one det run of xfer_map_shots (build 8767, main cd896698fe). Lines copied from the run log, #NNN prefix removed. Run recorded tool:stale (shot seqs 201-205); the census lines are the same in a second run (HITCHTEST capture 2).
+xfer map mac_01->mac_02 f54 max 142.0 o34 16 | fade 108.0 load 45.6 rom 150/298 yay0 3/144/3.5 inv 153 au 0.0 init 142.0 pre 2
+xfer2 map n1 | dlc 103/12.1 mdl 136/0 ent 4 tex 63/340/136.9 warm 5/25 seam 0.0 dlcp 0.4 entt 0.5
+xfer3 map n1 | maxstep mdl 89 rng 0 tex 38.9 dlc 8.3 rom 1 smp 0 | rng 0 trim 0 phi 152 ehi 288 rdw 1.0 hid 14
+xfer5 map t0 s25 c w 142.0 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t0 rom 1/0 yay 0 tex 28 mdl 89 dlc 69 hp 6/2 spd 0.0
+xfer8 map t0 s25 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t1 s31 n w 108.0 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t1 rom 1/0 yay 0 tex 6 mdl 1 dlc 0 hp 2/0 spd 0.0
+xfer8 map t1 s31 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t2 s27 c w 97.2 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t2 rom 1/0 yay 0 tex 4 mdl 1 dlc 1 hp 2/3 spd 0.0
+xfer8 map t2 s27 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t3 s34 n w 95.6 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t3 rom 1/1 yay 0 tex 3 mdl 1 dlc 0 hp 0/0 spd 0.0
+xfer8 map t3 s34 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t4 s26 c w 95.3 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t4 rom 1/1 yay 0 tex 12 mdl 25 dlc 25 hp 19/3 spd 0.0
+xfer8 map t4 s26 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t5 s28 c w 95.2 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t5 rom 1/0 yay 0 tex 2 mdl 1 dlc 7 hp 0/0 spd 0.0
+xfer8 map t5 s28 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t6 s36 n w 83.5 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t6 rom 1/0 yay 0 tex 0 mdl 1 dlc 0 hp 2/0 spd 0.0
+xfer8 map t6 s36 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t7 s32 n w 79.7 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t7 rom 1/0 yay 0 tex 1 mdl 1 dlc 0 hp 0/0 spd 0.0
+xfer8 map t7 s32 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t8 s30 n w 79.6 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t8 rom 1/1 yay 0 tex 0 mdl 0 dlc 0 hp 0/0 spd 0.0
+xfer8 map t8 s30 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer5 map t9 s33 n w 79.5 dr 0/0/0.0 au 0.0 dec 0/0 rst 0
+xfer6 map t9 rom 1/0 yay 0 tex 0 mdl 1 dlc 0 hp 0/0 spd 0.0
+xfer8 map t9 s33 lg 0.0/0 gw 0.0 pres 0.0 key 0/0
+xfer4 map n1 | o 13/33.4/0 c 16/142.0/9 n 12/108.0/8 t 13/21.5/0 pf 4
+xfer7 map n1 drc 00464ea4 1 0.0 001a49c8 49 0.2 001a49a0 19 0.0 00000000 55 0.2
