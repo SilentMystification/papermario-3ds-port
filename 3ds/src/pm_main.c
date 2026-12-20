@@ -807,6 +807,8 @@ void pm_frame_loop(void) {
         hm_end = (unsigned)svcGetSystemTick(); hm_show = hm_end - ts; }
         pm_log_frame_tick();
 #ifdef PM_DEVKIT
+        { unsigned pm_log_dropped(void); unsigned pm_log_abandoned(void); /* QSTAT: the drain counts for the queue stat line */
+          devupdate_queue_set_drops(pm_log_dropped(), pm_log_abandoned()); }
         devupdate_queue_frame(); /* QHOOK: the queue entry counts this drawn frame (no-op outside a queue run) */
 #endif
         pm_boot_title_check(); /* BOOT-1 */
