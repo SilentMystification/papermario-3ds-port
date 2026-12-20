@@ -26,5 +26,7 @@ for f in 3ds/src/nd_gfx_tab.c 3ds/src/nd_ntab_descs.c 3ds/src/nd_pso_tab.c 3ds/s
         echo "not in main, build.sh writes it: $f"
     fi
 done
+# GAMELOCAL: game-derived files (3ds/golden, ndref, ndwalk, flame, corpus) are not in git: copy the main worktree's local ones.
+sh "$MAIN/3ds/tools/game_local.sh" fill "$MAIN" "$W"
 echo "worktree build3ds/wt/$row on branch $row (from $from)"
 echo "build: PM_ROW=$row PM_LANE=$row sh 3ds/build.sh"

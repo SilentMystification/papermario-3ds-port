@@ -107,6 +107,12 @@ for w in build3ds/wt/*/; do
         asset_mb=$((asset_mb + mb))
     done
 done
+for w in build3ds/wt/*/; do
+    [ -d "$w" ] || continue
+    n=$(basename "$w")
+    case "$keep_wt" in *",$n,"*) ;; *) continue ;; esac
+    if [ $APPLY = 1 ]; then sh "$MAINW/3ds/tools/game_local.sh" drop "$MAINW" "$w"; else echo "would: game_local drop $w"; fi
+done
 if [ $APPLY = 1 ]; then echo "asset copies removed from kept worktrees: $asset_mb MB"; else echo "asset copies in kept worktrees: $asset_mb MB would be freed"; fi
 run git worktree prune
 # MERGELANE (DISKGC): --only <row> (merge_row.sh, after a merge) always removes the row's lane folder build3ds/lane-<row>, its Azahar
