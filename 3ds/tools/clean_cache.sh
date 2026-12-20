@@ -32,6 +32,7 @@ for w in build3ds/wt/*/; do
     [ -d "$w" ] || continue
     n=$(basename "$w")
     b=$(git -C "$w" symbolic-ref --short -q HEAD 2>/dev/null) || { echo "keep $n: detached"; continue; }
+    [ "$b" = main ] && { echo "keep $n: branch main"; continue; }
     git merge-base --is-ancestor "$b" main 2>/dev/null || { echo "keep $n: branch $b not merged"; continue; }
     if git -C "$w" status --porcelain 2>/dev/null | grep -v -x '?? .wt_keep' | grep -q .; then echo "keep $n: uncommitted files"; continue; fi
     if git cat-file -e "main:docs/handoff/row_$n.md" 2>/dev/null; then echo "keep $n: row file on main"; continue; fi
