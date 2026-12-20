@@ -37,6 +37,11 @@ pm_one() { # <commit> <cold> <shots>: one check in the worktree $W; prints its o
     fi
     # the kit of the worktree must be the gitlink commit of $1 (a detached worktree keeps its own, older, kit checkout): fetch it from the main module store, then check it out
     ksha=$(git ls-tree "$1" libs/ctr-devkit | awk '{print $3}'); K="$W/libs/ctr-devkit"
+    # PIPETEST: a fresh worktree has no kit checkout yet: init it at the gitlink; no kit folder after that is a failure (no silent skip)
+    if [ -n "$ksha" ] && [ ! -e "$K/.git" ]; then
+        git -C "$W" -c protocol.file.allow=always submodule update --init libs/ctr-devkit >/dev/null 2>&1
+        [ -e "$K/.git" ] || return 20
+    fi
     if [ -n "$ksha" ] && [ -e "$K/.git" ]; then
         git -C "$K" cat-file -e "$ksha" 2>/dev/null || git -C "$K" fetch -q "$(git rev-parse --absolute-git-dir)/modules/libs/ctr-devkit" "$ksha" || return 20
         git -C "$K" checkout -q -f --detach "$ksha" || return 20
