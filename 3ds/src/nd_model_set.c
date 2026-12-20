@@ -36,7 +36,8 @@ int nd_model_draw(const uint32_t* rec, const NdMCtx* c0, const void* list, int e
     for (int r = 0; r < nr; r++) {
         NdMCtx c = *c0;
         NdGvP gv;
-        NdGvC gc; nd_msnap_gvc(&gc); pm_gbi_gv_at(c0->tss, rng[r].geom, c0->tex_w, c0->tex_h, &gv, &gc); /* NWS4C */
+        if (c0->r_mix == 2 && (rng[r].geom & G_FOG) && !gv_fog_gpu_ok()) { nat_n = 0; return (nd_nat_why = 15, -1); } /* FOGMIX1: no GPU fog factor: the template would mix the fog colour at alpha 255 (black) */
+        NdGvC gc; nd_msnap_gvc(&gc); gc.fogmix = c0->r_mix == 2; /* FOGMIX1: the record mix kind 2 is the fog switch (the template reads its vertex alpha) */ pm_gbi_gv_at(c0->tss, rng[r].geom, c0->tex_w, c0->tex_h, &gv, &gc); /* NWS4C */
         c.gv = &gv; c.rgb_scale = gv.boost ? 2 : 1; /* the walker sets rgb_scale from the boost of the batch (dlc_seg) */
         c.geom_at = rng[r].geom; c.geom_at_set = 1;
         NdDraw dd; NdMState ss;

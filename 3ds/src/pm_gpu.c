@@ -497,6 +497,7 @@ static void off_snapshot(int i) {
 static const char* fl_fn = "?";
 static int fl_line;
 typedef struct { const char* fn; int line; unsigned n, e; } FlCause; /* n = flush calls, e = calls that found an empty batch */
+unsigned pm_gpu_nflush; /* WINDOWS6: every flush() call (state changes and the closes of the frame), printed in the PG0 line */
 static FlCause fl_tab[48];
 static int fl_nt;
 static int fl_prev_rect; static unsigned fl_rects, fl_consec; /* PG0: texture rectangles, and those that follow another with no other flush call between */
@@ -509,7 +510,7 @@ static void fl_count(int empty) {
 void pm_gpu_gbiprof_report(unsigned frames) { /* the six most frequent causes since the last report, per frame in 0.01 */
     unsigned tn = 0, te = 0;
     for (int i = 0; i < fl_nt; i++) { tn += fl_tab[i].n; te += fl_tab[i].e; }
-    if (frames) pm_log_d("PG0 flush per frame %u.%02u (empty %u.%02u), rects %u consecutive %u, causes:", tn / frames, (tn * 100 / frames) % 100, te / frames, (te * 100 / frames) % 100, fl_rects, fl_consec);
+    if (frames) pm_log_d("PG0 flush per frame %u.%02u (empty %u.%02u), rects %u consecutive %u, calls %u, causes:", tn / frames, (tn * 100 / frames) % 100, te / frames, (te * 100 / frames) % 100, fl_rects, fl_consec, pm_gpu_nflush);
     for (int r = 0; r < 6; r++) { /* the six most frequent causes: function, line, flushes per frame in 0.01, empty batches */
         int best = -1; unsigned bn = 0;
         for (int i = 0; i < fl_nt; i++) if (fl_tab[i].n > bn) { bn = fl_tab[i].n; best = i; }
@@ -953,7 +954,7 @@ static void sh_user_clip(int on) {
 
 static void flush_tev_rebuild(C3D_TexEnv* env, int tex, int tex1, int i8_0, int i8_1, int noise, int* memb_out);
 static void flush_impl(void);
-#define flush() do { fl_fn = __func__; fl_line = __LINE__; flush_impl(); } while (0)
+#define flush() do { fl_fn = __func__; fl_line = __LINE__; pm_gpu_nflush++; flush_impl(); } while (0)
 /* PRES0: present census (plan_interp.md 6.9). This wrapper runs before citro3d's queue callback (onQueueFinish, the top swap). */
 extern int pm_pf_on; /* pm_gpu.c below: pm_phase.c */
 static void (*pres_prev)(gxCmdQueue_s*);
@@ -5024,7 +5025,17 @@ int pm_gpu_spr_build(const uint32_t* rec, NdDraw* n, NdMState* st, float pal0[16
     const uint32_t geo = (sw_geo & mode.gand) | mode.gor;
     NdGvP gv;
     { extern int plan_active, comb_mode5; extern PmPlan cur_plan; extern const NdCombOut* nd_snap_dir_o(void); /* NAT4H */ const NdCombOut* so = nd_snap_dir_o(); if (so) { plan_active = so->plan_on; comb_mode5 = so->mode5; cur_plan.vtx = so->plan.vtx; cur_plan.vtxname = so->plan.vtxname; cur_plan.uses_tex1 = so->plan.uses_tex1; /* NAT4H */ } } /* NAT2K: the sprite snap decision */
-    { NdGvC gc; nd_apw_gvc(&gc); pm_gbi_gv_at(mode.has_tx ? mode.tw1 : sw_tss, geo, tw, th, &gv, &gc); } /* NWS4C */
+    int spr_mix = 0; unsigned spr_mixc = 0; /* FOGMIX1: the sprite mix (own othermode or snap), before its gv: the gv fog switch is this mix kind 2 */
+    if (sn) { spr_mix = (int)sv[7]; spr_mixc = sv[7] ? sv[8] : r_mixcol; } else /* NDR4: the mix of the snap */
+    { /* SHROUD: the mix is the sprite's own othermode (nd_mix1, the F08 fog-shade-alpha case as nd_rnd_sync), not gs.r_mix of the last model's nd_rnd_sync:
+       * a sprite drawn after a shrouded model took its shroud (star power). */
+        unsigned mixc; const unsigned ol_ = nd_apw(NDAPW_OL), p_ = (ol_ >> 30) & 3u, a_ = (ol_ >> 26) & 3u, mm_ = (ol_ >> 22) & 3u, b_ = (ol_ >> 18) & 3u; /* NWS4B */
+        if (nd_mix1(ol_, &mixc)) { spr_mix = 1; spr_mixc = mixc; }
+        else if (!pm_nofog && p_ == 3u && a_ == 2u && mm_ == 0u && b_ == 0u) { spr_mix = 2; spr_mixc = (nd_apw(NDAPW_FOGC) & 0xffffff00u) | 0xffu; } /* NWS4B */
+        else { spr_mix = 0; spr_mixc = r_mixcol; }
+    }
+    { NdGvC gc; nd_apw_gvc(&gc); gc.fogmix = spr_mix == 2; /* FOGMIX1 */ pm_gbi_gv_at(mode.has_tx ? mode.tw1 : sw_tss, geo, tw, th, &gv, &gc); } /* NWS4C */
+    if (spr_mix == 2 && (geo & G_FOG) && !(pm_gpu_gv5_ok() && pm_gpu_gv_zcoef(NULL, NULL))) { *why = 3; return 0; } /* FOGMIX1: no GPU fog factor for the fog mix (the test of gv_fog_gpu_ok, nd_geom.c) */
     if (shaded) { extern float dual_f[4]; for (int q = 0; q < 4; q++) { gv.cm[q] *= dual_f[q]; gv.ca[q] *= dual_f[q]; }
         if (PMDL("shadecen")) { shc[12]++; for (int q = 0; q < 3; q++) { const int v = (int)(dual_f[q] * 255.f); if (v < shd_min[q]) shd_min[q] = v; if (v > shd_max[q]) shd_max[q] = v; } } } /* WALLSHADE: the KZN04 shade colour, the shaded sprite only */
     NdMCtx c;
@@ -5038,14 +5049,7 @@ int pm_gpu_spr_build(const uint32_t* rec, NdDraw* n, NdMState* st, float pal0[16
     c.env = sn ? sv[0] : nd_apw(NDAPW_ENV); c.prim = sn ? sv[1] : nd_apw(NDAPW_PRIM); c.prim_lod = nd_apw(NDAPW_PLOD); c.cconst = cconst; c.mixcol = r_mixcol; /* NWS4B */
     { float db = decal_bias(); memcpy(&c.dbias, &db, 4); }
     c.base_oh = sn ? sv[2] : nd_apw(NDAPW_OH); c.base_ol = sn ? sv[3] : nd_apw(NDAPW_OL); c.known_h = nd_apw(NDAPW_KH); c.known_l = nd_apw(NDAPW_KL); /* NC0A */ /* NWS4B */
-    if (sn) { c.r_mix = (int)sv[7]; c.mixcol = sv[7] ? sv[8] : r_mixcol; } else /* NDR4: the mix of the snap */
-    { /* SHROUD: the mix is the sprite's own othermode (nd_mix1, the F08 fog-shade-alpha case as nd_rnd_sync), not gs.r_mix of the last model's nd_rnd_sync:
-       * a sprite drawn after a shrouded model took its shroud (star power). */
-        unsigned mixc; const unsigned ol_ = nd_apw(NDAPW_OL), p_ = (ol_ >> 30) & 3u, a_ = (ol_ >> 26) & 3u, mm_ = (ol_ >> 22) & 3u, b_ = (ol_ >> 18) & 3u; /* NWS4B */
-        if (nd_mix1(ol_, &mixc)) { c.r_mix = 1; c.mixcol = mixc; }
-        else if (!pm_nofog && p_ == 3u && a_ == 2u && mm_ == 0u && b_ == 0u) { c.r_mix = 2; c.mixcol = (nd_apw(NDAPW_FOGC) & 0xffffff00u) | 0xffu; } /* NWS4B */
-        else { c.r_mix = 0; c.mixcol = r_mixcol; }
-    }
+    c.r_mix = spr_mix; c.mixcol = spr_mixc; /* FOGMIX1: the mix of the sprite, from the block before its gv */
     uint32_t zr[27];
     memset(zr, 0, sizeof zr); /* the record words the model state reads (R3 flags, R11, R13) are zero: a sprite has none */
     if (__builtin_expect(PMDL("sprmix"), 0)) { /* SHROUD: gs_r_mix (the last nd_rnd_sync) and own_r_mix (this sprite's othermode, c.r_mix above) */

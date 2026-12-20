@@ -128,7 +128,8 @@ gen_run() {
     w=$(pwd -W 2>/dev/null || pwd)
     for try in 1 2; do
         grc=0; rm -f "$OUT/rk_$gn.log"; rm -rf "$OUT/gen_out_$gn"; mkdir -p "$OUT/gen_out_$gn"
-        MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_GEN_MEM:-6g}" -v "$w:/w" -v $AVOL:/a:ro -v "pm3ds-gconvobj-$(printf '%s' "$HIMG_FULL" | cut -c8-23):/gobj" -e GCONV_OBJ=/gobj -e GCONV_JOBS="${PM_GEN_JOBS:-16}" -e PM_CACHE="$CACHE" -e RKO="/w/$OUT/rk_$gn.log" -e GOUT="/w/$OUT/gen_out_$gn" -w /work pm3ds-host:1 sh -c "$gcmd" < $OUT/gen_in_$gn.tar || grc=$?
+        # ROOTOWN: the step runs as root (/work and the volumes need it); its outputs in the project go back to the host user at exit.
+        MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_GEN_MEM:-6g}" -v "$w:/w" -v $AVOL:/a:ro -v "pm3ds-gconvobj-$(printf '%s' "$HIMG_FULL" | cut -c8-23):/gobj" -e GCONV_OBJ=/gobj -e GCONV_JOBS="${PM_GEN_JOBS:-16}" -e PM_CACHE="$CACHE" -e RKO="/w/$OUT/rk_$gn.log" -e GOUT="/w/$OUT/gen_out_$gn" -w /work pm3ds-host:1 sh -c "trap 'chown -R $(id -u):$(id -g) /w/$OUT /w/build3ds/out 2>/dev/null' EXIT; $gcmd" < $OUT/gen_in_$gn.tar || grc=$?
         [ "$grc" = 7 ] && [ "$try" = 1 ] || break
         docker volume rm $AVOL >/dev/null 2>&1 || true; asset_vol_make
     done
@@ -384,13 +385,15 @@ ws_run() {
     echo "sync: $nchg changed, $ndel deleted (workspace $WS)" >&2
     rm -f $OUT/sync_done.txt
     # STALEOBJ: tar -m stamps each copied file with the copy time, so it is newer than every object in the build volume.
+    mkdir -p "$OUT/rompak" "$OUT/lite" # ROOTOWN: a missing bind source is made by docker as root (the ro mounts below)
     tar -cf - -T $OUT/src_changed.txt | MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "$MEM" --name "$NAME" -v $SRCVOL:/src -v $AVOL:/a:ro -v $SHVOL:/sh:ro \
         -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE="${PM_CCACHE_MAX:-4G}" -e PM_BUILD_NUM="$BN" -e PM_FNCOV_V="$FNV" -e PM_FPROF_V="$FPV" -e AHASH="$AHASH" \
         -e IMGID="$IMGID" -e PM_CACHE_V="$CACHE" -e SHAPE_E="$SHAPE_E" -e OLDID="$OLDID" -e NEWID="$NEWID" -e RECONF="$RECONF" -e JOBS="$JOBS" \
-        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e PM_NOASSET_V="${PM_NOASSET:-0}" \
+        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e HU="$(id -u)" -e HG="$(id -g)" -e PM_NOASSET_V="${PM_NOASSET:-0}" \
         -v "$(pwd)/$OUT:/out" -v "$(pwd)/$OUT/rompak:/rp:ro" -v "$(pwd)/$OUT/lite:/lite:ro" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
         $IMG sh -c '
     set -e -f
+    trap "chown -R \$HU:\$HG /out 2>/dev/null" EXIT # ROOTOWN: the root build writes /out (the lane folder); it goes back to the host user at exit
     t0=$(date +%s)
     stage() { now=$(date +%s); echo "STAGE $1 $((now - t0)) s" >&2; t0=$now; }
     { [ "$(cat /a/c/key.txt 2>/dev/null)" = "$AHASH" ] && (cd /a/c && sha1sum -c --status out.sha1); } || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }

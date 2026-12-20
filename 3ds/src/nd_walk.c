@@ -209,7 +209,7 @@ static __attribute__((cold, noinline)) void orb_enter(unsigned t) {
 static void nr_call(unsigned dbg, const NdW2* at, u32 w0, u32 w1, const uint32_t* ab) { /* NAT5N: ab NULL: the static table */
     NdW2* next = (NdW2*)ptr_of(w1);
     if (!next) return;
-    extern const void* rw_pdl; extern unsigned rw_pn[6]; const int rwp = (const void*)next == rw_pdl; /* WINDOWS4: probe of the pane list: 0 entered, 1 ent drew, 2 ent ring, 3 sg drew, 4 an alt range (ab)  */
+    extern const void* rw_pdl; extern unsigned rw_pn[6]; const int rwp = __builtin_expect(PMDL("winpane"), 0) && (const void*)next == rw_pdl; /* WINDOWS6: under the winpane switch only. WINDOWS4: probe of the pane list: 0 entered, 1 ent drew, 2 ent ring, 3 sg drew, 4 an alt range (ab)  */
     if (rwp) rw_pn[0]++;
     if (!is_host((u32)next)) { nd_bad_next(w1, w0, (u32)(uintptr_t)at); return; }
     __builtin_prefetch(next);
