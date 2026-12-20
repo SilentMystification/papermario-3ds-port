@@ -806,6 +806,9 @@ void pm_frame_loop(void) {
         pm_lg_show(); /* walk and present every finished step: the one before (logic thread) or this one (serial) */
         hm_end = (unsigned)svcGetSystemTick(); hm_show = hm_end - ts; }
         pm_log_frame_tick();
+#ifdef PM_DEVKIT
+        devupdate_queue_frame(); /* QHOOK: the queue entry counts this drawn frame (no-op outside a queue run) */
+#endif
         pm_boot_title_check(); /* BOOT-1 */
         pm_ph_frame_end();
         }
