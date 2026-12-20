@@ -16,6 +16,7 @@ __attribute__((weak)) void pm_fatal_stop(const char* msg) { (void)msg; }
 __attribute__((weak)) void nd_snapchk_tri(void) {}
 __attribute__((weak)) unsigned char nd_snap_rpend;
 __attribute__((weak)) int pm_debug_has(const char* word) { (void)word; return 0; }
+__attribute__((weak)) unsigned pm_dbg_gen; /* GVIN1: PMDL("gvin") in pm_gbi_gv_at reads the switch generation */
 __attribute__((weak)) void nd_walk_spr(void) {}
 EOW
 # seeded fault: the plan vertex colour comes from the walker global cur_plan, not from the record
