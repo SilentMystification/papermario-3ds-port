@@ -92,7 +92,7 @@ def objdump_text(lane):
     rel = elf.relative_to(REPO).as_posix()
     sh = 'export PATH=/opt/devkitpro/devkitARM/bin:$PATH; arm-none-eabi-objdump -d --no-show-raw-insn "%s"' % rel
     env = dict(os.environ, MSYS_NO_PATHCONV="1")
-    p = subprocess.run(["docker", "run", "--rm", "-v", root + ":/w", "-w", "/w", IMG, "sh", "-c", sh],
+    p = subprocess.run(["docker", "run", "--rm", "-v", root + ":/w:ro", "-w", "/w", IMG, "sh", "-c", sh],
                        capture_output=True, env=env)
     if p.returncode:
         raise SystemExit("hotset: objdump failed in %s (exit %d): %s" % (IMG, p.returncode, p.stderr[-300:]))

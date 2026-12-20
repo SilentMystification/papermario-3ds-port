@@ -10,8 +10,8 @@ rm -rf "$O"; mkdir -p "$O"
 CV=""; [ "$V" != none ] && CV="-v $V:/gobj -e GCONV_OBJ=/gobj"
 t0=$(date +%s)
 MSYS_NO_PATHCONV=1 docker run --rm --memory "${PM_BUILD_MEM:-4g}" -v "$ROOT:/w" -v "$AR/assets:/ar/assets:ro" -v "$AR/ver/us/build:/ar/ver/us/build:ro" \
-    $CV -e PM_CACHE="${PM_CACHE:-on}" -e S="$S" -e O="$O" -w /work pm3ds-host:1 sh -c '
-    set -e; mkdir -p /work/ver/us /tmp/o
+    $CV -e PM_CACHE="${PM_CACHE:-on}" -e S="$S" -e O="$O" -e HU="$(id -u)" -e HG="$(id -g)" -w /work pm3ds-host:1 sh -c '
+    set -e; trap "chown -R \$HU:\$HG \"/w/\$O\" 2>/dev/null" EXIT; mkdir -p /work/ver/us /tmp/o
     for d in 3ds include src; do ln -s "/w/$d" "/work/$d"; done
     ln -s /ar/assets /work/assets; ln -s /ar/ver/us/build /work/ver/us/build
     sh "/w/$S" /tmp/o/nd_gfx_tab.c /tmp/o
