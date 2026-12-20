@@ -2197,6 +2197,7 @@ static void wq_pm_gpu_menu_present(void* a) { Wq_pm_gpu_menu_present* q = (Wq_pm
 void pm_gpu_menu_present(void) { Wq_pm_gpu_menu_present q = { 0 }; pm_wq_post(wq_pm_gpu_menu_present, &q, sizeof q); }
 static int sr_on; /* the stereo record state, defined with the record below (the present path clears it) */
 static int menu_grey_top; /* MENUFL: the top screen shows the grey picture of this freeze (pm_gpu_menu_grey); a menu redraw does not send the colour target again */
+static int menu_grey_stereo; /* GREYSTEREO: the present of this freeze drew the right eye (stereo_frame): pm_gpu_menu_grey greys both eyes and swaps as a stereo pair */
 static void pm_gpu_menu_present_w(void) {
     if (!menu_dirty || !gs.gpu_ok || !target) return;
     menu_dirty = 0;
@@ -2208,6 +2209,7 @@ static void pm_gpu_menu_present_w(void) {
     sh_clear(); fd_on(target);
     if (stereo_frame) fd_on(targetR);
     rd_sync(); C3D_FrameEnd(GX_CMDLIST_FLUSH);
+    menu_grey_stereo = stereo_frame;
     pm_gpu_menu_grey(); /* PAUSE GREY: the present drew the colour frame on the top screen; grey the next top buffer and swap it, so every present while paused shows grey */
 }
 
@@ -2229,26 +2231,30 @@ static void wq_pm_gpu_menu_dirty_set(void* a) { Wq_pm_gpu_menu_dirty_set* q = (W
 void pm_gpu_menu_dirty_set(void) { Wq_pm_gpu_menu_dirty_set q = { 0 }; pm_wq_post(wq_pm_gpu_menu_dirty_set, &q, sizeof q); }
 static void pm_gpu_menu_dirty_set_w(void) { menu_dirty = 1; menu_grey_top = 0; } /* MENUFL: the freeze open (pm_main.c:601) sends the top once */
 
+#include "pm_grey.h" /* GREYSTEREO: pm_grey_bgr8, pm_grey_eyes (host test: 3ds/tests/grey) */
 /* MN2: the top screen goes grey and dim while the menu is open. One CPU pass over the top back buffer (BGR8, luma (77 r + 150 g + 29 b) >> 9 into all
  * three bytes), then one data cache flush, then the swap shows it. Called at the pause and after each menu present (the transfer is done first). */
 void pm_gpu_shot_top(const char* name);
 void pm_gpu_menu_grey(void) {
-    u16 w, h;
+    u16 w, h, w2, h2;
     u8* fb;
-    size_t n, i;
+    u8* fr = NULL; /* GREYSTEREO: the right eye, only in a stereo present */
+    size_t n;
     if (!gs.gpu_ok) return;
-    { gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context; if (q->numEntries && !gxCmdQueueWait(q, 100000000LL)) { pm_log_w("menu: grey skipped, GX queue not done in 100 ms"); return; } } /* HWFIX: wait for the queue of the present (its last entry is the display transfer, C3D_FrameEnd); the PPF event is sticky (libctru: wait, then clear), so gspWaitForPPF returns at once for an older transfer */
+    { gxCmdQueue_s* q = (gxCmdQueue_s*)&__C3D_Context; if (q->numEntries && !gxCmdQueueWait(q, 100000000LL)) { pm_log_w("menu: grey skipped, GX queue not done in 100 ms"); menu_dirty = 1; return; } } /* HWFIX: wait for the queue of the present (its last entry is the display transfer, C3D_FrameEnd); the PPF event is sticky (libctru: wait, then clear), so gspWaitForPPF returns at once for an older transfer. MENUDIM: menu_dirty again, so the next frozen pass presents and greys once more */
     fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w, &h);
     top_note(fb);
     n = (size_t)w * h * 3;
     pm_fb_inv(fb, (u32)n); /* HWFIX: the display transfer wrote fb by DMA: drop stale cache lines before the CPU read */
-    for (i = 0; i + 2 < n; i += 3) {
-        unsigned y = (77u * fb[i + 2] + 150u * fb[i + 1] + 29u * fb[i]) >> 9; /* half brightness: the pause dims and greys */
-        fb[i] = (u8)y; fb[i + 1] = (u8)y; fb[i + 2] = (u8)y;
+    if (menu_grey_stereo) { /* GREYSTEREO: libctru gfx.h:154 hasStereo true = the right image is its own buffer */
+        fr = gfxGetFramebuffer(GFX_TOP, GFX_RIGHT, &w2, &h2);
+        if (fr && (size_t)w2 * h2 * 3 == n) pm_fb_inv(fr, (u32)n); else fr = NULL;
     }
+    pm_grey_eyes(menu_grey_stereo, fb, fr, n); /* half brightness: the pause dims and greys (pm_grey.h) */
     pm_fb_store(fb, (u32)n); /* QTM: the grey writes are stored before the swap shows them */
+    if (fr) pm_fb_store(fr, (u32)n);
     if (pm_debug_has("shotgrey")) { static char gn[24]; static unsigned gk; snprintf(gn, sizeof gn, "top_grey%04u", gk++); pm_gpu_shot_top(gn); }
-    gfxScreenSwapBuffers(GFX_TOP, false);
+    gfxScreenSwapBuffers(GFX_TOP, fr != NULL); /* GREYSTEREO: as a stereo pair only when both eyes are greyed (mono: false, as before) */
     menu_grey_top = 1; /* MENUFL */
     { u16 w2, h2; top_note(gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w2, &h2)); }
     pm_log_d("menu: grey top %u x %u", (unsigned)w, (unsigned)h);
