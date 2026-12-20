@@ -1531,6 +1531,21 @@ static __attribute__((cold, noinline)) const NdDraw* sub_pm5(const NdDraw* dp, N
 static __attribute__((cold, noinline)) void c0_count(const NdDraw* d) { /* NAT1: one drec draw by the source of its state */
     if (!drec_f) return; if (ndt_mdl || c0_spr) { c0_m++; return; } /* NAT1 */
     c0_d++; c0_c += nd_c0w & 1u; c0_r += (nd_c0w >> 1) & 1u; if (d->u[0].dim) c0_b += (nd_c0w >> 2) & 1u; } /* NAT1 */
+/* DRAWDUMP (PMDL "drawdump"): one line per draw of frames f196-f205 (the frozen shot, STALE1): template id, index count, scissor, target.
+ * The words of each template id are logged once per run (the colour mask, blend and depth words are in them). */
+static __attribute__((cold, noinline)) void draw_dump(const NdDraw* d) {
+    static unsigned seen_[64]; static unsigned seen_n_;
+    const unsigned f_ = pm_frame_count();
+    const NdTmplWord* w_ = NULL;
+    unsigned nw_, i, k;
+    if (f_ < 196u || f_ > 205u) return;
+    nw_ = nd_tmpl_words(d->tmpl, &w_);
+    pm_log_evt("draw f%u tmpl %d nw %u nidx %u scis %d %d %d %d off %d", f_, d->tmpl, nw_, d->nidx, gsci_x0, gsci_y0, gsci_x1, gsci_y1, (int)gs.off_active);
+    for (i = 0; i < seen_n_; i++) if (seen_[i] == (unsigned)d->tmpl) break;
+    if (i < seen_n_ || seen_n_ >= 64u) return;
+    seen_[seen_n_++] = (unsigned)d->tmpl;
+    for (k = 0; k < nw_ && w_; k++) pm_log_evt("tw tmpl %d reg %04x val %08x", d->tmpl, (unsigned)w_[k].reg, (unsigned)w_[k].val);
+}
 static void nd_native_submit(const NdDraw* dp, int tex) {
     NDT_B(tsub); /* PERF1: the native submit class */
     const unsigned kp0_ = nd_kp_n; /* IK0 */
@@ -1570,6 +1585,7 @@ static void nd_native_submit(const NdDraw* dp, int tex) {
     nd_native_draws++;
     dv_draw++;
     draws_frame++;
+    if (__builtin_expect(PMDL("drawdump"), 0)) draw_dump(d); /* DRAWDUMP */
     PH_ADD(C_DRAW, 1);
     PH_ADD(C_VTXSLOT, nb.gni);
     nb.gi_start = nb.gidx_n;
