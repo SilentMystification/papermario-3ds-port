@@ -284,6 +284,41 @@ def gate_scan(rom, ranges, target, elf_path, map_path, committed, out_path, top=
     return counts, fails
 
 
+CODE_BASE = 0x100000  # makerom code.bin: byte j is the ELF load image at vaddr CODE_BASE + j (text at 0x100000, rodata, data follow)
+
+
+def gate_code_bin(rom, ranges, target, map_path, committed, out_path, top=40):
+    """The gate for makerom's uncompressed code.bin (the .code the CIA holds, decompressed). Byte j is vaddr CODE_BASE + j,
+    so the symbol comes from the link map with no ELF search. Same classes as gate_scan."""
+    import bisect
+    count, distinct, skipped, nw, offs, matched = scan_full(rom, ranges, target)
+    minfo = map_inputs(map_path)
+    starts = [a for a, _s, _o in minfo]
+    counts = {"ignored": 0, "allowed_source": 0, "unattributed": 0}
+    groups = {}
+    fails = []
+    for i in offs:
+        w = bytes(target[i:i + WIN])
+        va = CODE_BASE + i
+        k = bisect.bisect_right(starts, va) - 1
+        obj = minfo[k][2] if k >= 0 and va < minfo[k][0] + minfo[k][1] else None
+        cls = decide(nonzero(w), obj, committed)
+        counts[cls] += 1
+        if cls == "unattributed" and nonzero(w) >= NZ_MIN:
+            fails.append((i, "no input section" if obj is None else "no committed source for %s" % obj))
+        elif cls == "allowed_source":
+            src = source_of(obj, committed)
+            groups[src] = groups.get(src, 0) + 1
+    with open(out_path, "w") as f:
+        for i, why in fails:
+            f.write("code.bin %08x %s\n" % (i, why))
+    print("rom_gate_code: ignored %d (nonzero < %d), allowed_source %d, unattributed %d (distinct %d, windows %d)"
+          % (counts["ignored"], NZ_MIN, counts["allowed_source"], counts["unattributed"], distinct, count))
+    for src, n in sorted(groups.items(), key=lambda t: -t[1])[:top]:
+        print("  allowed %6d  %s" % (n, src))
+    return counts, fails
+
+
 def elf_vaddr(elf_path, pos):
     """Virtual address of an ELF file offset (readelf section table)."""
     for name, off, size, va in _SECS.get(elf_path, []):
@@ -384,6 +419,7 @@ def main(argv):
     ap.add_argument("--out", default="", help="report lines file (report mode)")
     ap.add_argument("--gate", action="store_true", help="S9 gate: unattributed matches fail (exit 1)")
     ap.add_argument("--map", default="", help="the link map of the build (gate mode)")
+    ap.add_argument("--code-bin", action="store_true", help="gate mode: the file is makerom's decompressed code.bin")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args(argv)
     if a.selftest:
@@ -394,6 +430,14 @@ def main(argv):
     with open(a.rom, "rb") as f:
         rom = f.read()
     ranges = asset_ranges(a.root)
+    if a.gate and a.code_bin:
+        if not a.map or not a.out or len(a.files) != 1:
+            print("rom_scan: --gate --code-bin needs --map, --out and one file", file=sys.stderr)
+            return 2
+        with open(a.files[0], "rb") as f:
+            target = f.read()
+        counts, fails = gate_code_bin(rom, ranges, target, a.map, committed_files(a.root), a.out)
+        return 0 if counts["unattributed"] == 0 else 1
     if a.gate:
         if not a.elf or not a.map or not a.out or len(a.files) != 1:
             print("rom_scan: --gate needs --elf, --map, --out and one file", file=sys.stderr)
