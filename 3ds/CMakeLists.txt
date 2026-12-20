@@ -593,6 +593,23 @@ if(PM_DEVKIT)
 
     # The CIA (makerom + bannertool, in the build image): the same ELF and romfs as the 3dsx. Unique ID 0xFD960 (title
     # 000400000FD96000) is owner-chosen homebrew range; the kit examples use 0xFD888/0xFD889/0xFD88C, TTYD 0xFD886/0xFD887.
+    # PM_HEADER (build.sh, default n3ds): n3ds = rsf/pm64.rsf (New 3DS header, unique ID 0xFD960, pm_3ds.cia);
+    # o3ds = rsf/pm64_o3ds.rsf (legacy header, no New 3DS keys, unique ID 0xFD961 = title 000400000FD96100, pm_3ds_o3ds.cia).
+    # Both CIAs install side by side. The ELF and romfs are the same for both.
+    set(PM_HEADER "n3ds" CACHE STRING "CIA header: n3ds (New 3DS keys) or o3ds (legacy header)")
+    if(PM_HEADER STREQUAL "n3ds")
+        set(PM_CIA_RSF "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf")
+        set(PM_CIA_CODE "CTR-P-PM64")
+        set(PM_CIA_UID "0xFD960")
+        set(PM_CIA_FILE "pm_3ds.cia")
+    elseif(PM_HEADER STREQUAL "o3ds")
+        set(PM_CIA_RSF "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64_o3ds.rsf")
+        set(PM_CIA_CODE "CTR-P-PM6O")
+        set(PM_CIA_UID "0xFD961")
+        set(PM_CIA_FILE "pm_3ds_o3ds.cia")
+    else()
+        message(FATAL_ERROR "PM_HEADER must be n3ds or o3ds (got ${PM_HEADER})")
+    endif()
     find_program(PM_MAKEROM makerom)
     find_program(PM_BANNERTOOL bannertool)
     if(PM_MAKEROM AND PM_BANNERTOOL)
@@ -610,15 +627,15 @@ if(PM_DEVKIT)
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
             COMMAND "${PM_BANNERTOOL}" makebanner -i "${PM_BANNER_PNG}" -a "${PM_BANNER_WAV}" -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
             DEPENDS "${PM_BANNER_PNG}" "${PM_BANNER_WAV}" VERBATIM)
-        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia"
-            COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia" -target t -exefslogo
-                -elf "$<TARGET_FILE:pm_3ds>" -rsf "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf"
+        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${PM_CIA_FILE}"
+            COMMAND "${PM_MAKEROM}" -f cia -o "${CMAKE_CURRENT_BINARY_DIR}/${PM_CIA_FILE}" -target t -exefslogo
+                -elf "$<TARGET_FILE:pm_3ds>" -rsf "${PM_CIA_RSF}"
                 -icon "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh" -banner "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
-                "-DAPP_TITLE=PM64" "-DAPP_PRODUCT_CODE=CTR-P-PM64" "-DAPP_UNIQUE_ID=0xFD960"
+                "-DAPP_TITLE=PM64" "-DAPP_PRODUCT_CODE=${PM_CIA_CODE}" "-DAPP_UNIQUE_ID=${PM_CIA_UID}"
                 "-DAPP_ROMFS_ROOT=/work/romfs"
-            DEPENDS pm_3ds "${CMAKE_CURRENT_SOURCE_DIR}/rsf/pm64.rsf" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
+            DEPENDS pm_3ds "${PM_CIA_RSF}" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds_cia.smdh" "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.bnr"
             VERBATIM COMMENT "Building pm_3ds.cia")
-        add_custom_target(pm_3ds_cia ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.cia")
+        add_custom_target(pm_3ds_cia ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${PM_CIA_FILE}")
     else()
         message(STATUS "ctr-devkit: makerom or bannertool not found, no CIA")
     endif()

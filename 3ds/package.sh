@@ -10,6 +10,9 @@
 # Inputs: PKG_SRC (default build3ds, or build3ds/lane-$PM_LANE when PM_LANE is set). Output: PKG_OUT (default build3ds/out/pkg/<variant>).
 # All inputs are checked before anything is written. The variant folder is removed and rebuilt, so no file of an older run stays.
 # The copies are byte copies. The script reads no ROM. --selftest checks the layouts on seeded files (no ROM, no build).
+# Header variants (PM_HEADER, build.sh; not implemented here): the variant name gets the header as a suffix, one per
+# combination of the lite toggle and the header: full-n3ds, full-o3ds, lite-n3ds, lite-o3ds (aio-n3ds, aio-o3ds). The CIA of
+# n3ds is sd/cia/pm_3ds.cia; the CIA of o3ds is sd/cia/pm_3ds_o3ds.cia (its build folder has that file, not pm_3ds.cia).
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$0")/.." || exit 2
 VARIANT=${1:-full}

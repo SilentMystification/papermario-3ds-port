@@ -44,6 +44,11 @@ CODE_DIRS="3ds/CMakeLists.txt 3ds/effects.cmake 3ds/battle.cmake 3ds/maps.cmake 
 [ -f libs/ctr-devkit/devupdate/devupdate.c ] && CODE_DIRS="$CODE_DIRS libs/ctr-devkit/include libs/ctr-devkit/devupdate libs/ctr-devkit/cmake libs/ctr-devkit/dump libs/ctr-devkit/crash/fbtext.c"
 # PM_DEVKIT=0: a build without the ctr-devkit devupdate code and without the CIA.
 PM_DEVKIT_V=${PM_DEVKIT:-1}
+# PM_HEADER: the CIA header. n3ds (default): rsf/pm64.rsf, file pm_3ds.cia. o3ds: rsf/pm64_o3ds.rsf (legacy header), file pm_3ds_o3ds.cia.
+# Orthogonal to PM_NOASSET (lite). The build key gets a header line for o3ds only, so the n3ds key is unchanged.
+PM_HEADER=${PM_HEADER:-n3ds}
+case "$PM_HEADER" in n3ds) CIA_NAME=pm_3ds.cia ;; o3ds) CIA_NAME=pm_3ds_o3ds.cia ;; *) echo "PM_HEADER must be n3ds or o3ds (got $PM_HEADER)" >&2; exit 1 ;; esac
+export PM_HEADER
 # The build key covers the code dirs, the build recipe and this script.
 KEY_IN="$CODE_DIRS docker/Dockerfile.build 3ds/build.sh"
 # Generator outputs and the build header inside CODE_DIRS: their ids are taken after the generators (gen_ids).
@@ -335,7 +340,7 @@ hotset_line() {
 # Cache safety: the skip needs the 3dsx to match the hash written with the key (build_key.py skip_ok). PM_CACHE=off and
 # PM_BUILD_REV never skip.
 # CIAVER: the title version is the build number (makerom -ver cannot set the minor part); AM refuses a lower version than the installed one.
-ciaver() { [ -f $OUT/pm_3ds.cia ] && $PYX 3ds/tools/cia_ver.py $OUT/pm_3ds.cia "${BN%%[!0-9]*}" >&2; return 0; }
+ciaver() { [ -f $OUT/$CIA_NAME ] && $PYX 3ds/tools/cia_ver.py $OUT/$CIA_NAME "${BN%%[!0-9]*}" >&2; return 0; }
 if [ "$SKIP" = 1 ]; then
     echo "--- build up to date (key $(echo "$KEY" | cut -c1-12)), skipping ---"
     stage key
@@ -389,7 +394,7 @@ ws_run() {
     tar -cf - -T $OUT/src_changed.txt | MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "$MEM" --name "$NAME" -v $SRCVOL:/src -v $AVOL:/a:ro -v $SHVOL:/sh:ro \
         -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE="${PM_CCACHE_MAX:-4G}" -e PM_BUILD_NUM="$BN" -e PM_FNCOV_V="$FNV" -e PM_FPROF_V="$FPV" -e AHASH="$AHASH" \
         -e IMGID="$IMGID" -e PM_CACHE_V="$CACHE" -e SHAPE_E="$SHAPE_E" -e OLDID="$OLDID" -e NEWID="$NEWID" -e RECONF="$RECONF" -e JOBS="$JOBS" \
-        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e HU="$(id -u)" -e HG="$(id -g)" -e PM_NOASSET_V="${PM_NOASSET:-0}" \
+        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e HU="$(id -u)" -e HG="$(id -g)" -e PM_NOASSET_V="${PM_NOASSET:-0}" -e PM_HEADER_V="$PM_HEADER" -e CIA_NAME="$CIA_NAME" \
         -v "$(pwd)/$OUT:/out" -v "$(pwd)/$OUT/rompak:/rp:ro" -v "$(pwd)/$OUT/lite:/lite:ro" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
         $IMG sh -c '
     set -e -f
@@ -437,8 +442,9 @@ ws_run() {
         || ! grep -q "^PM_FNCOV:BOOL=$PM_FNCOV_V\$" /work/build/CMakeCache.txt 2>/dev/null         || ! grep -q "^PM_FPROF:BOOL=$PM_FPROF_V\$" /work/build/CMakeCache.txt 2>/dev/null || ! grep -q "^PM_DEVKIT:UNINITIALIZED=$PM_DEVKIT_V\$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^CMAKE_HOME_DIRECTORY:INTERNAL=/src/3ds$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^PM_BUILD_NUM:STRING=$PM_BUILD_NUM\$" /work/build/CMakeCache.txt 2>/dev/null \
+        || ! grep -q "^PM_HEADER:STRING=$PM_HEADER_V\$" /work/build/CMakeCache.txt 2>/dev/null \
         || [ "$(grep -c "^PM_NOASSET:BOOL=ON\$" /work/build/CMakeCache.txt 2>/dev/null)" != "$PM_NOASSET_V" ]; then
-        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V -DPM_DEVKIT=$PM_DEVKIT_V $([ "$PM_NOASSET_V" = 1 ] && echo "-DPM_NOASSET=ON -DPM_LITE_DIR=/lite" || echo "-DPM_NOASSET=OFF")
+        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V -DPM_DEVKIT=$PM_DEVKIT_V -DPM_HEADER=$PM_HEADER_V $([ "$PM_NOASSET_V" = 1 ] && echo "-DPM_NOASSET=ON -DPM_LITE_DIR=/lite" || echo "-DPM_NOASSET=OFF")
     fi
     stage configure
     if [ "$COLDOV" = 1 ]; then
@@ -456,7 +462,7 @@ ws_run() {
     cmake --build /work/build --parallel "$JOBS" -- -k 0 '"$*"' || status=$?
     stage compile-link
     cp -f /work/build/pm_3ds.3dsx /work/build/pm_3ds.smdh /work/build/pm_3ds.map /work/build/pm_3ds.elf /out/ 2>/dev/null || true
-    [ "$PM_DEVKIT_V" = 1 ] || rm -f /work/build/pm_3ds.cia; rm -f /out/pm_3ds.cia; cp -f /work/build/pm_3ds.cia /out/ 2>/dev/null || true
+    [ "$PM_DEVKIT_V" = 1 ] || rm -f /work/build/$CIA_NAME; rm -f /out/$CIA_NAME; cp -f /work/build/$CIA_NAME /out/ 2>/dev/null || true
     stage copy-out
     exit $status
 ' || return $?
