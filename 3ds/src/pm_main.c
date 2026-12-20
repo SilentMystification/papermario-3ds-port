@@ -1,4 +1,5 @@
 #include "pm_build.h"
+#include "pm_region.h"
 #ifndef PM_GIT_HASH
 #define PM_GIT_HASH "unknown"
 #endif
@@ -909,7 +910,7 @@ void pm_frame_loop(void) {
             else snprintf(top, sizeof(top), "-/- FPS %5.1f ms", frame_ms);
             const char* stat_p = NULL; /* the stats row exists only with the stats option */
             if (pm_opt.dbg_stats || pm_debug_has("stats") || PMDL("fast")) { snprintf(stats, sizeof stats, "%s", pm_gbi_stats()); stat_p = stats; }
-            snprintf(sys, sizeof sys, "apt: %s %s #%s", lim, pm_new3ds ? "N3DS" : "O3DS", PM_BUILD_STR);
+            snprintf(sys, sizeof sys, "apt: %s %s #%s-%s", lim, pm_new3ds ? "N3DS" : "O3DS", PM_BUILD_STR, PM_REGION_STR); /* last footer line: build number - region key (US PAL JP CN) */
             { /* MAPHUD: 2 s of steps after a map change. The step runs with the HUD off too (the map info line and the footer map). */
                 char mapb[3][40]; /* MAPHUD: the map block, HUD rows 4 to 6: the change text for 2 s, else the current map */
                 pm_map_hud_step(frame, 2u * (pm_interp_on > 0 ? 60u : 30u), mapb);
