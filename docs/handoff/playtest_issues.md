@@ -1,7 +1,7 @@
 # Playtest issues (running list; edit in place; delete an item when its fix is merged and the user confirms)
 Format: id | issue | page | state (RUNNING/QUEUED)
 26 TOOLFAULT | Frozen readback (1 in ~12 starts) | TOOLDET12 merged: bench retries tool:stale once; cause open (diag f195-210 stays); base spot_mac01_det missing -> BASE2 rebuilding | RUNNING
-25 FLICKER | tik_01 brick flicker | FLICKER4: block texture keys stable (not the cause); open: depth/geometry/order. Ask user: block entities or battle stage walls? | QUEUED
+25 FLICKER | tik_01 brick flicker | user: battle stage walls (2026-12-20); FLICKER4 showed block texture keys are stable | QUEUED
 16 WIDE-CHAPTER | New chapter screen stretched to widescreen | MERGED 948a9e7773 (WIDE1B; det 6/6, fps60 12/12, host chapw1 ok). User check: chapter card in wide, element positions (not read by picture). Not in a console build.
 17 WIDE-INTRO | Game intro in widescreen: 4:3 picture with black side bars, no wide background | MERGED b1cdf4fb3f (WIDE2E; wide2 ok 18, det 6/6, fps60 12/12). User check: Widescreen intro, strips at picture edges (columns 40-51, 349-359 hold 4:3 window background). Not in a console build.
 18 SEAM | Visible seams between doors and buildings (Koopa Village, Kolorado house nok_02, other places) | MERGED b0eaefe3ec (SEAM3: decal bias constant 0.0000008, host test). User check: seams at distance; if a decal flickers raise ND_DECAL_BIAS toward 1e-6 | CHECK ON CONSOLE
@@ -26,3 +26,10 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 13 ASSETS | Builds: no-assets 3dsx/cia, all-in-one installer, first-run ROM setup on console, stale-asset redo | ws_ASSETS.md | S1 census, S2 package.sh, S3 rom.pak, S7 manifest MERGED. S4 romfill (Sonnet, row ASSETS4) RUNNING. Queued: S5 shapes on console, S6 tables, S8 first-time setup, S9 lite package. Separate work.
 14 INTERP3-HUD | HUD element rects and draw_number anchors at 60 fps | branch INTERP3 ff537a2f24 | MERGED (19e41b575a). Not in a console build. OPEN: vertex lerp design, pm_interp.c leaf-count rule, 11 other 2D rect files
 15 CONSOLE | The user said no more console (2026-12-16). Last push: build of main 4f18820a7d at 11:31 (FADE2, QUIZMO2, INTERP2/5, INTERP3 part 1, BASENOISE2)
+27 FORESTBLACK | Forever Forest parts or whole level black | FOGMIX1 merged 76ec3575f1 (fog factor follows the record's mix kind, not the walker global) | CHECK ON CONSOLE
+28 KAMEKLAG | Lag after the Kamek transparency fix | KAMEKLAG merged a0726ebcff (dblend in model key, dc_pick 2 slots), WINDOWS6 merged 8f4eae1ee0 (DLC segment skip + flush counter); main cause NOT found | MEASURE ON CONSOLE
+29 HITCH | Scene transition hitch returns | HITCHTEST branch (host counter test); causes ranked by code read only: COINTEX2 warm replay, BTLPF pf_wait, LOADGAP, BTLLAG | QUEUED: measure on console, then fix
+30 PCLOAD | Machine slow while the project runs | PCLOAD2 RUNNING (CPU cap, nice, ionice; merge with ROOTOWN); clean_cache.sh list awaits the user | RUNNING
+31 ROOTOWN | Root-owned files from docker | MERGED a89b1d648b; main folder chowned; ~585 paths in old worktrees remain (fix_owner.sh) | OPEN
+32 CONSOLEQ | Console test harness (ctr-devkit queue/loop) | CONSOLEQ1 RUNNING; CONSOLEQ2 (bench --console), CONSOLEQ3 (frame/hitch budget) QUEUED | RUNNING
+33 ORDER1 | Order-independence host test for draw state | ORDER1 RUNNING; drec corpus and revert-test merge rule QUEUED | RUNNING
