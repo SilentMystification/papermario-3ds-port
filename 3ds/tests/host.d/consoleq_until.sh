@@ -38,4 +38,18 @@ case "$bad" in until=0*) ;; *) echo "consoleq_until: seeded fault gave: $bad"; e
 printf 'shot 23 frame 2801\n' > "$T/b.log"
 b=$("$T/m" "$U" "$T/b.log")
 case "$b" in until=0*) ;; *) echo "consoleq_until: \\b matched frame 2801: $b"; exit 1;; esac
+# CONSOLEQ1D: the until as the manifest writer leaves it (json.dump escapes each backslash: "shot \\d+ frame 280\\b").
+# devupdate.py load_manifest decodes it to one backslash per \d and \b. The matcher gets the decoded text only.
+# The console drain (pm_log.c QHOOK) hands the body after the "#<seq> " prefix. The #155 line carries the prefix.
+J='shot \\d+ frame 280\\b'
+D=$(printf '%s' "$J" | sed 's/\\\\/\\/g')
+[ "$D" = "$U" ] || { echo "consoleq_until: manifest decode gave [$D]"; exit 1; }
+pre=$(grep "^#155 " "$S" | head -1)
+[ -n "$pre" ] || { echo "consoleq_until: no #155 line in $S"; exit 1; }
+body=$(printf '%s\n' "$pre" | sed 's/^#[0-9]* //')
+printf '%s\n' "$body" > "$T/body.log"
+p=$("$T/m" "$D" "$T/body.log")
+case "$p" in until=1*) ;; *) echo "consoleq_until: prefixed #155 body does not match: $p"; exit 1;; esac
+q=$("$T/m" "$J" "$T/body.log")
+case "$q" in until=0*) ;; *) echo "consoleq_until: undecoded manifest until matched: $q"; exit 1;; esac
 echo "consoleq_until ok ($got)"
