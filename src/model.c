@@ -4294,7 +4294,14 @@ static void nd_range_repeat(const uint32_t* start, Mtx* flipMtx, Mtx* projMtx) {
     nd_xf_push(projMtx, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
 }
 
-static RtKey rt_keys[ARRAY_COUNT(*ClearRenderTaskLists)]; /* FLICKER5: keys of the sort (main thread only) */
+/* FLICKER5: the sort key of queue index i (rt_order.h). ctx is the render task list of this frame. */
+static void rt_key_of(const void* ctx, int i, RtKey* k) {
+    RenderTask* t = &((RenderTask*)ctx)[i];
+    k->dist = t->dist;
+    k->k1 = t->appendGfx == appendGfx_model ? bat1_key(t) : 0u;
+    k->k2 = (u32)(unsigned long)t->appendGfx;
+    k->k3 = (u32)(unsigned long)t->appendGfxArg;
+}
 
 void execute_render_tasks(void) {
     s32 i, j, taskCount;
@@ -4319,14 +4326,7 @@ void execute_render_tasks(void) {
      * (bat1_key, model tasks), then the gfx function and arg pointers, then the queue index. The old passes were unstable swap sorts, so
      * equal-dist tasks (a NO_ZB wall has no depth test) took their order from the queue order. */
     taskList = RenderTaskLists[RenderTaskListIdx];
-    for (i = 0; i < taskCount; i++) {
-        task = &taskList[i];
-        rt_keys[i].dist = task->dist;
-        rt_keys[i].k1 = task->appendGfx == appendGfx_model ? bat1_key(task) : 0u;
-        rt_keys[i].k2 = (u32)(unsigned long)task->appendGfx;
-        rt_keys[i].k3 = (u32)(unsigned long)task->appendGfxArg;
-    }
-    rt_order_sort(sorted, taskCount, rt_keys);
+    rt_order_sort(sorted, taskCount, rt_key_of, taskList);
 
     bat1_sort_runs(sorted, taskCount, taskList);
     /* FLICKER5 probe (after BAT1, the order drawn): the NO_ZB model tasks, under the switch wallord (3 frames, then every 60). Debug tool. */

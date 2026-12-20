@@ -12,11 +12,13 @@ typedef struct RtKey {
     uint32_t k3;   /* the task arg pointer */
 } RtKey;
 
-/* Order of two tasks (the passes of execute_render_tasks as one key): dist descending at most 800000, dist ascending between 800000
- * and 3000000, dist descending from 3000000 on; then k1, k2, k3 ascending,
- * then the queue index ascending (only two tasks with equal keys). Returns 1 when a comes before b. */
-int rt_order_before(const RtKey* keys, int a, int b);
-/* Stable insertion sort of idx[0..n) by rt_order_before. Output is the same for every input order of the same tasks. */
-void rt_order_sort(int* idx, int n, const RtKey* keys);
+/* Key function: fills the key of queue index i of ctx (the caller's task list). Keys are built per comparison: no key array. */
+typedef void (*RtKeyFn)(const void* ctx, int i, RtKey* out);
+/* Order of two tasks a (queue index ia) and b (ib): the passes of execute_render_tasks as one key. dist descending at most 800000,
+ * dist ascending between 800000 and 3000000, dist descending from 3000000 on; then k1, k2, k3 ascending; then ia before ib.
+ * Returns 1 when a comes before b. */
+int rt_order_before(const RtKey* a, const RtKey* b, int ia, int ib);
+/* Stable insertion sort of idx[0..n) (queue indices) by rt_order_before. Output is the same for every input order of the same tasks. */
+void rt_order_sort(int* idx, int n, RtKeyFn key, const void* ctx);
 
 #endif
