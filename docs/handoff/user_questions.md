@@ -17,3 +17,8 @@ Main fd2a268eea holds the game queue hooks (pm_log.c drain, pm_main.c frame hook
 
 ## 2026-12-20 regions for the lite build (asked, default: option decided after the REGION1 census)
 Lite must discover a US, PAL or JP ROM by itself. The source has 976 VERSION_ sites, and a CIA holds one ELF. Question 1: do you have PAL and JP ROMs on the PC for tests (path)? Default: the census reads only splat.yaml of ver/pal and ver/jp; no ROM test. Question 2: is it acceptable that lite ships as three region CIAs (US, PAL, JP) if a single binary costs too much memory? Default: wait for the census cost table.
+
+## REGION build shape (queued 2026-12-21, default applies, work continues)
+Q: one binary per region (O1: US, PAL, JP, CN each its own CIA; the lite build of a region finds its ROM in the ROM folder and rejects another region with a clear message) or one lite binary for all regions (O2: needs a runtime switch for 976 VERSION_ uses in decomp code; high cost)?
+Default in use: O1. Your earlier line "lite boots with any ROM and finds the region by itself" is not met by O1 (the binary knows its region); say if you want O2.
+Q: PAL speed option: the 3DS panel is 60 Hz, so "50 fps display" is paced by a fractional step accumulator (uneven frames), not a real 50 Hz panel. Default in use: PAL game speed 25 or 30 fps, display 50 or 60 as an interpolation target on a 60 Hz panel.
