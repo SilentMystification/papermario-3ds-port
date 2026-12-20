@@ -39,7 +39,7 @@ pc_reap() {
 pc_take() {
     n=${1:-$PM_JOB_CPUS}
     [ "$n" -gt "$PC_CAP" ] && n=$PC_CAP
-    [ -n "$PC_HELD" ] && [ "$PC_HELD_SHELL" = "${BASHPID:-$$}" ] && return 0
+    [ -n "${PC_HELD:-}" ] && [ "$PC_HELD_SHELL" = "${BASHPID:-$$}" ] && return 0
     dir=${PM_CPUPOOL_DIR:-$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/build3ds/cpupool}
     mkdir -p "$dir" || return 1
     t0=$(date +%s); last=0
@@ -67,8 +67,8 @@ pc_take() {
 }
 
 pc_release() {
-    [ -n "$PC_HELD" ] || return 0
-    if [ "$PC_HELD_SHELL" = "${BASHPID:-$$}" ]; then
+    [ -n "${PC_HELD:-}" ] || return 0
+    if [ "${PC_HELD_SHELL:-}" = "${BASHPID:-$$}" ]; then
         for s in $PC_HELD; do
             [ "$(cut -d' ' -f1 "$s/pid" 2>/dev/null)" = "$$" ] && rm -rf "$s"
         done
@@ -78,7 +78,7 @@ pc_release() {
 }
 
 pc_wrap() { # <script> <args>: runs the script again at low priority, once (exec: the same pid, cwd and env)
-    [ -n "$PM_PCWRAP" ] && return 0
+    [ -n "${PM_PCWRAP:-}" ] && return 0
     PM_PCWRAP=1; export PM_PCWRAP
     pfx="nice -n 19"
     command -v ionice >/dev/null 2>&1 && pfx="$pfx ionice -c 3"
