@@ -68,6 +68,7 @@ azslot_take() {
 }
 
 azslot_release() {
+    type pc_release >/dev/null 2>&1 && pc_release # CPUPOOL: the cores of a slot (pc_take 2 in run_azahar.sh) go with it
     [ -n "${AZ_SLOT:-}" ] || return 0
     if [ "${AZ_EXCL:-0}" = 1 ]; then # TOOLDET6: an exclusive take holds every slot: close them all
         k=1

@@ -17,6 +17,7 @@
 # only read (the config is copied into the slot at each start, nand, sysdata and firmware once per slot).
 # -u is a PCRE (grep -P) like the .NET regex of the scenarios (\d, \b). Not ported: -Turbo, -Capture, -Gdb, -Smoke, cached reruns, the tour size check.
 set -u
+[ -n "$PM_PCWRAP" ] || { . "$(dirname "$0")/tools/cpu_pool.sh"; pc_wrap "$0" "$@"; } # PCWRAP: low priority (cpu_pool.sh)
 cd "$(dirname "$0")/.."
 sh 3ds/tools/disk_guard.sh || exit $? # DISKGC: free space check first (cleanup below 40 GB, stop below 15 GB)
 X=build3ds/pm_3ds.3dsx; D=""; T=60; U=""; O=build3ds/last_log.txt; C=1; FAST=0; A=""; S=34
@@ -28,6 +29,7 @@ APP=org.azahar_emu.Azahar
 ROW=${PM_ROW:-adhoc}; MAX=${PM_BUDGET:-8}; [ "$ROW" = adhoc ] && MAX=12
 B=3ds/logs/test_budget.csv; mkdir -p 3ds/logs; touch $B
 . 3ds/tools/az_slot.sh
+. 3ds/tools/cpu_pool.sh
 AZ_INST=""; PID=""
 azah_stop() { # kills this run's Azahar only: its flatpak instance (found by azah_find) and the launcher tree
     [ -n "$AZ_INST" ] && flatpak kill "$AZ_INST" >/dev/null 2>&1
@@ -42,6 +44,7 @@ azah_find() { # $1 the slot's XDG_DATA_HOME: the instance id whose environment h
 }
 echo "Azahar slot: waiting for a free slot (max ${PM_AZ_SLOTS:-3}, env PM_AZSLOT_DIR)" >&2
 azslot_take || { echo "LOCK TIMEOUT"; exit 3; }
+pc_take 2 || { echo "CPU POOL: no cores taken"; azslot_release; exit 3; } # CPUPOOL: an Azahar slot takes 2 cores of the shared cap (cpu_pool.sh)
 SR=$HOME/.var/app/$APP/pm_slots/slot$AZ_SLOT
 mkdir -p "$SR/data/azahar-emu" "$SR/config/azahar-emu" "$SR/cache" "$SR/state"
 # The first start of a slot copies the user's Azahar data (nand, sysdata, firmware), not the sdmc folder.
