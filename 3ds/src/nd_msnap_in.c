@@ -13,6 +13,8 @@ void nd_msnap_take(const NdDs* s, NdMSnap* m) {
     memset(m, 0, sizeof *m);
     m->magic = ND_MSNAP_MAGIC;
     m->d_dual = (uint32_t)s->dual_on; /* STATELEAK */
+    memcpy(m->lt, s->lt, sizeof m->lt); m->lt_n = (uint8_t)s->lt_n; memcpy(m->lk, s->lk, sizeof m->lk); /* ORDER3 */
+    m->vp[0] = s->vp_sx; m->vp[1] = s->vp_sy; m->vp[2] = s->vp_tx; m->vp[3] = s->vp_ty; /* ORDER3 */
     m->prim = s->w.prim; m->prim_lod = s->w.prim_lod; m->omh = s->w.omode_h; m->oml = s->w.omode_l; m->kh = s->w.om_kh; m->kl = s->w.om_kl;
     m->tss = (s->w.tex_ss << 16) | (s->w.tex_ts & 0xffffu); m->geom = s->w.geom; m->cw0 = s->w.comb_w0; m->cw1 = s->w.comb_w1; m->fogc = s->fogc; m->blendc = s->blendc; m->envc = s->w.envc;
     nd_snap_bind(&s->w.td[0], &s->w.tst1, 0, &m->b[0]); nd_snap_bind(&s->w.td[1], &s->w.tst1, 1, &m->b[1]);
