@@ -343,6 +343,7 @@ void nd_tmpl_pin(void);
 unsigned nd_tmpl_gen(void);
 void nd_tmpl_touch(int id); /* PERF1-4c: a use of id without a build (the LRU clock as a build hit; the caller saw no eviction since its build) */
 unsigned nd_tmpl_hi(void);       /* the most entries in use (log) */
+unsigned nd_tmpl_misses(void);   /* KAMEKLAG: the builds of a new key since start (a repeat of the same inputs adds 0) */
 /* the register writes of template id; returns the count (ND_TMPL_WORDS max) */
 unsigned nd_tmpl_words(int id, const NdTmplWord** out);
 
