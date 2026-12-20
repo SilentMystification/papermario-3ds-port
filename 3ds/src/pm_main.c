@@ -1073,6 +1073,7 @@ static void dev_start(void) {
     dc.log_path = "sdmc:/3ds/PaperMario/log.txt";
     dc.report_path = "sdmc:/3ds/PaperMario/crash.txt";
     dc.files_dir = "queue"; /* sdmc:/3ds/PaperMario/queue: the only folder the PC can write (files, queue commands) */
+    dc.files_data_dir = "sdmc:/3ds/PaperMario/data"; /* ASSETS10: files put/get/ls/rm of "data/<path>" (the unpacked assets, push_data.py) */
     dc.files_ro_dir = "sdmc:/3ds/PaperMario"; /* files get @/latest.log and @/previous.log, served by dev_virtual_read */
     dc.virtual_read = dev_virtual_read;
     dc.port = PM_DEV_PORT;
