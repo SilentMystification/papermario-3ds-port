@@ -89,7 +89,7 @@ pm_queue() { # [full] <commit>
     mkdir -p "$Q"
     printf '%s %s\n' "$c" "$1" > "$Q/.tmp.$$" && mv -f "$Q/.tmp.$$" "$Q/$(date +%s%N).job" || return 2
     rm -f "build3ds/out/post_merge_$(git rev-parse --short "$c").done"
-    nohup sh "$SELF" --run >> build3ds/out/postmerge_runner.txt 2>&1 < /dev/null &
+    nohup nice -n 19 ionice -c 3 sh "$SELF" --run >> build3ds/out/postmerge_runner.txt 2>&1 < /dev/null &
     echo "postmerge: queued $(git rev-parse --short "$c"), $(ls "$Q"/*.job 2>/dev/null | wc -l | tr -d ' ') in the queue; log build3ds/out/postmerge_runner.txt"
 }
 

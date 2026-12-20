@@ -12,6 +12,7 @@
 # HOSTTMP: the fixed /tmp paths of the units run inside the docker container (pm3ds-host:1), and each docker run has its own
 # /tmp (FACT 2026-11-18: a second run does not see the first run's /tmp file). Git Bash /tmp does not follow TMP (FACT: it is
 # the Windows temp folder), so no host-side step may write a fixed /tmp path. Parallel runs (PM_LANE) do not share /tmp.
+[ -n "$PM_PCWRAP" ] || { . "$(dirname "$0")/cpu_pool.sh"; pc_wrap "$0" "$@"; } # PCWRAP: low priority (cpu_pool.sh)
 cd "$(dirname "$0")/../.." || exit 2
 # HSRUN: each run has its own out folders (hs_run_, host_run_, hostkey_ and $RUN), so two runs in one worktree do not share them.
 # Folders of older runs (more than 1 day) are removed at the start.
@@ -97,7 +98,7 @@ stage slot-wait
 TMPLOG=build3ds/out/host_run_$RUN.txt
 # VOLHOST: the tar of the key files, and the asset volume of AHASH (made once when it is missing).
 tar -cf $OUT/host_in.tar -T $OUT/host_files.txt || { echo "FAIL host tar of HOST_IN"; exit 1; }
-case "$(MSYS_NO_PATHCONV=1 docker run --rm -v $AVOL:/a:ro -e K=$AHASH $IMG sh -c '[ "$(cat /a/c/key.txt 2>/dev/null)" = "$K" ] && echo assets-ok; true')" in
+case "$(MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -v $AVOL:/a:ro -e K=$AHASH $IMG sh -c '[ "$(cat /a/c/key.txt 2>/dev/null)" = "$K" ] && echo assets-ok; true')" in
     *assets-ok*) ;;
     *) asset_vol_make ;;
 esac
@@ -126,7 +127,7 @@ if [ -n "$GE" ]; then echo "gfxcache: hit"; else
     mkdir -p "$GK0"; TMPE=$GK0/.tmp.$$; rm -rf "$TMPE"; mkdir -p "$TMPE/out"
     # GFXINC: the object cache volume of this host image (3ds/tools/gconv_objcache.py), shared by every worktree and build.sh.
     grc=0
-    MSYS_NO_PATHCONV=1 docker run --rm -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$TMPE"):/gcw" \
+    MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$TMPE"):/gcw" \
         -v "pm3ds-gconvobj-$(printf '%s' "$IMG_ID" | cut -c8-23):/gobj" -e GCONV_OBJ=/gobj -e PM_CACHE="${PM_CACHE:-on}" -w /work pm3ds-host:1 sh -c "
       set -e; $HOST_AV; $RK_SO
       $RK_TRACE sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw
@@ -180,7 +181,7 @@ END { for (i = 1; i <= n; i++) print o[i] "|" tk[o[i]] }' $HSR/run_hd.txt $HSR/t
 END { for (b = 1; b <= nb; b++) print bl[b] }' > $HSR/batches.txt
 stage hostsel
 hrc=0
-MSYS_NO_PATHCONV=1 docker run --rm -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$GE"):/gcache:ro" -v "$ROOT/$HSR:/hso" -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; $HOST_AV; $RK_SO"'
+MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$GE"):/gcache:ro" -v "$ROOT/$HSR:/hso" -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; $HOST_AV; $RK_SO"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
   mkdir -p /tmp/gconv; cp -r /gcache/. /tmp/gconv/; rm -rf /tmp/gconv/out; rm -f /tmp/gconv/key.txt /tmp/gconv/outs.sha1
@@ -329,7 +330,7 @@ while IFS="$(printf '\t')" read -r u d; do
 done < $HSR/hits.txt
 stage hostsel-store
 # CRASHALL part 2: the crash page renders its lines into the RGBA16 buffer (3ds/tools/crash_page_test.c).
-MSYS_NO_PATHCONV=1 docker run --rm --memory "${PM_BUILD_MEM:-4g}" -v "$ROOT:/w" -w /w pm3ds-host:1 sh -c 'gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/cp 3ds/tools/crash_page_test.c 3ds/src/pm_crash_page.c && /tmp/cp' >> "$TMPLOG" 2>&1 || fail=1
+MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER --memory "${PM_BUILD_MEM:-4g}" -v "$ROOT:/w" -w /w pm3ds-host:1 sh -c 'gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/cp 3ds/tools/crash_page_test.c 3ds/src/pm_crash_page.c && /tmp/cp' >> "$TMPLOG" 2>&1 || fail=1
 stage crash-page
 # TOOLDET: a gencache CACHECHECK FAIL line sets no fail in this script; it must fail the host PASS.
 grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }

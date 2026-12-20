@@ -5,6 +5,8 @@
 #   build_slot_release  removes the slot this shell took
 # BUILDSLOT_DIR overrides the folder (the host test 3ds/tests/buildlock/run.sh uses it).
 BUILD_SLOTS_N=${PM_BUILD_SLOTS:-6} # BUILDO: 6 slots; a slot is also a build workspace (3ds/build.sh). Host tests use their own pool (nd_host_test.sh).
+# CPUPOOL: a taken slot also takes PM_JOB_CPUS cores of the shared pool (3ds/tools/cpu_pool.sh), freed with the slot.
+. 3ds/tools/cpu_pool.sh
 
 build_slot_dir() {
     if [ -n "$BUILDSLOT_DIR" ]; then echo "$BUILDSLOT_DIR"; return; fi
@@ -73,6 +75,7 @@ build_slot_take() {
                     BUILD_SLOT=$k; BUILD_SLOT_DIR=$s; BUILD_SLOT_SHELL=${BASHPID:-$$}
                     export BUILD_SLOT
                     echo "buildslot: slot $k taken"
+                    pc_take "$PM_JOB_CPUS" || return 1
                     return 0
                 fi
                 build_slot_newtk || { echo "buildslot: cannot write $BUILD_SLOT_TK" >&2; return 1; } # an older taker wrote over it
@@ -91,6 +94,7 @@ build_slot_take() {
 }
 
 build_slot_release() {
+    pc_release
     [ -n "$BUILD_SLOT_TK" ] && [ "${BASHPID:-$$}" = "$$" ] && rm -rf "$BUILD_SLOT_TK" # a take that never got a slot
     [ -n "$BUILD_SLOT_DIR" ] || return 0
     # Only the shell that took the slot removes it: a subshell inherits the EXIT trap.

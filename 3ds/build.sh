@@ -13,6 +13,7 @@
 # PM_CACHE=check (cachecheck, with PM_KEY_ONLY=1): the generators run cold and compare with their cache entries.
 # Hang guard: a watchdog kills this run's container after PM_BUILD_CAP seconds (default 600).
 set -e
+[ -n "$PM_PCWRAP" ] || { . "$(dirname "$0")/tools/cpu_pool.sh"; pc_wrap "$0" "$@"; } # PCWRAP: low priority (cpu_pool.sh)
 cd "$(dirname "$0")/.."
 sh 3ds/tools/disk_guard.sh || exit $? # DISKGC: free space check first (cleanup below 40 GB, stop below 15 GB)
 TB=$(date +%s)
@@ -127,7 +128,7 @@ gen_run() {
     w=$(pwd -W 2>/dev/null || pwd)
     for try in 1 2; do
         grc=0; rm -f "$OUT/rk_$gn.log"; rm -rf "$OUT/gen_out_$gn"; mkdir -p "$OUT/gen_out_$gn"
-        MSYS_NO_PATHCONV=1 docker run --rm -i --memory "${PM_GEN_MEM:-6g}" -v "$w:/w" -v $AVOL:/a:ro -v "pm3ds-gconvobj-$(printf '%s' "$HIMG_FULL" | cut -c8-23):/gobj" -e GCONV_OBJ=/gobj -e GCONV_JOBS="${PM_GEN_JOBS:-16}" -e PM_CACHE="$CACHE" -e RKO="/w/$OUT/rk_$gn.log" -e GOUT="/w/$OUT/gen_out_$gn" -w /work pm3ds-host:1 sh -c "$gcmd" < $OUT/gen_in_$gn.tar || grc=$?
+        MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_GEN_MEM:-6g}" -v "$w:/w" -v $AVOL:/a:ro -v "pm3ds-gconvobj-$(printf '%s' "$HIMG_FULL" | cut -c8-23):/gobj" -e GCONV_OBJ=/gobj -e GCONV_JOBS="${PM_GEN_JOBS:-16}" -e PM_CACHE="$CACHE" -e RKO="/w/$OUT/rk_$gn.log" -e GOUT="/w/$OUT/gen_out_$gn" -w /work pm3ds-host:1 sh -c "$gcmd" < $OUT/gen_in_$gn.tar || grc=$?
         [ "$grc" = 7 ] && [ "$try" = 1 ] || break
         docker volume rm $AVOL >/dev/null 2>&1 || true; asset_vol_make
     done
@@ -157,7 +158,7 @@ SHVOL=pm3ds-shape
 # sh_run: makes the entry in the shape volume (temp folder, one mv). PM_CACHE=check compares with the entry of the key (exit 5 = differs).
 sh_run() {
     w=$(pwd -W 2>/dev/null || pwd); rd=$(cd "$ASSET_BASE/ver/us" && pwd -W 2>/dev/null || pwd)
-    shrc=0; MSYS_NO_PATHCONV=1 docker run --rm -i --memory "${PM_GEN_MEM:-6g}" -v "$w:/w:ro" -v "$rd/baserom.z64:/ar/ver/us/baserom.z64:ro" -v $SHVOL:/sh \
+    shrc=0; MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_GEN_MEM:-6g}" -v "$w:/w:ro" -v "$rd/baserom.z64:/ar/ver/us/baserom.z64:ro" -v $SHVOL:/sh \
         -e E="$SHAPE_E" -e U="t$$_$(date +%s)" -e C="$CACHE" -e SEED="${PM_SHAPE_SEED:-}" -e SH_CMD="$SH_CMD" -w /tmp pm3ds-host:1 sh -c '
         set -e; T=/sh/.tmp.$U; rm -rf $T; mkdir -p $T/f; cat > $T/key.txt; ln -s $T/f /out
         sh -c "$SH_CMD" > /tmp/so 2>&1 || { cat /tmp/so; rm -rf $T; echo "gen_shapes failed" >&2; exit 1; }
@@ -257,7 +258,7 @@ stage key-inputs
 # blob id that the cold run computed from the host files (asset_now.txt, no stat cache) and no file is extra or missing; else
 # the tar of the host files (asset_vol_make). So the cold volume never trusts a cache entry.
 asset_vol_cold() {
-    acv=0; MSYS_NO_PATHCONV=1 docker run --rm -i -v "pm3ds-assets-$(printf '%s' "$AHASH" | cut -c1-16):/s:ro" -v $AVOL:/a -e K="$AHASH" pm3ds-host:1 sh -c '
+    acv=0; MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i -v "pm3ds-assets-$(printf '%s' "$AHASH" | cut -c1-16):/s:ro" -v $AVOL:/a -e K="$AHASH" pm3ds-host:1 sh -c '
         set -e; [ -d /s/c/assets ] && [ -d /s/c/ver ] || exit 3
         rm -rf /a/t /a/c; mkdir -p /a/t; cp -a /s/c/assets /s/c/ver /a/t/
         python3 -c "
@@ -383,7 +384,7 @@ ws_run() {
     echo "sync: $nchg changed, $ndel deleted (workspace $WS)" >&2
     rm -f $OUT/sync_done.txt
     # STALEOBJ: tar -m stamps each copied file with the copy time, so it is newer than every object in the build volume.
-    tar -cf - -T $OUT/src_changed.txt | MSYS_NO_PATHCONV=1 docker run --rm -i --memory "$MEM" --name "$NAME" -v $SRCVOL:/src -v $AVOL:/a:ro -v $SHVOL:/sh:ro \
+    tar -cf - -T $OUT/src_changed.txt | MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "$MEM" --name "$NAME" -v $SRCVOL:/src -v $AVOL:/a:ro -v $SHVOL:/sh:ro \
         -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE="${PM_CCACHE_MAX:-4G}" -e PM_BUILD_NUM="$BN" -e PM_FNCOV_V="$FNV" -e PM_FPROF_V="$FPV" -e AHASH="$AHASH" \
         -e IMGID="$IMGID" -e PM_CACHE_V="$CACHE" -e SHAPE_E="$SHAPE_E" -e OLDID="$OLDID" -e NEWID="$NEWID" -e RECONF="$RECONF" -e JOBS="$JOBS" \
         -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e PM_NOASSET_V="${PM_NOASSET:-0}" \

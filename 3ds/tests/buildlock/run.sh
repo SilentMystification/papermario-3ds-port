@@ -5,6 +5,7 @@
 set -e
 cd "$(dirname "$0")/../../.."
 export PM_BUILD_SLOTS=3 # the test checks 3 slots
+export PM_JOB_CPUS=0 # CPUPOOL: the slot logic only (a fake docker); the shared core pool would cap the overlap at 2
 ROOT=$(pwd)
 T="$ROOT/build3ds/out/buildlock_test"
 rm -rf "$T"; mkdir -p "$T/bin" "$T/slots" "$T/rec"
