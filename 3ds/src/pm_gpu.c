@@ -497,6 +497,7 @@ static void off_snapshot(int i) {
 static const char* fl_fn = "?";
 static int fl_line;
 typedef struct { const char* fn; int line; unsigned n, e; } FlCause; /* n = flush calls, e = calls that found an empty batch */
+unsigned pm_gpu_nflush; /* WINDOWS6: every flush() call (state changes and the closes of the frame), printed in the PG0 line */
 static FlCause fl_tab[48];
 static int fl_nt;
 static int fl_prev_rect; static unsigned fl_rects, fl_consec; /* PG0: texture rectangles, and those that follow another with no other flush call between */
@@ -952,7 +953,6 @@ static void sh_user_clip(int on) {
 }
 
 static void flush_tev_rebuild(C3D_TexEnv* env, int tex, int tex1, int i8_0, int i8_1, int noise, int* memb_out);
-unsigned pm_gpu_nflush; /* WINDOWS6: every flush() call (state changes and the closes of the frame), printed in the PG0 line */
 static void flush_impl(void);
 #define flush() do { fl_fn = __func__; fl_line = __LINE__; pm_gpu_nflush++; flush_impl(); } while (0)
 /* PRES0: present census (plan_interp.md 6.9). This wrapper runs before citro3d's queue callback (onQueueFinish, the top swap). */
