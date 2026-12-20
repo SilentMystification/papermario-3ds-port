@@ -21,6 +21,19 @@ in_manifest() {
         git -c core.quotepath=off ls-files -s -- "$@" | awk '{ i = index($0, "\t"); print substr($0, i + 1) "\tb:" $2 }' > $im.b
         git -c core.quotepath=off ls-files -m -o -- "$@" | grep -v -E '(^|/)__pycache__/|\.pyc$|\.tmp\.' | LC_ALL=C sort -u > $im.mo || true
         while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f" >> $im.h; else printf '%s\n' "$f" >> $im.d; fi; done < $im.mo
+        # SUBMOD: the parent index lists a submodule as one gitlink, so the files under a listed submodule path are added
+        # here (tracked and untracked, not ignored; a file of the submodule is an h: entry: its bytes on disk).
+        git -c core.quotepath=off config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null | cut -d' ' -f2 > $im.sp || : > $im.sp
+        while IFS= read -r s; do
+            for a in "$@"; do
+                case "$a" in
+                "$s"|"$s"/*) r=${a#"$s"}; r=${r#/}; [ -n "$r" ] || r=.
+                    git -c core.quotepath=off -C "$s" ls-files -c -o --exclude-standard -- "$r" | while IFS= read -r g; do
+                        [ -f "$s/$g" ] && printf '%s/%s\n' "$s" "$g"; done >> $im.h ;;
+                esac
+            done
+        done < $im.sp
+        rm -f $im.sp
     fi
     if [ -s $im.h ]; then git hash-object --no-filters --stdin-paths < $im.h | paste $im.h - | sed 's/\t/\th:/' > $im.hh; else : > $im.hh; fi
     awk -F'\t' 'FILENAME == ARGV[1] { del[$1] = 1; next } { id[$1] = $2 } END { for (p in id) if (!(p in del)) print p "\t" id[p] }' \

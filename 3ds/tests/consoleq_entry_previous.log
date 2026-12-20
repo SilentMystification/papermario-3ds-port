@@ -1,0 +1,161 @@
+beat hb 1 head 14 tail 0 tstate 2 tage_ms 0 tthread 14e445f0 abandoned 0 dropped 0 file_on 0 pass_lv -1 sinks disk 0 live 0 con 0 fbdrop 0
+#0 log: writer id 1 core 1: wait result 0, thread ran 1 after 3 ms, svcGetProcessorID in thread 1
+#1 log: writer thread on core 1, game thread on core 0
+#2 log: sink thread created on core 1
+#3 live log: off (no livelog switch)
+#4 devupdate: [QUEUE] entry 2 of 2 mim01_ring_det start (timeout 90 s, frames 0)
+#5 devupdate: devupdate: listening on 192.168.8.221:5050, title 000400000fd96000 (cia), am:net ok, recovery ready
+#6 ctrdev running on 192.168.8.221:5050
+#7 watchdog: 10 s, monitor thread on core 1
+#8 fpscr game before 03000000 after 03000000
+#9 Paper Mario 3DS
+#10 threads: game on core 0 (svcGetProcessorID), log writer on core 1
+#11 build 8836 git 08cc3bbef5 loglevel 3
+#12 MODE = N3DS (console region 124MB), QTM RAM mapped 2 MiB
+#13 switches warp=mim_01:1 det padscript=go_-375_-375_90,wait10,go_-375_375_150 shots shotwin=60:221:20 loglevel=debug wzcull ctrdkq=2 ctrdk_from=8836_08cc3bbef5  devupdate
+beat hb 2 head 159 tail 14 tstate 2 tage_ms 0 tthread 14e445f0 abandoned 0 dropped 0 file_on 0 pass_lv -1 sinks disk 14 live 14 con 6 fbdrop 0
+#14 mem boot: region 126976KB used 126976KB free 0KB commit 126976KB image 22128KB static 21872KB linear 14208KB soc 128KB heap 90512KB rom_need 25747KB leave 3458KB cap 87054KB margin 61306KB
+#15 audiohash f0 cmds 13 fnv d8bbd31d
+#16 snapi f1 new 0 hit 0 full 0 snn 0 dec 0 dhit 0
+#17 startup 0 ambient stop issued
+#18 seamfix map mim_01_shape tp 27 ins 27 mtx 0 skip_ref 0 lists 118 tri 1934 bedge 772 kb 4 us 15731 src file
+#19 scomp rec f45
+#20 lsnap ent f45
+#21 entv2 l 0048c6f8 n 102
+#22 psoseen 0x2d127fff, 0xfffff238, 0x18ac00, 0x0, 0x0, 0x0, 0x0, 0x0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0
+#23 psoseen 0x2d111404, 0xfffffff8, 0x18ac00, 0x0, 0x0, 0x0, 0x0, 0x0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0
+#24 psoseen 0x2d127fff, 0xfffff238, 0x182c00, 0x0, 0x0, 0x0, 0x0, 0x0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0
+#25 tkd f45 n 141
+#26 psoseen 0xfc117e80, 0xf5fff438, 0x18ac30, 0x0, 0x0, 0x0, 0x0, 0x0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0
+#27 dlcpre f45 pre 97 miss 0 full 0
+#28 gtabrun f48 tab 13 dl 0 arm 3/0/5
+#29 ntabrun f48 runs 18 rec 21
+#30 shot read dma q 0 retry 0 lost 0 draws 37 seq 63 h 20f26238 zero 0
+#31 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 20f26238 seq 63
+#32 shot 0 frame 60
+#33 shot read dma q 0 retry 0 lost 0 draws 37 seq 64 h cd3baf77 zero 0
+#34 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h cd3baf77 seq 64
+#35 shot 1 frame 60
+#36 shot read dma q 0 retry 0 lost 0 draws 37 seq 84 h 75734b05 zero 0
+#37 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 75734b05 seq 84
+#38 shot 2 frame 80
+#39 shot read dma q 0 retry 0 lost 0 draws 36 seq 85 h 73c89f1b zero 0
+#40 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 73c89f1b seq 85
+#41 shot 3 frame 80
+#42 shot read dma q 0 retry 0 lost 0 draws 36 seq 104 h 7dbabfe7 zero 0
+#43 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 7dbabfe7 seq 104
+#44 shot 4 frame 100
+#45 shot read dma q 0 retry 0 lost 0 draws 35 seq 105 h 648f5aba zero 0
+#46 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 648f5aba seq 105
+#47 shot 5 frame 100
+#48 snapi f101 new 944 hit 418 full 0 snn 1362 dec 1323 dhit 5053
+#49 shot read dma q 0 retry 0 lost 0 draws 39 seq 124 h 44c81eaf zero 0
+#50 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 44c81eaf seq 124
+#51 shot 6 frame 120
+#52 shot read dma q 0 retry 0 lost 0 draws 39 seq 125 h 0ee3fb96 zero 0
+#53 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 0ee3fb96 seq 125
+#54 shot 7 frame 120
+#55 audiohash f120 cmds 1778 fnv fe1f019b
+#56 shot read dma q 0 retry 0 lost 0 draws 43 seq 144 h 69d5ba11 zero 0
+#57 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 69d5ba11 seq 144
+#58 shot 8 frame 140
+#59 shot read dma q 0 retry 0 lost 0 draws 42 seq 145 h 5f61673b zero 0
+#60 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 5f61673b seq 145
+#61 shot 9 frame 140
+#62 shot read dma q 0 retry 0 lost 0 draws 41 seq 164 h 53aef5ab zero 0
+#63 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 53aef5ab seq 164
+#64 shot 10 frame 160
+#65 shot read dma q 0 retry 0 lost 0 draws 40 seq 165 h e7909e06 zero 0
+#66 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h e7909e06 seq 165
+#67 shot 11 frame 160
+#68 shot read dma q 0 retry 0 lost 0 draws 42 seq 184 h 795bb46c zero 0
+#69 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 795bb46c seq 184
+#70 shot 12 frame 180
+#71 shot read dma q 0 retry 0 lost 0 draws 41 seq 185 h d4c8b923 zero 0
+#72 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h d4c8b923 seq 185
+#73 shot 13 frame 180
+#74 frame diag begin f195 seq 200 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#75 frame diag offend f195 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#76 frame diag end f195 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#77 frame diag begin f196 seq 201 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#78 frame diag offend f196 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#79 frame diag end f196 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#80 frame diag begin f197 seq 202 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#81 frame diag offend f197 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#82 frame diag end f197 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#83 frame diag begin f198 seq 203 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#84 frame diag offend f198 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#85 frame diag end f198 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#86 frame diag begin f199 seq 204 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#87 frame diag offend f199 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#88 frame diag end f199 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#89 frame diag src f200 seq 204 src 0x1f000000 pre fad78e1f fdlast 0x14e66d20 target 0x14e66d20
+#90 shot read dma q 0 retry 0 lost 0 draws 40 seq 204 h fad78e1f zero 0
+#91 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h fad78e1f seq 204
+#92 shot 14 frame 200
+#93 frame diag begin f200 seq 205 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#94 frame diag src f200 seq 205 src 0x1f000000 pre 3252a202 fdlast 0x14e66d20 target 0x14e66d20
+#95 shot read dma q 0 retry 0 lost 0 draws 40 seq 205 h 07db956c zero 0
+#96 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 07db956c seq 205
+#97 shot 15 frame 200
+#98 frame diag offend f200 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#99 frame diag end f200 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#100 frame diag begin f201 seq 206 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#101 snapi f201 new 2576 hit 1120 full 0 snn 3696 dec 3626 dhit 14082
+#102 frame diag offend f201 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#103 frame diag end f201 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#104 frame diag begin f202 seq 207 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#105 frame diag offend f202 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#106 frame diag end f202 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#107 frame diag begin f203 seq 208 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#108 frame diag offend f203 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#109 frame diag end f203 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#110 frame diag begin f204 seq 209 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#111 frame diag offend f204 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#112 frame diag end f204 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#113 frame diag begin f205 seq 210 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#114 frame diag offend f205 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#115 frame diag end f205 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#116 frame diag begin f206 seq 211 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#117 frame diag offend f206 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#118 frame diag end f206 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#119 frame diag begin f207 seq 212 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#120 frame diag offend f207 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#121 frame diag end f207 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#122 frame diag begin f208 seq 213 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#123 frame diag offend f208 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#124 frame diag end f208 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#125 frame diag begin f209 seq 214 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#126 frame diag offend f209 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#127 frame diag end f209 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#128 frame diag begin f210 seq 215 fbret 1 flags 1 gpu_ok 1 off0 0 draws_prev 40 fdlast 0x14e66d20 target 0x14e66d20 numq 0
+#129 frame diag offend f210 off_active 0 drew 1 target 0x14e66d20 fdlast 0x14e66d20
+#130 frame diag end f210 fdlast 0x14e66d20 target 0x14e66d20 numq 1
+#131 shot read dma q 0 retry 0 lost 0 draws 40 seq 224 h 471fbb26 zero 0
+#132 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 471fbb26 seq 224
+#133 shot 16 frame 220
+#134 shot read dma q 0 retry 0 lost 0 draws 40 seq 225 h 3d679587 zero 0
+#135 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 3d679587 seq 225
+#136 shot 17 frame 220
+#137 shot read dma q 0 retry 0 lost 0 draws 40 seq 244 h 471fbb26 zero 0
+#138 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 471fbb26 seq 244
+#139 shot 18 frame 240
+#140 shot read dma q 0 retry 0 lost 0 draws 40 seq 245 h 3d679587 zero 0
+#141 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 3d679587 seq 245
+#142 shot 19 frame 240
+#143 audiohash f240 cmds 3229 fnv 9528a5ae
+#144 shot read dma q 0 retry 0 lost 0 draws 40 seq 264 h 471fbb26 zero 0
+#145 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 471fbb26 seq 264
+#146 shot 20 frame 260
+#147 shot read dma q 0 retry 0 lost 0 draws 40 seq 265 h 3d679587 zero 0
+#148 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 3d679587 seq 265
+#149 shot 21 frame 260
+#150 shot read dma q 0 retry 0 lost 0 draws 40 seq 284 h fad78e1f zero 0
+#151 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h fad78e1f seq 284
+#152 shot 22 frame 280
+#153 shot read dma q 0 retry 0 lost 0 draws 40 seq 285 h 07db956c zero 0
+#154 shot diag eye 0 menu 0 grey 0 same 0 stale 0 h 07db956c seq 285
+#155 shot 23 frame 280
+#156 gtabrun f300 tab 1536 dl 0 arm 268/0/139
+#157 ntabrun f300 runs 1286 rec 1554
+#158 snapi f301 new 3976 hit 1820 full 0 snn 5796 dec 5926 dhit 22882
