@@ -265,7 +265,7 @@ extern int pm_wide, pm_wide_cfg;
 /* FSFRONT: the aspect flags for a game mode (pm_front_aspect.h). Fullscreen (wide 0, stretch 1) for every Resolution Mode in the
  * front modes (logos, title, language select, file select, intro, ENTER_DEMO_WORLD, DEMO) and in every mode while demoState !=
  * DEMO_STATE_NONE. Other modes: the user setting. pm_map.c __wrap_set_game_mode calls this too (the walker wait). */
-_Static_assert(PM_FA_LOGOS == GAME_MODE_LOGOS && PM_FA_TITLE_SCREEN == GAME_MODE_TITLE_SCREEN &&
+_Static_assert(PM_FA_STARTUP == GAME_MODE_STARTUP && PM_FA_LOGOS == GAME_MODE_LOGOS && PM_FA_TITLE_SCREEN == GAME_MODE_TITLE_SCREEN &&
     PM_FA_ENTER_DEMO_WORLD == GAME_MODE_ENTER_DEMO_WORLD && PM_FA_LANGUAGE_SELECT == GAME_MODE_LANGUAGE_SELECT &&
     PM_FA_END_LANGUAGE_SELECT == GAME_MODE_END_LANGUAGE_SELECT && PM_FA_FILE_SELECT == GAME_MODE_FILE_SELECT &&
     PM_FA_END_FILE_SELECT == GAME_MODE_END_FILE_SELECT && PM_FA_INTRO == GAME_MODE_INTRO && PM_FA_DEMO == GAME_MODE_DEMO,

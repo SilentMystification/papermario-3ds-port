@@ -5,7 +5,7 @@
 
 /* the expected rule, written out per row: front modes and demo give 0 1; other modes give the user setting */
 static int is_front_id(int mode) {
-    return mode == 1 || mode == 2 || mode == 3 || mode == 12 || mode == 13 || mode == 14 || mode == 15 || mode == 16 || mode == 17;
+    return mode == 0 || mode == 1 || mode == 2 || mode == 3 || mode == 12 || mode == 13 || mode == 14 || mode == 15 || mode == 16 || mode == 17;
 }
 
 int main(void) {
