@@ -325,12 +325,13 @@ static uint16_t tmpl_idx[ND_TMPL_IDX]; /* entry id + 1, 0 = empty */
 static unsigned tmpl_n;
 /* FB-2: LRU. tmpl_use[i] is the clock of the last build or hit of entry i. tmpl_pin is the clock at the start of the current batch (nd_tmpl_pin): an entry used since then
  * is never evicted, so the ids of a batch stay valid until it is submitted. tmpl_gen counts evictions (the caller's id shadow is stale after one). */
-static unsigned tmpl_use[ND_TMPL_N], tmpl_clock, tmpl_pin, tmpl_gen, tmpl_hi;
+static unsigned tmpl_use[ND_TMPL_N], tmpl_clock, tmpl_pin, tmpl_gen, tmpl_hi; static unsigned tmpl_miss_n; /* KAMEKLAG: builds of a new key (the plan cache misses; a repeat of a recorded input has 0) */
 static NdTmplKey memo_k; static int memo_id = -1; static unsigned memo_gen; /* the key and id of the last nd_tmpl_build */
 void nd_tmpl_pin(void) { tmpl_pin = tmpl_clock; }
 void nd_tmpl_touch(int id) { if (id >= 0 && id < (int)ND_TMPL_N) tmpl_use[id] = ++tmpl_clock; }
 unsigned nd_tmpl_gen(void) { return tmpl_gen; }
 unsigned nd_tmpl_hi(void) { return tmpl_hi; }
+unsigned nd_tmpl_misses(void) { return tmpl_miss_n; }
 
 static unsigned key_hash(const NdTmplKey* k) { /* FNV-1a over the 11 words of the key (no padding, 4-byte aligned) */
     const uint32_t* w = (const uint32_t*)k;
@@ -425,6 +426,7 @@ static __attribute__((cold)) int tmpl_victim(void) {
 /* HCCUT2: the miss part of nd_tmpl_build (a new key), kept out of the hot code */
 static __attribute__((cold, noinline)) int tmpl_miss(const NdTmplKey* kkp, unsigned h) {
     NdTmplKey kk = *kkp;
+    tmpl_miss_n++;
     /* FB-2: a full table evicts its least recently used entry (rebuilt from the key). -1 only when every entry was used in the current batch. */
     int victim = -1;
     if (tmpl_n >= ND_TMPL_N) { victim = tmpl_victim(); if (victim < 0) return -1; }
@@ -464,7 +466,7 @@ int nd_tmpl_build(const NdTmplKey* in) {
     NdTmplKey kk = *in;
     memset(kk.pad, 0, sizeof kk.pad);
     if (!kk.decal) kk.dbias = 0; /* the bias is not used without decal: one key for both */
-    if (kk.combine != 8) { kk.w0 = kk.w1 = 0; kk.two = kk.t1only = 0; }
+    if (kk.combine != 8) { kk.w0 = kk.w1 = 0; kk.two = kk.t1only = 0; kk.dblend = 0; } /* KAMEKLAG: dblend is a plan input of combine 8 only */
     /* most batches repeat the key of the call before: no hash and no probe (an eviction since then changes tmpl_gen) */
     if (memo_id >= 0 && memo_gen == tmpl_gen && memcmp(&memo_k, &kk, sizeof kk) == 0) { tmpl_use[memo_id] = ++tmpl_clock; return memo_id; }
     unsigned h = key_hash(&kk) & (ND_TMPL_IDX - 1u);
