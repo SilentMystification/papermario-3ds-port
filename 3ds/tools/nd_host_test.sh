@@ -340,6 +340,12 @@ stage hostsel-store
 # CRASHALL part 2: the crash page renders its lines into the RGBA16 buffer (3ds/tools/crash_page_test.c).
 MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER --user "$(id -u):$(id -g)" --memory "${PM_BUILD_MEM:-4g}" -v "$ROOT:/w" -w /w pm3ds-host:1 sh -c 'gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/cp 3ds/tools/crash_page_test.c 3ds/src/pm_crash_page.c && /tmp/cp' >> "$TMPLOG" 2>&1 || fail=1
 stage crash-page
+# PIPETEST: the pipeline tests need git, and the host image has none: they run on the host shell (3ds/tests/pipeline, KITGUARD, MERGEROW).
+stage pipeline-host
+for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3ds/tests/kitguard/run.sh"; do
+    echo "pipeline-host: $t" >> "$TMPLOG"
+    $t >> "$TMPLOG" 2>&1 || { echo "FAIL pipeline-host: $t" >> "$TMPLOG"; fail=1; }
+done
 # TOOLDET: a gencache CACHECHECK FAIL line sets no fail in this script; it must fail the host PASS.
 grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }
 cat "$TMPLOG"

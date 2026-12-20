@@ -43,6 +43,7 @@ die() { echo "PIPELINE FAIL stage $CUR: $*"; exit 1; }
 export PM_STEP_GEN="sh 3ds/tools/pm_smoke.sh gen" PM_STEP_PREBUILD="sh 3ds/tools/pm_smoke.sh prebuild" \
        PM_STEP_CHECK="sh 3ds/tools/pm_smoke.sh check" PM_STEP_HOST="sh 3ds/tools/pm_smoke.sh host"
 [ "$seed" = smokefail ] && export PM_SMOKE_FAIL=gen
+export PIPE_DOCTOR_FREE_KB=99999999 # the disk rule is tested in doctor.sh; the fixture folder is small
 cat > "$pt_T/wt_gc_stub.sh" <<'STUB'
 #!/bin/sh
 # stub for wt_gc.sh --apply --only <row>: removes the row worktree only
@@ -130,7 +131,7 @@ echo "$CA" > "$M/build3ds/out/postmerge_q/001.job"; echo "$CB" > "$M/build3ds/ou
 (cd "$M" && POST_MERGE="$pt_T/post_kit.sh" sh 3ds/tools/postmerge_bg.sh --run > "$pt_T/runner.txt" 2>&1); r=$?
 sA=$(pt_git -C "$M" rev-parse --short "$CA"); sB=$(pt_git -C "$M" rev-parse --short "$CB")
 [ "$r" = 0 ] || die "postmerge_bg.sh --run rc $r (output $pt_T/runner.txt)"
-grep -q "rc 0 " "$M/build3ds/out/post_merge_$sA.done" 2>/dev/null || die "fresh-worktree job $sA did not pass (done file $M/build3ds/out/post_merge_$sA.done)"
+grep -q "rc 0 " "$M/build3ds/out/post_merge_$sA.done" 2>/dev/null || die "fresh-worktree job $sA did not pass: $(tr '\n' ' ' < "$M/build3ds/wt/postmerge/build3ds/out/post_smoke.txt" 2>/dev/null | tail -c 400)"
 grep -q "rc 0 " "$M/build3ds/out/post_merge_$sB.done" 2>/dev/null || die "reused-worktree job $sB did not pass (done file $M/build3ds/out/post_merge_$sB.done)"
 [ "$(pt_kit_head "$M/build3ds/wt/postmerge")" = "$(pt_gitlink "$M" "$CB")" ] || die "kit of the postmerge worktree is not the gitlink of $sB"
 for st in gen prebuild check host; do

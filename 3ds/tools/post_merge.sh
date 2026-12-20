@@ -16,6 +16,9 @@ if [ "${1:-}" = --smoke ]; then smoke=1; shift; fi
 cd "$(git rev-parse --show-toplevel)" || exit 9
 c=${1:?usage: sh 3ds/tools/post_merge.sh [--smoke] <commit> <cold 0|1> <shots 0|1>}; cold=${2:-1}; shots=${3:-1}
 PY=python; command -v py >/dev/null 2>&1 && PY="py -3"
+# PIPETEST: the pipeline invariants first (3ds/tools/pipe_doctor.sh): a broken one stops the check at once, in seconds (rc 6)
+echo "post_merge 0: pipe doctor"
+sh 3ds/tools/pipe_doctor.sh || exit 6
 export PM_ROW=POSTMERGE PM_LANE=postmerge
 export PM_BUILD_CAP=${PM_BUILD_CAP:-1800} # the cold build has no ccache (FACT 540 s, MAINBIN): above the 600 s default cap
 if [ "$smoke" = 1 ]; then
