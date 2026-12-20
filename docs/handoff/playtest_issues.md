@@ -1,7 +1,7 @@
 # Playtest issues (running list; edit in place; delete an item when its fix is merged and the user confirms)
 Format: id | issue | page | state (RUNNING/QUEUED)
 26 TOOLFAULT | Frozen readback (1 in ~12 starts) | STALE1 merged c41b6a35e5 (per-draw dump, PMDL drawdump). xfer_map_shots stale at f200-f204 is a deterministic static picture (map 1:3 mode 5, 3 templates redrawn, GPU sync ok, dma lost 0): not the random freeze; scenario expectation (black covered frames) is wrong. shot_stale unchanged. Random freeze cause open | OPEN
-25 FLICKER | tik_01 brick flicker | user: battle stage walls (2026-12-20); FLICKER4 showed block texture keys are stable | QUEUED
+25 FLICKER | Battle stage walls flicker (user 2026-12-20) | FLICKER5 merged 94cfd70c5e: render-task sort was unstable and compared distance only; equal-distance NO_ZB walls changed order with queue order. New rt_order sort (tie-break by key); host test: 500 no-tie lists byte-equal to the old sort, 200 shuffled queues give one order. Probe PMDL wallord prints the wall order. No bench gate (base noise, see 34) | CHECK ON CONSOLE
 16 WIDE-CHAPTER | New chapter screen stretched to widescreen | MERGED 948a9e7773 (WIDE1B; det 6/6, fps60 12/12, host chapw1 ok). User check: chapter card in wide, element positions (not read by picture). Not in a console build.
 17 WIDE-INTRO | Game intro in widescreen: 4:3 picture with black side bars, no wide background | MERGED b1cdf4fb3f (WIDE2E; wide2 ok 18, det 6/6, fps60 12/12). User check: Widescreen intro, strips at picture edges (columns 40-51, 349-359 hold 4:3 window background). Not in a console build.
 18 SEAM | Visible seams between doors and buildings (Koopa Village, Kolorado house nok_02, other places) | MERGED b0eaefe3ec (SEAM3: decal bias constant 0.0000008, host test). User check: seams at distance; if a decal flickers raise ND_DECAL_BIAS toward 1e-6 | CHECK ON CONSOLE
@@ -31,5 +31,7 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 29 HITCH | Scene transition hitch returns | HITCH2 cause 1 merged 7823b682e4 (warm replay one flush per slice); causes 2 (pf_wait) and 4 (END_BATTLE prefetch) wait for a console capture (CONSOLEQ1B, CONSOLEQ2). HITCHTEST xferbudget host test unmerged: its scenario is wrong (see 26) | OPEN
 30 PCLOAD | Machine slow while the project runs | PCLOAD2 RUNNING (CPU cap, nice, ionice; merge with ROOTOWN); clean_cache.sh list awaits the user | RUNNING
 31 ROOTOWN | Root-owned files from docker | MERGED a89b1d648b; main folder chowned; ~585 paths in old worktrees remain (fix_owner.sh) | OPEN
-32 CONSOLEQ | Console test harness (ctr-devkit queue/loop) | CONSOLEQ1 RUNNING; CONSOLEQ2 (bench --console), CONSOLEQ3 (frame/hitch budget) QUEUED | RUNNING
+32 CONSOLEQ | Console test harness (ctr-devkit queue/loop) | CONSOLEQ1 merged 489c6e2938; CONSOLEQ1B merged fd2a268eea (the game never called the queue hooks; collect path and timeout fixed); needs a push to run. CONSOLEQ2, CONSOLEQ3 QUEUED | WAITS FOR PUSH
 33 ORDER1 | Order-independence host test for draw state | ORDER1 RUNNING; drec corpus and revert-test merge rule QUEUED | RUNNING
+
+34 BASENOISE3 | bench dmg_star: two runs of the unchanged main build differ (12 of 15 shots, first at frame 60); base not stored | logs build3ds/basesnap_fail/base_c12de7c4d/20261220-202032 in the FLICKER5 worktree (copy kept in wt_gc? read before it is removed) | QUEUED: Haiku coder

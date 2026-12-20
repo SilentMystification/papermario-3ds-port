@@ -11,3 +11,6 @@ Rule: the orchestrator writes a question here and goes on with other work. It as
 
 ## isk_02 dim and window (asked 2026-12-17, default: treat as unverified)
 The user saw the isk_02 dim and window fault on an OLDER build. The console now has main adeed674b7 (FADE2, sewer combine fix). Question: does isk_02 still fail on that build? Default: keep isk_02 as a case in WINDOWS2 and the state-leak audit; no extra agent.
+
+## 2026-12-20 push of the CONSOLEQ1B build (asked 20:3x, default: do NOT push)
+Main fd2a268eea holds the game queue hooks (pm_log.c drain, pm_main.c frame hook) that the console harness needs. The console runs main 83587ab093. Question: may I push the new build now? Pushing needs your word each time. Default: no push; the console harness waits.

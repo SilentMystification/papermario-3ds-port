@@ -12,6 +12,9 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 
+#ifdef PM_DEVKIT
+#include "ctrdk/devupdate.h"
+#endif
 #include "pm_port.h"
 #include "pm_thread.h"
 #include "pm_romload.h"
@@ -1006,6 +1009,19 @@ static void drain_locked(void) {
         if (st == (want | 2)) {
             int n = line_of(sl, line, sizeof line);
             int pad = (sl->flags & 1) != 0, lvl = sl->lv;
+#ifdef PM_DEVKIT
+            if (devupdate_queue_active()) { /* QHOOK: a queue entry's until pattern sees every line, before the sink levels, without the "#<seq> " prefix */
+                const char* bs = (const char*)memchr(line, ' ', (size_t)n);
+                int bo = bs ? (int)(bs - line) + 1 : 0, bl = n - bo;
+                if (bl > 0 && line[n - 1] == '\n') bl--;
+                if (bl > 0) {
+                    char body[LINE_MAX];
+                    memcpy(body, line + bo, (size_t)bl);
+                    body[bl] = '\0';
+                    devupdate_queue_log_line(body);
+                }
+            }
+#endif
             st_bytes += (unsigned)n + 8;
             int evt = (sl->flags & 4) != 0;
             int tf = (evt || (pad ? prof_disk : lvl <= dl)); /* U2: a profiling line (pad 1) goes to log.txt only with prof_disk on; SIZE-0: an event line always */
