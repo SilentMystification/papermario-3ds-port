@@ -96,6 +96,44 @@ float cull_cross(const float* p1, const float* p2, const float* p3) {
 int nd_spr_walk; /* WALLSHADE: 1 while nd_walk_spr runs the walker words of a sprite (the shaded sprite fallback) */
 void gv_params_calc(unsigned tss, GvP* o) { int tw = 1, th = 1; pm_tex_size(&tw, &th); nd_bsrc = nd_ep_bs; NdGvC gc; nd_apw_gvc(&gc); pm_gbi_gv_at(tss, ND_GEOM(), tw, th, o, &gc); /* NWS4C */ nd_bsrc = NULL; if (nd_ap->in.dual_on && nd_spr_walk) for (int q = 0; q < 4; q++) { o->cm[q] *= dual_f[q]; o->ca[q] *= dual_f[q]; } } /* S3N-3b: not static, the ndmcheck compare calls it. KZN04: the shade colour of a shaded sprite, only for the sprite (WALLSHADE) */ /* NWS4B */
 
+/* GVIN1: debug dump of the NdGvIn of each pm_gbi_gv_at call (switch gvin). This is the one place that builds NdGvIn for all three callers
+ * (walker gv_params_calc, model nd_model_set, sprite pm_gpu). Lines: `gvin hdr sizeof S lt 6 lk 6` once per run, then per call the chunks
+ * `gvin f<frame> c<call> <k>/<n> <hex>` (up to 120 hex digits each): the NdGvIn bytes, then the lt entries (lt_n * 6 bytes), then lk (6 bytes).
+ * The pointer words of NdGvIn (lt, lk) are written too; the loader (tools/nd_order_test.c --corpus) replaces them. Caps: 64 lines per frame, 4000 per run. */
+#define GVIN_CHUNK 120
+#define GVIN_FRAME_MAX 64
+#define GVIN_RUN_MAX 4000
+static unsigned gvin_f = 0xffffffffu, gvin_c, gvin_fl, gvin_tot;
+static int gvin_hdr;
+static void gvin_dump(const NdGvIn* in) {
+    static char hx[2 * (sizeof(NdGvIn) + 8 * 6 + 6) + 1];
+    static char ch[GVIN_CHUNK + 1];
+    unsigned f = pm_frame_count(), nb, nl, k, b, p = 0;
+    const uint8_t* src;
+    if (f != gvin_f) { gvin_f = f; gvin_c = 0; gvin_fl = 0; }
+    gvin_c++;
+    if (in->lt_n > 8) return;
+    nb = (unsigned)sizeof(NdGvIn) + in->lt_n * 6u + 6u;
+    nl = (2u * nb + GVIN_CHUNK - 1u) / GVIN_CHUNK;
+    if (gvin_fl + nl > GVIN_FRAME_MAX || gvin_tot + nl + 1u > GVIN_RUN_MAX) return;
+    if (!gvin_hdr) { gvin_hdr = 1; gvin_tot++; pm_log("gvin hdr sizeof %u lt 6 lk 6", (unsigned)sizeof(NdGvIn)); }
+    /* the bytes: struct, lt, lk (the bytes go through a byte buffer, so the hex is in address order) */
+    {
+        uint8_t bytes[2 * (sizeof(NdGvIn) + 8 * 6 + 6)];
+        src = (const uint8_t*)in; for (b = 0; b < sizeof(NdGvIn); b++) bytes[p++] = src[b];
+        for (b = 0; b < in->lt_n; b++) { const uint8_t* q = (const uint8_t*)&in->lt[b]; bytes[p++] = q[0]; bytes[p++] = q[1]; bytes[p++] = q[2]; bytes[p++] = q[3]; bytes[p++] = q[4]; bytes[p++] = q[5]; }
+        for (b = 0; b < 6; b++) bytes[p++] = in->lk ? (uint8_t)((const int8_t*)in->lk)[b] : 0u;
+        for (b = 0; b < nb; b++) { static const char dg[] = "0123456789abcdef"; hx[2u * b] = dg[bytes[b] >> 4]; hx[2u * b + 1u] = dg[bytes[b] & 15u]; }
+        hx[2u * nb] = 0;
+    }
+    for (k = 0; k < nl; k++) {
+        unsigned len = 2u * nb - k * GVIN_CHUNK; if (len > GVIN_CHUNK) len = GVIN_CHUNK;
+        memcpy(ch, hx + k * GVIN_CHUNK, len); ch[len] = 0;
+        pm_log("gvin f%u c%u %u/%u %s", f, gvin_c, k + 1u, nl, ch);
+    }
+    gvin_fl += nl; gvin_tot += nl;
+}
+
 /* S3N-3c: the draw parameters at geometry geo (the lighting, texgen and fog bits of the batch), the rest as the walker state */
 void pm_gbi_gv_at(unsigned tss, uint32_t geo, int tw, int th, GvP* o, const NdGvC* gc) { /* NWS4C */
     NdGvIn in;
@@ -119,6 +157,7 @@ void pm_gbi_gv_at(unsigned tss, uint32_t geo, int tw, int th, GvP* o, const NdGv
     if (in.fogmix) in.zc_ok = pm_gpu_gv_zcoef(&in.za, &in.zb);
     in.fog_fm = (int16_t)(gc->fogf >> 16); in.fog_fo = (int16_t)gc->fogf; /* NC0V */
     in.lt = gc->lt; in.lt_n = gc->lt_n; in.lk = gc->lk; /* ORDER2 */
+    if (PMDL("gvin")) gvin_dump(&in); /* GVIN1: debug dump, reads only; sees the NdGvIn that nd_gv_params gets */
     nd_gv_params(&in, o);
 }
 
