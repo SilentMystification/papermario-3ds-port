@@ -1,5 +1,5 @@
 #include "game_modes.h"
-#include "pm_intro_bars.h" /* WIDE2E: pm_intro_aspect */
+#include "pm_front_aspect.h" /* FSFRONT: pm_front_aspect */
 #include <string.h>
 
 s32 D_80077420[] = {
@@ -262,21 +262,17 @@ BSS s16 CurGameMode;
 
 extern int pm_wide, pm_wide_cfg;
 
-/* SCREEN: the aspect flags for a game mode. Intro: Fullscreen (stretch 1) for every Resolution Mode. The demo loop (GAME_MODE_DEMO and
- * every mode while demoState != DEMO_STATE_NONE): 4:3. Logos, title, file select, language select and the chapter screen: 4:3.
- * Other modes: the user setting. pm_map.c __wrap_set_game_mode calls this too (the walker wait). */
+/* FSFRONT: the aspect flags for a game mode (pm_front_aspect.h). Fullscreen (wide 0, stretch 1) for every Resolution Mode in the
+ * front modes (logos, title, language select, file select, intro, ENTER_DEMO_WORLD, DEMO) and in every mode while demoState !=
+ * DEMO_STATE_NONE. Other modes: the user setting. pm_map.c __wrap_set_game_mode calls this too (the walker wait). */
+_Static_assert(PM_FA_LOGOS == GAME_MODE_LOGOS && PM_FA_TITLE_SCREEN == GAME_MODE_TITLE_SCREEN &&
+    PM_FA_ENTER_DEMO_WORLD == GAME_MODE_ENTER_DEMO_WORLD && PM_FA_LANGUAGE_SELECT == GAME_MODE_LANGUAGE_SELECT &&
+    PM_FA_END_LANGUAGE_SELECT == GAME_MODE_END_LANGUAGE_SELECT && PM_FA_FILE_SELECT == GAME_MODE_FILE_SELECT &&
+    PM_FA_END_FILE_SELECT == GAME_MODE_END_FILE_SELECT && PM_FA_INTRO == GAME_MODE_INTRO && PM_FA_DEMO == GAME_MODE_DEMO,
+    "pm_front_aspect.h ids");
 void pm_aspect_for_mode(s16 mode, s32* wide, s32* stretch) {
     extern int pm_wide_cfg, pm_stretch_cfg;
-    s32 n43;
-    if (mode == GAME_MODE_INTRO) { /* WIDE2E: the intro is 4:3: Widescreen shows the Native picture (wide 0, stretch 0) with side bars; Native and Fullscreen keep 0 1 (UA10) */
-        pm_intro_aspect(pm_wide_cfg, wide, stretch);
-        return;
-    }
-    /* WIDEINTRO: logos, title, demo and attract loop follow the user setting (wide or Fullscreen out path); file select and language select keep 4:3 (F07-5). CHAPW1: the chapter screen (kmr_22) follows the setting like the other modes */
-    n43 = mode == GAME_MODE_LANGUAGE_SELECT || mode == GAME_MODE_END_LANGUAGE_SELECT ||
-        mode == GAME_MODE_FILE_SELECT || mode == GAME_MODE_END_FILE_SELECT;
-    *wide = pm_wide_cfg && !n43;
-    *stretch = pm_stretch_cfg && !*wide && !n43;
+    pm_front_aspect(mode, gGameStatusPtr->demoState != DEMO_STATE_NONE, pm_wide_cfg, pm_stretch_cfg, wide, stretch);
 }
 
 void set_game_mode(s16 mode) {
