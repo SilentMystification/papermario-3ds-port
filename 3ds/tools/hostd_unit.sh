@@ -11,7 +11,7 @@ case "$mode" in
 run)
     t=${2:?unit}; hd=${3:?folder}; n=${4:?name}; cap=${HOSTD_CAP:-600}
     s=$(date +%s)
-    if [ -f "/tmp/rt/${PLATFORM:-none}/rt.so" ]; then export LD_PRELOAD="/tmp/rt/$PLATFORM/rt.so"; fi
+    if [ -f "/tmp/rt/${PLATFORM:-}/rt.so" ]; then export LD_PRELOAD="/tmp/rt/${PLATFORM:-}/rt.so"; fi # the same path as before (PLATFORM is unset: /tmp/rt//rt.so)
     export RT_LOG="/tmp/rt/$n.log" RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/
     ur=0
     timeout "$cap" sh "$t" < /dev/null > "$hd/$n.log" 2>&1 || ur=$?
