@@ -222,6 +222,7 @@ __attribute__((weak)) void nd_oml_run(const uint32_t* q) { (void)q; } __attribut
   python3 3ds/tools/nd_stream_cmp.py --selftest
   python3 3ds/tools/asset_census.py --selftest || { echo "FAIL asset_census selftest"; fail=1; }
   python3 3ds/tools/rom_pack.py --selftest || { echo "FAIL rom_pack selftest"; fail=1; }
+  python3 3ds/tools/rom_scan.py --selftest || { echo "FAIL rom_scan selftest"; fail=1; }
   sh 3ds/package.sh --selftest || { echo "FAIL package selftest"; fail=1; }
   python3 3ds/tools/rsf_check.py || { echo "FAIL rsf_check (CIA header specs, PM_HEADER)"; fail=1; }
   stage L30
@@ -254,6 +255,8 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/paft 3ds/tools/pm_assetfmt_test.c && /tmp/paft || { echo "FAIL pm_assetfmt test"; fail=1; }
   # ASSETS S4: romfill (synthetic ROM, a wrong size must fail) and the table generator selftest
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/pmrf 3ds/tools/pm_romfill_test.c 3ds/src/pm_romfill.c && /tmp/pmrf || { echo "FAIL pm_romfill test"; fail=1; }
+  # ASSETS S9: ROM auto-find (seeded heads, region table rules; 64-bit host build: the test uses stdio and dirent)
+  gcc -Wall -Wextra -Werror -I 3ds/include -o /tmp/pmrfd 3ds/tools/pm_romfind_test.c 3ds/src/pm_romfind.c && /tmp/pmrfd || { echo "FAIL pm_romfind test"; fail=1; }
   python3 3ds/tools/romfill_gen.py --selftest || { echo "FAIL romfill_gen selftest"; fail=1; }
   stage L45
   gcc -m32 -Wall -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndcm 3ds/tools/nd_cmd_test.c 3ds/tools/nd_op.c 3ds/src/nd_tmpl.c /tmp/ndcomb.o -lm
