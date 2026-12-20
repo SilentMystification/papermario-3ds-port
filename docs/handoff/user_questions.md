@@ -14,3 +14,6 @@ The user saw the isk_02 dim and window fault on an OLDER build. The console now 
 
 ## 2026-12-20 push of the CONSOLEQ1B build (asked 20:3x, default: do NOT push)
 Main fd2a268eea holds the game queue hooks (pm_log.c drain, pm_main.c frame hook) that the console harness needs. The console runs main 83587ab093. Question: may I push the new build now? Pushing needs your word each time. Default: no push; the console harness waits.
+
+## 2026-12-20 regions for the lite build (asked, default: option decided after the REGION1 census)
+Lite must discover a US, PAL or JP ROM by itself. The source has 976 VERSION_ sites, and a CIA holds one ELF. Question 1: do you have PAL and JP ROMs on the PC for tests (path)? Default: the census reads only splat.yaml of ver/pal and ver/jp; no ROM test. Question 2: is it acceptable that lite ships as three region CIAs (US, PAL, JP) if a single binary costs too much memory? Default: wait for the census cost table.
