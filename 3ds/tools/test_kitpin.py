@@ -1,9 +1,10 @@
 """KITPIN: bench.kit_checkout writes the kit of the gitlink commit, not the kit working tree of the repo.
 
-Run: python 3ds/tools/test_kitpin.py    (stdlib plus git). Prints "kitpin cases 3 bad <b>"; exit 1 when b > 0.
+Run: python 3ds/tools/test_kitpin.py    (stdlib plus git). Prints "kitpin cases 4 bad <b>"; exit 1 when b > 0.
 Case 1: the kit working tree of the superproject is at another kit commit than the gitlink. The scratch kit must hold the gitlink's bytes.
 Case 2: a commit without a kit gitlink writes no kit files.
 Case 3: two calls for the same commit give equal files (the cold build path is deterministic on this check).
+Case 4: a worktree of the superproject, with GIT_DIR set to its git dir: the kit still comes from the common git dir.
 """
 import os
 import subprocess
@@ -57,7 +58,7 @@ def make_repos(tmp):
 def case_pinned(tmp, sup, with_kit, k1):
     scratch = tmp / "scratch1"
     scratch.mkdir()
-    bench.kit_checkout(with_kit, str(sup / ".git"), scratch, repo=sup)
+    bench.kit_checkout(with_kit, scratch, repo=sup)
     got = (scratch / "libs" / "ctr-devkit" / "r.c").read_text(encoding="utf-8")
     return got == "int one;\n" and not (scratch / "libs" / "ctr-devkit" / ".git").exists()
 
@@ -65,7 +66,7 @@ def case_pinned(tmp, sup, with_kit, k1):
 def case_nokit(tmp, sup, no_kit):
     scratch = tmp / "scratch2"
     scratch.mkdir()
-    kc = bench.kit_checkout(no_kit, str(sup / ".git"), scratch, repo=sup)
+    kc = bench.kit_checkout(no_kit, scratch, repo=sup)
     return kc is None and not (scratch / "libs" / "ctr-devkit" / "r.c").exists()
 
 
@@ -74,9 +75,28 @@ def case_repeat(tmp, sup, with_kit):
     for i in range(2):
         scratch = tmp / ("scratch3_%d" % i)
         scratch.mkdir()
-        bench.kit_checkout(with_kit, str(sup / ".git"), scratch, repo=sup)
+        bench.kit_checkout(with_kit, scratch, repo=sup)
         outs.append(tree_bytes(scratch / "libs" / "ctr-devkit"))
     return outs[0] == outs[1] and outs[0].get("r.c") == b"int one;\n"
+
+
+def case_worktree(tmp, sup, with_kit):
+    """A worktree run with GIT_DIR set (the postmerge lane): the kit modules are under the common git dir, not the worktree's."""
+    wt = tmp / "wt"
+    git(sup, "worktree", "add", "-q", "--detach", str(wt), with_kit)
+    gd = git(wt, "rev-parse", "--absolute-git-dir")
+    scratch = tmp / "scratch4"
+    scratch.mkdir()
+    old = os.environ.get("GIT_DIR")
+    os.environ["GIT_DIR"] = gd
+    try:
+        bench.kit_checkout(with_kit, scratch, repo=wt)
+    finally:
+        if old is None:
+            os.environ.pop("GIT_DIR", None)
+        else:
+            os.environ["GIT_DIR"] = old
+    return (scratch / "libs" / "ctr-devkit" / "r.c").read_text(encoding="utf-8") == "int one;\n"
 
 
 def main():
@@ -86,9 +106,14 @@ def main():
         sup, with_kit, no_kit, k1 = make_repos(tmp)
         cases = [("pinned", lambda: case_pinned(tmp, sup, with_kit, k1)),
                  ("nokit", lambda: case_nokit(tmp, sup, no_kit)),
-                 ("repeat", lambda: case_repeat(tmp, sup, with_kit))]
+                 ("repeat", lambda: case_repeat(tmp, sup, with_kit)),
+                 ("worktree", lambda: case_worktree(tmp, sup, with_kit))]
         for name, fn in cases:
-            ok = fn()
+            try:
+                ok = fn()
+            except Exception as e:  # a raise is a failed case, not a crash of the test
+                print("kitpin raise %s: %s" % (name, e))
+                ok = False
             if not ok:
                 bad += 1
                 print("kitpin FAIL %s" % name)

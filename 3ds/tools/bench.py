@@ -1546,15 +1546,18 @@ def push_switches(bd):
     return [w for w in (load_defs().get("push_base", "") + " " + (bd.get("recipe") or "") + " " + profile_words(bd)).split() if w]
 
 
-def kit_checkout(commit, gitdir, scratch, repo=None):
+def kit_checkout(commit, scratch, repo=None):
     """KITPIN: writes the files of the kit (libs/ctr-devkit) at the gitlink commit of commit into scratch/libs/ctr-devkit. The kit
-    objects are in the module store <gitdir>/modules/libs/ctr-devkit (build_key.module_git). A commit without a kit gitlink writes nothing."""
+    objects are in the module store <common git dir>/modules/libs/ctr-devkit (build_key.module_git). The common git dir, not the
+    per-worktree git dir: a worktree has no modules folder of its own (FACT: 1b03e32781 read-tree of 3e4aa8feb5 failed, exit 128).
+    A commit without a kit gitlink writes nothing."""
     repo = repo or REPO
     ls = subprocess.run(["git", "ls-tree", commit, "--", "libs/ctr-devkit"], cwd=repo, capture_output=True, text=True, check=True).stdout.split()
     if len(ls) < 4 or ls[1] != "commit":
         return None
     kitc = ls[2]
-    store = Path(gitdir) / "modules" / "libs" / "ctr-devkit"
+    common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+    store = Path(repo) / common / "modules" / "libs" / "ctr-devkit"
     if not store.is_dir():
         raise RuntimeError("kit module store %s is missing: the kit of %s cannot be built" % (store, commit[:9]))
     dst = scratch / "libs" / "ctr-devkit"
@@ -1589,7 +1592,7 @@ def scratch_build(commit, gitdir, scratch, lane, row):
     # MODEWAIT: checkout-index leaves a submodule folder empty (libs/ctr-devkit); build.sh needs its files (CMakeLists.txt check, banner fallback)
     # KITPIN: the kit files are the gitlink commit's files (kit_checkout), never the working tree of REPO's libs/ctr-devkit (a worktree
     # keeps its own kit checkout at another commit: the same superproject commit then built other bytes).
-    kit_checkout(commit, gitdir, scratch)
+    kit_checkout(commit, scratch)
     # BASEBIN: no asset copy. assets/us, ver/us/build and the ROM are untracked (git ls-files: 0 files), so the archive has no
     # assets/us and build.sh reads all three from the main folder (build.sh ASSET_BASE: the parent of the git common dir = GIT_DIR).
     # build.sh writes its sync lists under build3ds/lane-<lane> of the scratch folder; create it first.
