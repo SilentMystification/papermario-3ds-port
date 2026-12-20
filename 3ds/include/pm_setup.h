@@ -17,4 +17,7 @@ int pm_setup_shapes(const char* rom_path, void (*progress)(void* ctx, unsigned d
 /* Reads the data manifest and sets pm_shape_dir. Returns PM_SHAPE_DATA, PM_SHAPE_ROMFS or PM_SHAPE_SETUP (pm_shape_pick.h). */
 int pm_shape_boot_pick(int lite, uint32_t rom_fnv);
 
+/* ASSETS S8: the boot step (decision, setup, manifest last, shape base). rom_path: the ROM the game reads at boot. */
+int pm_shape_boot_run(const char* rom_path, int lite);
+
 #endif

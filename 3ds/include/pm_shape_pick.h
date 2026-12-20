@@ -21,4 +21,14 @@ static inline int pm_shape_pick(int lite, const char* manifest, uint32_t rom_fnv
     return lite ? PM_SHAPE_SETUP : PM_SHAPE_ROMFS;
 }
 
+/* The boot decision (ASSETS S8, shape item only in S5): 1 when the first-time setup must run before the game starts.
+ * It runs when the force switch is set, when the data folder is missing, or when the manifest is missing, has no
+ * rom line, has a different ROM header FNV, or has a shape item line that is missing or old (pm_assetfmt_redo). */
+static inline int pm_shape_need_setup(const char* manifest, uint32_t rom_fnv, int data_present, int force) {
+    PmAssetManifest m;
+    if (force || !data_present) return 1;
+    if (!manifest || !pm_assetfmt_parse(manifest, &m)) return 1;
+    return pm_assetfmt_redo(&m, rom_fnv, PM_ASSET_SHAPE) ? 1 : 0;
+}
+
 #endif
