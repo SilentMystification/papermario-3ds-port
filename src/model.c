@@ -17,6 +17,7 @@
 #include "nd_tx.h"
 #include "pm_roomwin.h"
 #include "pm_port.h" /* WINDOWS6: PMDL (the winpane probe switch) */
+#include "rt_order.h" /* FLICKER5: draw order of the render task list */
 
 // models are rendered in two stages by the RDP:
 // (1) main and aux textures are combined in the color combiner
@@ -4293,6 +4294,8 @@ static void nd_range_repeat(const uint32_t* start, Mtx* flipMtx, Mtx* projMtx) {
     nd_xf_push(projMtx, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
 }
 
+static RtKey rt_keys[ARRAY_COUNT(*ClearRenderTaskLists)]; /* FLICKER5: keys of the sort (main thread only) */
+
 void execute_render_tasks(void) {
     s32 i, j, taskCount;
     s32 sorted[ARRAY_COUNT(*ClearRenderTaskLists)];
@@ -4312,62 +4315,41 @@ void execute_render_tasks(void) {
         sorted[taskCount++] = i;
     }
 
-    // sort in ascending order
+    /* FLICKER5: one total order (rt_order.c). Dist: descending to 800000, ascending to 3000000, descending from it. Ties: the texture key
+     * (bat1_key, model tasks), then the gfx function and arg pointers, then the queue index. The old passes were unstable swap sorts, so
+     * equal-dist tasks (a NO_ZB wall has no depth test) took their order from the queue order. */
     taskList = RenderTaskLists[RenderTaskListIdx];
-    for (i = 0; i < taskCount - 1; i++) {
-        for (j = i + 1; j < taskCount; j++) {
-            s32 t1 = sorted[i];
-            s32 t2 = sorted[j];
-            task = &taskList[t1];
-            task2 = &taskList[t2];
-            if (task->dist > task2->dist) {
-                sorted[i] = t2;
-                sorted[j] = t1;
-            }
-        }
+    for (i = 0; i < taskCount; i++) {
+        task = &taskList[i];
+        rt_keys[i].dist = task->dist;
+        rt_keys[i].k1 = task->appendGfx == appendGfx_model ? bat1_key(task) : 0u;
+        rt_keys[i].k2 = (u32)(unsigned long)task->appendGfx;
+        rt_keys[i].k3 = (u32)(unsigned long)task->appendGfxArg;
     }
-
-    // tasks with dist >= 3M sort in descending order
-    taskList = RenderTaskLists[RenderTaskListIdx];
-    for (i = 0; i < taskCount - 1; i++) {
-        task = &taskList[sorted[i]];
-        if (task->dist >= 3000000) {
-            for (j = i + 1; j < taskCount; j++) {
-                s32 t1 = sorted[i];
-                s32 t2 = sorted[j];
-                task = &taskList[t1];
-                task2 = &taskList[t2];
-                if (task->dist < task2->dist) {
-                    sorted[i] = t2;
-                    sorted[j] = t1;
-                }
-            }
-        }
-    }
-
-    // tasks with dist <= 800k sort in descending order
-    taskList = RenderTaskLists[RenderTaskListIdx];
-    for (i = 0; i < taskCount - 1; i++) {
-        task = &taskList[sorted[i]];
-        if (task->dist > 800000) {
-            break;
-        }
-        for (j = i + 1; j < taskCount; j++) {
-            s32 t1 = sorted[i];
-            s32 t2 = sorted[j];
-            task = &taskList[t1];
-            task2 = &taskList[t2];
-            if (task2->dist > 800000) {
-                break;
-            }
-            if (task->dist < task2->dist) {
-                sorted[i] = t2;
-                sorted[j] = t1;
-            }
-        }
-    }
+    rt_order_sort(sorted, taskCount, rt_keys);
 
     bat1_sort_runs(sorted, taskCount, taskList);
+    /* FLICKER5 probe (after BAT1, the order drawn): the NO_ZB model tasks, under the switch wallord (3 frames, then every 60). Debug tool. */
+    if (PMDL("wallord") && gBattleState != 0) { /* the battle stage (gBattleState: BATTLE_STATE_NONE is 0) */
+        static unsigned wo_gen, wo_n;
+        if (wo_gen != pm_dbg_gen) { wo_gen = pm_dbg_gen; wo_n = 0; }
+        if (wo_n < 3u || (wo_n % 60u) == 0u) {
+            char wl[400];
+            int wp = snprintf(wl, sizeof wl, "wallord f=%x bs=%x fog=%x n=%x", (unsigned)pm_frame_count(), (unsigned)gBattleState,
+                              (unsigned)(gFogSettings->enabled != 0), (unsigned)taskCount);
+            for (i = 0; i < taskCount && wp < 300; i++) { /* p = draw position, q = queue index, d = dist, m = render mode, k = bat1 key, b = bat1 plain */
+                task = &taskList[sorted[i]];
+                if (task->appendGfx != appendGfx_model) continue;
+                const Model* wm = (const Model*)task->appendGfxArg;
+                if (wm->renderMode != RENDER_MODE_SURFACE_OPA_NO_ZB && wm->renderMode != RENDER_MODE_ALPHATEST_NO_ZB &&
+                    wm->renderMode != RENDER_MODE_SURFACE_XLU_NO_ZB && wm->renderMode != RENDER_MODE_SURFACE_OPA_NO_ZB_BEHIND) continue;
+                wp += snprintf(wl + wp, sizeof wl - wp, " p=%x q=%x d=%x m=%x k=%x b=%x", (unsigned)i, (unsigned)sorted[i], (unsigned)task->dist,
+                               (unsigned)wm->renderMode, (unsigned)bat1_key(task), (unsigned)(bat1_plain(task) != 0));
+            }
+            { extern void pm_log(const char*, ...); pm_log("%s", wl); }
+        }
+        wo_n++;
+    }
     gLastRenderTaskCount = taskCount;
     taskList = RenderTaskLists[RenderTaskListIdx];
     if (gOverrideFlags & GLOBAL_OVERRIDES_ENABLE_FLOOR_REFLECTION) {

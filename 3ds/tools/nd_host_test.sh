@@ -38,6 +38,9 @@ sh 3ds/tools/seamlint.sh || fail=1 # SEAMLINT (plan_seams.md section 4): one f32
 if sh 3ds/tools/seamlint.sh --seed > /dev/null 2>&1; then echo "FAIL seamlint: the seeded site passed"; fail=1; fi
 # SEAM2: decal depth bias math (nd_decal_test.c): the seeded far plane must fail.
 DD=build3ds/out/nd_decal_$RUN; gcc -Wall -Wextra -Werror -o $DD 3ds/tools/nd_decal_test.c -lm && $DD > /dev/null || { echo "FAIL nd_decal_test"; fail=1; }
+# FLICKER5: the render task order is one total order (3ds/src/rt_order.c); the recorded walls with equal dist must give one order. The seeded old sort must fail.
+RT=build3ds/out/rt_order_$RUN; gcc -Wall -Wextra -Werror -I 3ds/include -o $RT 3ds/tools/rt_order_test.c 3ds/src/rt_order.c && $RT > /dev/null || { echo "FAIL rt_order_test"; fail=1; }
+if $RT --seed > /dev/null 2>&1; then echo "FAIL rt_order: the seeded old sort passed"; fail=1; fi
 if SEAM_SEED=1 $DD > /dev/null 2>&1; then echo "FAIL nd_decal_test: the seeded far plane passed"; fail=1; fi
 stage checks
 # outs_hash <entry dir>: content hash of every stored file except key.txt and outs.sha1.
