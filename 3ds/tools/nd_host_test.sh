@@ -309,12 +309,13 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   stage L80
   ) > /tmp/inline.out 2>&1 & wait $! || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
   hd=$(mktemp -d /tmp/hostd.XXXXXX)
+  # PIPETEST: each unit runs by 3ds/tools/hostd_unit.sh (rc file always written, timeout rc 124); the report prints no cp error
   while read -r batch; do
-    for t in $batch; do n=$(echo "$t" | tr / _); ( s=$(date +%s); RT_LOG=/tmp/rt/$n.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ LD_PRELOAD=/tmp/rt/\$PLATFORM/rt.so ur=0; sh "$t" < /dev/null > "$hd/$n.log" 2>&1 || ur=$?; echo $ur > "$hd/$n.rc"; echo $(($(date +%s) - s)) > "$hd/$n.s" ) & done
+    for t in $batch; do n=$(echo "$t" | tr / _); sh /work/3ds/tools/hostd_unit.sh run "$t" "$hd" "$n" & done
     wait
   done < /hso/batches.txt
-  hdfail=0
-  while read -r t; do n=$(echo "$t" | tr / _); { echo "host.d: $t"; cat "$hd/$n.log"; echo "HOSTD $t $(cat "$hd/$n.s" 2>/dev/null) s"; } > "$hd/$n.sec"; cat "$hd/$n.sec"; cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; [ "$(cat "$hd/$n.rc" 2>/dev/null)" = 0 ] || { echo "host.d FAILED: $t"; hdfail=1; }; done < /hso/run_hd.txt
+  sh /work/3ds/tools/hostd_unit.sh report "$hd" /hso/run_hd.txt; hdfail=$?
+  while read -r t; do n=$(echo "$t" | tr / _); cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/ 2>/dev/null; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; done < /hso/run_hd.txt
   rm -rf "$hd"
   [ "$hdfail" = 0 ] && [ "$(cat /hso/inline.rc 2>/dev/null || echo 0)" = 0 ]
   stage L81
@@ -342,7 +343,7 @@ MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER --user "$(id -u):$(id -g)" --memor
 stage crash-page
 # PIPETEST: the pipeline tests need git, and the host image has none: they run on the host shell (3ds/tests/pipeline, KITGUARD, MERGEROW).
 stage pipeline-host
-for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3ds/tests/kitguard/run.sh"; do
+for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3ds/tests/pipeline/doctor.sh" "sh 3ds/tests/kitguard/run.sh"; do
     echo "pipeline-host: $t" >> "$TMPLOG"
     $t >> "$TMPLOG" 2>&1 || { echo "FAIL pipeline-host: $t" >> "$TMPLOG"; fail=1; }
 done

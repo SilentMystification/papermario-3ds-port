@@ -10,7 +10,7 @@
 # It commits nothing (postmerge_bg.sh moves the new runs.jsonl lines to the main folder). Exit 0 when all pass, else the step.
 # PIPETEST seams: PM_STEP_GEN, PM_STEP_PREBUILD, PM_STEP_CHECK, PM_STEP_HOST replace the command of steps 1, 2, 3 and 4 (a shell
 # command line, run with sh -c; unset: the real command). --smoke <commit>: the same four steps on stubs (3ds/tools/pm_smoke.sh),
-# in seconds: postmerge_bg.sh runs it before the long check, so a pipeline fault shows at once.
+# in seconds: postmerge_bg.sh runs it before the long check, so a pipeline fault shows at once. Smoke also runs the pipeline e2e.
 smoke=0
 if [ "${1:-}" = --smoke ]; then smoke=1; shift; fi
 cd "$(git rev-parse --show-toplevel)" || exit 9
@@ -19,6 +19,8 @@ PY=python; command -v py >/dev/null 2>&1 && PY="py -3"
 # PIPETEST: the pipeline invariants first (3ds/tools/pipe_doctor.sh): a broken one stops the check at once, in seconds (rc 6)
 echo "post_merge 0: pipe doctor"
 sh 3ds/tools/pipe_doctor.sh || exit 6
+# PIPETEST: smoke runs the pipeline e2e (3ds/tests/pipeline/run.sh, real order on a fixture repo; seconds) first: rc 5
+if [ "$smoke" = 1 ] && [ "${PM_SMOKE_E2E:-1}" = 1 ]; then echo "post_merge 0b: pipeline e2e"; sh 3ds/tests/pipeline/run.sh > build3ds/out/pm_e2e.txt 2>&1 || { tail -n 5 build3ds/out/pm_e2e.txt; exit 5; }; fi
 export PM_ROW=POSTMERGE PM_LANE=postmerge
 export PM_BUILD_CAP=${PM_BUILD_CAP:-1800} # the cold build has no ccache (FACT 540 s, MAINBIN): above the 600 s default cap
 if [ "$smoke" = 1 ]; then

@@ -5,6 +5,7 @@
 # and with a seeded fault in the tool copy (the kit step skipped; must fail). Fixture: 3ds/tests/pipetest/fixture.sh.
 # Prints "pipetest kit: N PASS, M FAIL" lines. Exit 1 on any FAIL.
 . 3ds/tests/pipetest/fixture.sh
+export PM_SMOKE_E2E=0 # the smoke step runs the e2e in a real tree (the fixture has no run.sh)
 export PIPE_DOCTOR_FREE_KB=99999999 # the disk rule is tested in doctor.sh; the fixture folder is small
 cat > "$pt_T/wt_gc_stub.sh" <<'STUB'
 #!/bin/sh

@@ -8,7 +8,9 @@
 #   hostkey  no build3ds/out/hostkey_* folder is older than 30 min without a busy marker younger than 30 min
 #   disk     free disk of the main folder is over 20 GB (PIPE_DOCTOR_FREE_KB: a seam for the host test)
 #   fail     no build3ds/out/postmerge_FAIL.txt whose commit is an ancestor of HEAD while the post-merge check of HEAD passed
+# --fix: removes the stale hostkey folders (only those) and prints DOCTOR FIXED <folder>; every other violation still fails.
 set -u
+fix=0; [ "${1:-}" = --fix ] && fix=1
 MAIN=$(cd "$(git rev-parse --git-common-dir)/.." && pwd) || exit 2
 cd "$MAIN" || exit 2
 nbad=0
@@ -33,12 +35,20 @@ fi
 # hostkey: a stale folder (no change for 30 min) with no busy marker younger than 30 min
 for d in $(ls -d build3ds/out/hostkey_*/ 2>/dev/null); do
     [ -n "$(find "$d" -maxdepth 0 -mmin +30 2>/dev/null)" ] || continue
-    [ -n "$(find "$d/busy" -mmin -30 2>/dev/null)" ] || bad "stale hostkey folder $d (over 30 min, no busy marker)" "rm -rf $d"
+    [ -n "$(find "$d/busy" -mmin -30 2>/dev/null)" ] && continue
+    if [ "$fix" = 1 ]; then rm -rf -- "$d" && echo "DOCTOR FIXED stale hostkey folder $d"; continue; fi
+    bad "stale hostkey folder $d (over 30 min, no busy marker)" "sh 3ds/tools/pipe_doctor.sh --fix (removes it)"
 done
 
-# disk: free space of the main folder, in KB, over 20 GB
-free=${PIPE_DOCTOR_FREE_KB:-$(df -Pk "$MAIN" 2>/dev/null | awk 'NR == 2 {print $4}')}
-[ -n "$free" ] && [ "$free" -gt 20971520 ] 2>/dev/null || bad "free disk ${free:-unknown} KB is at most 20 GB" "sh 3ds/tools/disk_guard.sh"
+# disk: free space of the filesystem that holds build3ds/out of the main folder (the job folder; the main folder when it is
+# missing), in KB, over 20 GB. It prints the path and the mount it measured. Seams: PIPE_DOCTOR_DF (a df command, the
+# host test's fake), PIPE_DOCTOR_FREE_KB (the free KB, skips df).
+dpath=$MAIN; [ -d "$MAIN/build3ds/out" ] && dpath=$MAIN/build3ds/out
+dline=$(${PIPE_DOCTOR_DF:-df -Pk} "$dpath" 2>/dev/null | awk 'NR == 2')
+free=${PIPE_DOCTOR_FREE_KB:-$(echo "$dline" | awk '{print $4}')}
+dmnt=$(echo "$dline" | awk '{print $6}')
+echo "doctor disk: $dpath on ${dmnt:-unknown mount}, ${free:-unknown} KB free"
+[ -n "$free" ] && [ "$free" -gt 20971520 ] 2>/dev/null || bad "free disk ${free:-unknown} KB on $dpath (mount ${dmnt:-unknown}) is at most 20 GB" "free the disk of $dpath, or run it on a repo folder with room"
 
 # fail: a FAIL file whose fix is in HEAD (its commit is an ancestor of HEAD, and the check of HEAD passed) is a leftover
 F=build3ds/out/postmerge_FAIL.txt

@@ -13,7 +13,7 @@ mkdir -p "$M/build3ds/out" && cp "$DR" "$M/3ds/tools/pipe_doctor.sh" || exit 1
 run_dr() { (cd "$M" && PIPE_DOCTOR_FREE_KB=99999999 sh 3ds/tools/pipe_doctor.sh 2>&1); }
 
 out=$(run_dr); r=$?
-[ "$r" = 0 ] && [ "$out" = "DOCTOR OK" ]; pt_check "doctor: valid tree is OK" $?
+[ "$r" = 0 ] && printf '%s\n' "$out" | grep -q "^DOCTOR OK$"; pt_check "doctor: valid tree is OK" $?
 
 # kit: the checkout is an older kit commit than the gitlink
 pt_git -C "$M/libs/ctr-devkit" checkout -q "$K1"
@@ -39,9 +39,28 @@ out=$(run_dr); r=$?
 [ "$r" = 0 ]; pt_check "doctor: busy hostkey folder is kept" $?
 rm -rf "$M/build3ds/out/hostkey_busy"
 
-# disk: free space under 20 GB
+# disk: free space under 20 GB (the seam PIPE_DOCTOR_FREE_KB, then the fake df: the path and mount it measured are printed)
 out=$(cd "$M" && PIPE_DOCTOR_FREE_KB=1000 sh 3ds/tools/pipe_doctor.sh 2>&1); r=$?
 [ "$r" = 1 ] && printf '%s\n' "$out" | grep -q "^DOCTOR FAIL free disk"; pt_check "doctor: seeded low disk fails" $?
+cat > "$pt_T/fakedf" <<'FAKE'
+#!/bin/sh
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo 'fake 100 90 1000 90% /fake/mount'
+FAKE
+out=$(cd "$M" && PIPE_DOCTOR_DF="sh $pt_T/fakedf" sh 3ds/tools/pipe_doctor.sh 2>&1); r=$?
+[ "$r" = 1 ] && printf '%s\n' "$out" | grep -q "^DOCTOR FAIL free disk .*(mount /fake/mount)"; pt_check "doctor: fake df (1000 KB free on /fake/mount) fails, names the mount" $?
+cat > "$pt_T/fakedf2" <<'FAKE'
+#!/bin/sh
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo 'fake 100 10 99999999 10% /big/mount'
+FAKE
+out=$(cd "$M" && PIPE_DOCTOR_DF="sh $pt_T/fakedf2" sh 3ds/tools/pipe_doctor.sh 2>&1); r=$?
+[ "$r" = 0 ] && printf '%s\n' "$out" | grep -q "^doctor disk: .* on /big/mount"; pt_check "doctor: fake df with room is OK and prints the measured mount" $?
+
+# --fix: a stale hostkey folder is removed; a busy one is kept
+mkdir -p "$M/build3ds/out/hostkey_fix" && touch -d "2 hours ago" "$M/build3ds/out/hostkey_fix"
+(cd "$M" && PIPE_DOCTOR_FREE_KB=99999999 sh 3ds/tools/pipe_doctor.sh --fix > "$pt_T/fixout" 2>&1); r=$?
+[ "$r" = 0 ] && [ ! -d "$M/build3ds/out/hostkey_fix" ] && grep -q "^DOCTOR FIXED stale hostkey folder build3ds/out/hostkey_fix/" "$pt_T/fixout"; pt_check "doctor: --fix removes a stale hostkey folder and rc 0" $?
 
 # fail: a FAIL file of an older commit that HEAD fixes (HEAD passed) is a leftover; a FAIL file of HEAD itself is not
 H=$(pt_git -C "$M" rev-parse HEAD); sH=$(pt_git -C "$M" rev-parse --short HEAD); P=$(pt_git -C "$M" rev-parse HEAD~1)
