@@ -26,6 +26,8 @@ Orchestrator: read docs/handoff/orchestrator_rules.md at the start and after eve
    each link in the hand-back (switch, sink, tool, proof line). Read the real command in the code, never its echo line.
    PUSH (orchestrator, on the user's word only): docs/handoff/push_runbook.md is the one source. `powershell -NoProfile -File 3ds/go.ps1 push <o|n> -ip <addr> -NoBuild -Seconds 75`. No broadcast probe
    (it fails on this PC). The user's word that the console is ready is fact. A probe or send failure is not a console state: read the log. Coders never touch the console.
+   CONSOLE DEBUG MODE: installing a build on the console (push) needs the user's word each time. While the user says the console is available for debugging, the orchestrator uses it freely
+   through ctr-devkit (`python3 3ds/tools/devlink.py <ip> ...`: ping, queue, loop, files, log, report, debug, supervisor, luma-dumps, restart, launch) for tests and diagnosis, with no further ask. The mode ends when the user says so.
 4. TOOL FAULTS STOP THE GATE: a base run that fails or hangs, an abnormal exit, a stale build, a shot copy failure, two runs
    that disagree. Hand back the exact output. Never skip a scene, change the base or reset the budget to pass. A base comes
    only from `bench.py base`: two equal runs, or a copy the tool makes (same inputs; or adopted at a merge from a byte-equal
