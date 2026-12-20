@@ -147,13 +147,13 @@ tk_run() {
     gc_put texkey "$(cat $OUT/tk_key.txt)" texkey_patch.h:3ds/include/texkey_patch.h || true
 }
 
-# HC4f1: the shape converter (3ds/tools/nd_shape_conv.c, host C) writes one .nds/.dlc/.seam set per *_shape asset; yay0_test
+# HC4f1: the shape converter (3ds/tools/nd_shape_conv_main.c,3ds/src/nd_shape_conv.c, host C) writes one .nds/.dlc/.seam set per *_shape asset; yay0_test
 # checks the Yay0 decoder on every asset first. BUILDO: the outputs live in the docker volume pm3ds-shape, one folder per key
 # (/sh/<key sha1>/ with key.txt, out.sha1, f/); the build container copies the folder into the romfs of its workspace.
 # The key: the command, the host image, the ROM and the content id of every file the two compiles can read (3ds/tools/inc_scan.py:
 # the sources and every header an include line names, in all -I folders). A header the converter does not include does not miss.
-SH_CMD='gcc -m32 -O2 -Wall -I /w/3ds/include -o /tmp/yay0_test /w/3ds/tools/yay0_test.c /w/3ds/src/nd_yay0.c && /tmp/yay0_test /ar && gcc -m32 -O2 -Wall -msse2 -mfpmath=sse -ffp-contract=off -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I /w/include -I /w/3ds/include -I /w/3ds/stub_include -o /tmp/nd_shape_conv /w/3ds/tools/nd_shape_conv.c /w/3ds/src/nd_seam.c /w/3ds/src/nd_dlc.c && /tmp/nd_shape_conv /ar /out'
-SH_GROUPS="-I 3ds/include 3ds/tools/yay0_test.c,3ds/src/nd_yay0.c|-I include,3ds/include,3ds/stub_include 3ds/tools/nd_shape_conv.c,3ds/src/nd_seam.c,3ds/src/nd_dlc.c"
+SH_CMD='gcc -m32 -O2 -Wall -I /w/3ds/include -o /tmp/yay0_test /w/3ds/tools/yay0_test.c /w/3ds/src/nd_yay0.c && /tmp/yay0_test /ar && gcc -m32 -O2 -Wall -msse2 -mfpmath=sse -ffp-contract=off -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I /w/include -I /w/3ds/include -I /w/3ds/stub_include -o /tmp/nd_shape_conv /w/3ds/tools/nd_shape_conv_main.c /w/3ds/src/nd_shape_conv.c /w/3ds/src/nd_seam.c /w/3ds/src/nd_dlc.c && /tmp/nd_shape_conv /ar /out'
+SH_GROUPS="-I 3ds/include 3ds/tools/yay0_test.c,3ds/src/nd_yay0.c|-I include,3ds/include,3ds/stub_include 3ds/tools/nd_shape_conv_main.c,3ds/src/nd_shape_conv.c,3ds/src/nd_seam.c,3ds/src/nd_dlc.c"
 SHVOL=pm3ds-shape
 [ "$CACHE" = off ] && SHVOL=pm3ds-shape-cold$$
 # sh_run: makes the entry in the shape volume (temp folder, one mv). PM_CACHE=check compares with the entry of the key (exit 5 = differs).

@@ -1,5 +1,5 @@
 /* nd_op.h: the typed op helpers of the host compiles. The unit ids are ND_FS_ (nd_fs.h, HC4); core 0 runs them by id (nd_set.c nd_unit_same, nd_unit_apply).
- * This file keeps the unit helpers (ND_FS_W0, ND_OP_*, the field macros) and the word translator is 3ds/tools/nd_x.h (ND_X0, ND_X1; IMGFX2, host only). */
+ * This file keeps the unit helpers (ND_FS_W0, ND_OP_*, the field macros) and the word translator is 3ds/include/nd_x.h (ND_X0, ND_X1; IMGFX2, host only). */
 #ifndef ND_OP_H
 #define ND_OP_H
 #include <stdint.h>
