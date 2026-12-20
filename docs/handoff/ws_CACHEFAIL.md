@@ -1,0 +1,6 @@
+# ws_CACHEFAIL: post-merge CACHECHECK FAIL blocks every merge
+
+Worktree: `sh 3ds/tools/wt_new.sh CACHEFAIL main`. Haiku coder. This blocks all merges (merge_row refuses while build3ds/out/postmerge_FAIL.txt exists). Top priority.
+FACT: postmerge on 84ffb66300 (KITKEY fix) ended rc 3 at step 3: `CACHECHECK FAIL basebin 84ffb6630: a cold build differs from the entry (build.sh exit 0), entry removed` (build3ds/out/post_merge_84ffb66300.txt line 163; FAIL file build3ds/out/postmerge_FAIL.txt).
+FACT: the kit gitlink in that commit is 3e4aa8feb5 (module store in main). Earlier post-merge runs on main without kit changes passed.
+Task: read the cachecheck code (postmerge_bg.sh step 3, bench.py base --prebuild / cachecheck) and find to a file, line and value what differs between the cold build and the cached basebin entry (compare the two pm_3ds.3dsx or the build key inputs: build_key.py hash of the kit tree via module_git, build id or timestamp embedded, git describe, kit hash). Fix the cause. Test: two cold builds of the same commit give an equal key and equal binary on the check path; add a host or shell test for the cause. Then run `sh 3ds/tools/postmerge_bg.sh --queue --full <your branch tip>` and report the result. Do not edit the FAIL file by hand. Hand back once with the cause and the post-merge result; delete this page in the commit.
