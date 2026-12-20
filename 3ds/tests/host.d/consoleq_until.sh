@@ -5,7 +5,7 @@ set -u
 Q=libs/ctr-devkit/devupdate/queue.c
 S=3ds/tests/consoleq_entry_previous.log
 U='shot \d+ frame 280\b'
-[ -f "$Q" ] && [ -f "$S" ] || { echo "consoleq_until: skipped (no libs/ctr-devkit checkout or $S)"; exit 0; }
+[ -f "$Q" ] && [ -f "$S" ] || { echo "consoleq_until: missing $Q or $S"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 awk '/A small regular-expression matcher/{on=1} /^static uint64_t now_ms/{on=0} on' "$Q" > "$T/re.inc"
 [ -s "$T/re.inc" ] || { echo "consoleq_until: matcher not found in $Q"; exit 1; }
