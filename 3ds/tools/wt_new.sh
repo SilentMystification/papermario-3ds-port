@@ -13,7 +13,15 @@ mkdir -p build3ds/wt
 git worktree add "build3ds/wt/$row" -b "$row" "$from"
 W="$MAIN/build3ds/wt/$row"
 touch "$W/.wt_keep"
-git -C "$W" -c protocol.file.allow=always submodule update --init libs/ctr-devkit
+# KITGUARD: when the gitlink of <from> is not a commit of main's submodule store, the update fails. Fall back to the
+# commit main has checked out (the base gitlink of main); the worktree submodule gets it and the fallback is printed.
+sub=libs/ctr-devkit
+if ! git -C "$W" -c protocol.file.allow=always submodule update --init "$sub"; then
+    fb=$(git -C "$MAIN/$sub" rev-parse HEAD 2>/dev/null) || { echo "wt_new: refused: main has no checked-out commit for $sub" >&2; exit 2; }
+    if [ ! -e "$W/$sub/.git" ]; then echo "wt_new: refused: submodule $sub is not cloned in $W" >&2; exit 2; fi
+    echo "wt_new: WARN submodule $sub gitlink of $from is not in main's store; using base commit $fb"
+    git -C "$W/$sub" -c advice.detachedHead=false checkout -q "$fb" || { echo "wt_new: refused: base commit $fb not in $W/$sub" >&2; exit 2; }
+fi
 # Agents write their tool output here (build3ds/out): it goes away with the worktree.
 mkdir -p "$W/build3ds/out"
 # GENFILES: git-ignored outputs of build.sh (GEN_FILES and the map_restore files). Copy each one the main worktree has.
