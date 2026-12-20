@@ -52,7 +52,7 @@ IMG_ID=$(docker image inspect -f '{{.Id}}' pm3ds-host:1 2>/dev/null || echo none
 SELF=$(sha1sum 3ds/tools/nd_host_test.sh | cut -d' ' -f1)
 # VOLHOST: HOST_IN is every file a host test reads (gtin.sh reads 3ds/build.sh, captool.sh 3ds/push_3ds.sh, maplag.sh
 # 3ds/CMakeLists.txt). It is the key list and the tar list. The asset files are AHASH (asset_manifest).
-HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c"
+HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c"
 HOST_AV='mkdir -p /work/ver/us; tar -xf - -C /work; (cd /a/c && sha1sum -c --status out.sha1) || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }; ln -s /a/c/assets /work/assets; ln -s /a/c/ver/us/build /work/ver/us/build'
 OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT
 ASSET_BASE=$AR; ASSET_DIRS="assets/us ver/us/build"; IMG=pm3ds-host:1
@@ -223,6 +223,7 @@ __attribute__((weak)) void nd_oml_run(const uint32_t* q) { (void)q; } __attribut
   python3 3ds/tools/asset_census.py --selftest || { echo "FAIL asset_census selftest"; fail=1; }
   python3 3ds/tools/rom_pack.py --selftest || { echo "FAIL rom_pack selftest"; fail=1; }
   sh 3ds/package.sh --selftest || { echo "FAIL package selftest"; fail=1; }
+  python3 3ds/tools/rsf_check.py || { echo "FAIL rsf_check (CIA header specs, PM_HEADER)"; fail=1; }
   stage L30
   FP="-msse2 -mfpmath=sse -ffp-contract=off"
   gcc -m32 -Wall -Wextra -Werror $FP -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndseam 3ds/tools/nd_seam_test.c 3ds/src/nd_mtx.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c -lm

@@ -317,6 +317,8 @@ def build_key(lines, env):
         t.append("rompak 1 %s" % env["ROMSHA"])
     if E.get("PM_NOASSET") == "1":  # S4: the lite build has zero stubs for the ROM arrays (romfill_tab.c is in the code ids)
         t.append("noasset 1")
+    if E.get("PM_HEADER") == "o3ds":  # PM_HEADER: the o3ds CIA is another output (n3ds keys stay as they were)
+        t.append("header o3ds")
     return sha1b(("\n".join(t) + "\n").encode("utf-8", "surrogateescape"))
 
 
