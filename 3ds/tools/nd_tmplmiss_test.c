@@ -40,6 +40,10 @@ static void mk(NdTmplKey* k, uint32_t w0, uint32_t w1, int atest, int dblend, in
     k->dblend = (uint8_t)dblend;
 }
 
+unsigned nd_dec_misses(void);
+void nd_comb_core(const NdCombIn* in, unsigned vprim, int mode5_prev, NdCombOut* out);
+void nd_comb_tst(uint32_t w0, uint32_t w1, int use_t1, int box_folded, uint32_t t[16]);
+
 int main(void) {
     Gfx kg = gsDPSetCombineLERP(TEXEL0, 0, TEXEL0, 0, 0, 0, 0, TEXEL0, ENVIRONMENT, PRIMITIVE, COMBINED, PRIMITIVE, COMBINED, 0, PRIMITIVE, 0);
     unsigned m0, m1, i, id[NK + 2];
@@ -66,6 +70,27 @@ int main(void) {
     printf("dblend 0 after dblend 1: misses %u\n", nd_tmpl_misses() - m0);
     /* (3) dblend without combine 8: the same template as dblend 0 */
     if (id[NK] != id[NK + 1]) { printf("FAIL dblend on a non combine 8 key is a new template\n"); bad++; }
+    /* (4) the decision table: dither and plain draws of one combine alternate; the second pass builds no decision */
+    {
+        NdCombIn in[2];
+        NdCombOut o[2];
+        unsigned d0, d1;
+        for (i = 0; i < 2; i++) {
+            memset(&in[i], 0, sizeof in[i]);
+            in[i].w0 = kg.words.w0; in[i].w1 = kg.words.w1; in[i].omode_h = G_CYC_2CYCLE; in[i].comb_set = 1; in[i].tex_on = 1;
+            in[i].prim = 0x80402010u; in[i].env = 0x00ff7f3fu; in[i].prim_lo8 = 0x40u; in[i].dblend = (int)i;
+            nd_comb_tst(in[i].w0, in[i].w1, 0, 0, in[i].tst);
+        }
+        d0 = nd_dec_misses();
+        for (int r = 0; r < 4; r++) for (i = 0; i < 2; i++) nd_comb_core(&in[i], 0u, 0, &o[i]);
+        d1 = nd_dec_misses();
+        printf("decisions pass 1: built %u\n", d1 - d0);
+        d0 = nd_dec_misses();
+        for (int r = 0; r < 4; r++) for (i = 0; i < 2; i++) { NdCombOut x; nd_comb_core(&in[i], 0u, 0, &x); if (x.dblend != o[i].dblend || x.use != o[i].use || x.plan_on != o[i].plan_on) { printf("FAIL decision %u differs on repeat\n", i); bad++; } }
+        d1 = nd_dec_misses();
+        printf("decisions pass 2: built %u\n", d1 - d0);
+        if (d1 != d0) { printf("FAIL decision pass 2 built %u\n", d1 - d0); bad++; }
+    }
     printf("nd_tmplmiss bad %d\n", bad);
     return bad ? 1 : 0;
 }

@@ -167,19 +167,22 @@ static void dc_eval(const unsigned s[2][8], int two, const DcIn* in, float prlod
 }
 
 /* NDR0D: one decision table per core. A full table replaces the oldest entry (a decision is recomputed in microseconds). */
-typedef struct { Dec* dec; int cap, n, next; unsigned last; } DecTab;
+typedef struct { Dec* dec; int cap, n, next; unsigned last, prev; } DecTab; /* KAMEKLAG: last, prev: the two most recent hits (a dither draw and a plain draw of one combine alternate) */
 static Dec dec0[128], dec1[64];
-static DecTab dt0 = { dec0, 128, 0, 0, 0 }, dt1 = { dec1, 64, 0, 0, 0 };
+static DecTab dt0 = { dec0, 128, 0, 0, 0, 0 }, dt1 = { dec1, 64, 0, 0, 0, 0 };
 
 /* the 24 random inputs of the decision: a fixed seed per decision, so the choice is repeatable (the seed is the caller's) */
 static float lcg_f(unsigned* s) { *s = *s * 1664525u + 1013904223u; return (float)((*s >> 8) & 0xffff) / 65535.f; }
 
+static unsigned dc_miss_n; /* KAMEKLAG: decisions built (new keys) */
+unsigned nd_dec_misses(void) { return dc_miss_n; }
 float nd_dec_ep_dblend; /* KAMEK2: largest plan error (dc_new ep) over the decisions with dblend */
 static Dec* dc_new(DecTab* tb, const NdCombIn* c, int two, unsigned key, unsigned vprim, int own_k4) {
     Dec* d;
     if (tb->n < tb->cap) d = &tb->dec[tb->n++];
     else { d = &tb->dec[tb->next]; if (++tb->next == tb->cap) tb->next = 0; }
     unsigned s[2][8];
+    dc_miss_n++;
     float plod_f = (float)(uint8_t)c->prim_lo8 / 255.f;
     memset(d, 0, sizeof *d);
     d->key = key;
@@ -226,8 +229,9 @@ static Dec* dc_pick(DecTab* tb, const NdCombIn* c, int two, unsigned vprim, int 
     for (i = 0; i < sizeof parts / sizeof parts[0]; i++) key = (key ^ parts[i]) * 16777619u;
     {
         if (tb->last < (unsigned)tb->n && tb->dec[tb->last].key == key) return &tb->dec[tb->last];
+        if (tb->prev < (unsigned)tb->n && tb->dec[tb->prev].key == key) { unsigned t = tb->last; tb->last = tb->prev; tb->prev = t; return &tb->dec[tb->last]; } /* KAMEKLAG: the second hit slot, no scan */
         for (i = 0; i < (unsigned)tb->n; i++)
-            if (tb->dec[i].key == key) { tb->last = i; return &tb->dec[i]; }
+            if (tb->dec[i].key == key) { tb->prev = tb->last; tb->last = i; return &tb->dec[i]; }
     }
     return dc_new(tb, c, two, key, vprim, own_k4); /* HCCUT4: the miss part (a new combine key) is cold */
 }

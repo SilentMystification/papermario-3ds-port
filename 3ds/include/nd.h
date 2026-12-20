@@ -518,6 +518,7 @@ typedef struct NdCombOut {
 void nd_comb_dec(const NdCombIn* in, NdCombOut* out);
 /* NPSO2 (nd_decide.c, no walker global): the combine decision on explicit inputs; plan not coloured. mode5_prev: the value kept when leg 4 returns first. */
 void nd_comb_core(const NdCombIn* in, unsigned vprim, int mode5_prev, NdCombOut* out);
+unsigned nd_dec_misses(void); /* KAMEKLAG: decisions built since start (a repeat of the same inputs adds 0) */
 /* NDR0D (nd_decide.c): nd_comb_core on core 1 with its own decision table and K4 (nd_snap.c). */
 void nd_comb_core1(const NdCombIn* in, unsigned vprim, int mode5_prev, NdCombOut* out);
 int nd_const_rgb(const NdCombIn* c, unsigned* out);
