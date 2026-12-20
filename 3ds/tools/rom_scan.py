@@ -183,6 +183,156 @@ def report(rom, ranges, target, elf_path, out_path, top=40):
     return count
 
 
+NZ_MIN = 16  # a window with fewer nonzero bytes is a chance hit (sparse data), ignored and counted
+
+
+def nonzero(w):
+    return sum(1 for x in w if x)
+
+
+def map_inputs(map_path):
+    """Sorted (vaddr, size, object) of every input section of the link map (the object is the .o path)."""
+    import re
+    import bisect  # noqa: F401
+    with open(map_path, "r", errors="replace") as f:
+        text = f.read()
+    rows = []
+    for m in re.finditer(r"^ (\.\S+)\s*\n?\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(\S+\.o)\s*$", text, re.M):
+        a, sz = int(m.group(2), 16), int(m.group(3), 16)
+        if sz:
+            rows.append((a, sz, m.group(4)))
+    rows.sort()
+    return rows
+
+
+def committed_files(root):
+    """The set of files git tracks (repo-relative, forward slashes)."""
+    import subprocess
+    out = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True, check=True).stdout
+    return set(out.split("\n"))
+
+
+ALLOWED_DIRS = ("src/", "3ds/src/", "include/")
+OBJ_PREFIX = "CMakeFiles/pm_3ds.dir/src/"
+
+
+def source_of(obj, committed):
+    """The committed source file of an object: stem + .c under src/, 3ds/src/ (the object path of the CMake build).
+    None when no committed file matches (generated, build folder, library)."""
+    if not obj.startswith(OBJ_PREFIX) or not obj.endswith(".o"):
+        return None
+    stem = obj[len(OBJ_PREFIX):-2]
+    for cand in (stem + ".c", "3ds/src/" + stem + ".c"):
+        if cand in committed:
+            return cand
+    return None
+
+
+def decide(nz, obj, committed):
+    """Class of one matched window: 'ignored' (chance hit), 'allowed_source' (its ELF symbol is in a committed source
+    object), or 'unattributed' (a FAIL). obj is the input-section object of the ELF copy, None when there is no copy."""
+    if nz < NZ_MIN:
+        return "ignored"
+    if obj is None:
+        return "unattributed"
+    return "allowed_source" if source_of(obj, committed) else "unattributed"
+
+
+def gate_scan(rom, ranges, target, elf_path, map_path, committed, out_path, top=40):
+    """The gate of S9. Classes of the target offsets whose window is in the ROM asset ranges:
+    ignored (fewer than NZ_MIN nonzero bytes), allowed_source (the ELF symbol's object is a committed src/, 3ds/src/ or include/
+    source), unattributed (no ELF copy, no object, or an object whose source is not committed: a FAIL).
+    Returns (counts dict, unattributed list of (offset, reason))."""
+    import bisect
+    count, distinct, skipped, nw, offs, matched = scan_full(rom, ranges, target)
+    with open(elf_path, "rb") as f:
+        elf = f.read()
+    minfo = map_inputs(map_path)
+    starts = [a for a, _s, _o in minfo]
+    where = {}
+    for w in matched:
+        pos = elf.find(w)
+        where[w] = pos
+    counts = {"ignored": 0, "allowed_source": 0, "unattributed": 0}
+    groups = {}
+    fails = []
+    for i in offs:
+        w = bytes(target[i:i + WIN])
+        pos = where.get(w, -1)
+        obj = None
+        if pos >= 0:
+            va = elf_vaddr(elf_path, pos)
+            k = bisect.bisect_right(starts, va) - 1
+            if k >= 0 and va < minfo[k][0] + minfo[k][1]:
+                obj = minfo[k][2]
+        cls = decide(nonzero(w), obj, committed)
+        counts[cls] += 1
+        if cls == "unattributed":
+            why = "no ELF copy" if pos < 0 else ("no input section" if obj is None else "no committed source for %s" % obj)
+            if nonzero(w) >= NZ_MIN:
+                fails.append((i, why))
+        elif cls == "allowed_source":
+            src = source_of(obj, committed)
+            groups[src] = groups.get(src, 0) + 1
+    with open(out_path, "w") as f:
+        for i, why in fails:
+            f.write("3dsx %08x %s\n" % (i, why))
+    print("rom_gate: %s ignored %d (nonzero < %d), allowed_source %d, unattributed %d (distinct %d, windows %d)"
+          % (elf_path, counts["ignored"], NZ_MIN, counts["allowed_source"], counts["unattributed"], distinct, count))
+    for src, n in sorted(groups.items(), key=lambda t: -t[1])[:top]:
+        print("  allowed %6d  %s" % (n, src))
+    return counts, fails
+
+
+def elf_vaddr(elf_path, pos):
+    """Virtual address of an ELF file offset (readelf section table)."""
+    for name, off, size, va in _SECS.get(elf_path, []):
+        if off <= pos < off + size:
+            return va + (pos - off)
+    if elf_path not in _SECS:
+        _SECS[elf_path] = elf_sections(elf_path)
+        return elf_vaddr(elf_path, pos)
+    return -1
+
+
+_SECS = {}
+
+
+def gate_selftest():
+    """Gate rules on seeded inputs: a window copied into a non-source object fails; one in a committed source object
+    passes; a window with 10 nonzero bytes is ignored; the link map parses both line layouts."""
+    import tempfile
+    bad = 0
+    committed = {"src/world/x/y.c", "3ds/src/pm_ok.c", "include/z.h"}
+    w64 = 64
+    if decide(w64, "CMakeFiles/pm_3ds.dir/src/nd_gen_tab.o", committed) != "unattributed":
+        print("FAIL rom_scan gate selftest: window in a non-committed object passed"); bad += 1
+    if decide(w64, None, committed) != "unattributed":
+        print("FAIL rom_scan gate selftest: window with no symbol passed"); bad += 1
+    if decide(w64, "CMakeFiles/pm_3ds.dir/src/src/world/x/y.o", committed) != "allowed_source":
+        print("FAIL rom_scan gate selftest: window in a committed src object failed"); bad += 1
+    if decide(w64, "CMakeFiles/pm_3ds.dir/src/pm_ok.o", committed) != "allowed_source":
+        print("FAIL rom_scan gate selftest: window in a committed 3ds/src object failed"); bad += 1
+    if decide(10, None, committed) != "ignored" or decide(15, "CMakeFiles/pm_3ds.dir/src/nd_gen_tab.o", committed) != "ignored":
+        print("FAIL rom_scan gate selftest: a window below 16 nonzero bytes not ignored"); bad += 1
+    if decide(16, None, committed) != "unattributed":
+        print("FAIL rom_scan gate selftest: 16 nonzero bytes with no symbol not a fail"); bad += 1
+    if source_of("CMakeFiles/pm_3ds.dir/src/src/world/x/y.o", committed | {"src/world/x/y.c"}) != "src/world/x/y.c":
+        print("FAIL rom_scan gate selftest: source_of"); bad += 1
+    txt = (" .data.a          0x00100000      0x40 CMakeFiles/pm_3ds.dir/src/src/world/x/y.o\n"
+           " .rodata.long_name_here\n"
+           "                0x00200000      0x80 CMakeFiles/pm_3ds.dir/src/nd_gen_tab.o\n"
+           " .text.none    0x00300000      0x0 CMakeFiles/pm_3ds.dir/src/zero.o\n")
+    with tempfile.TemporaryDirectory() as tmp:
+        mp = os.path.join(tmp, "m.map")
+        with open(mp, "w") as f:
+            f.write(txt)
+        rows = map_inputs(mp)
+    if [(a, n, o.split("/")[-1]) for a, n, o in rows] != [(0x100000, 0x40, "y.o"), (0x200000, 0x80, "nd_gen_tab.o")]:
+        print("FAIL rom_scan gate selftest: map parse %s" % (rows,)); bad += 1
+    return bad
+
+
 def selftest():
     bad = 0
     rng = random.Random(11)
@@ -218,6 +368,7 @@ def selftest():
         print("FAIL rom_scan selftest: range past the ROM end accepted"); bad += 1
     except ValueError:
         pass
+    bad += gate_selftest()
     print("rom_scan selftest: windows %d, seeded count %d, second copy %d, bad %d" % (nw, c, c2, bad))
     return 1 if bad else 0
 
@@ -231,6 +382,8 @@ def main(argv):
     ap.add_argument("--report", action="store_true", help="per match: ROM offset, 3dsx offset, ELF section and symbol; groups by symbol")
     ap.add_argument("--elf", default="", help="the .elf of the build (report mode)")
     ap.add_argument("--out", default="", help="report lines file (report mode)")
+    ap.add_argument("--gate", action="store_true", help="S9 gate: unattributed matches fail (exit 1)")
+    ap.add_argument("--map", default="", help="the link map of the build (gate mode)")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args(argv)
     if a.selftest:
@@ -241,6 +394,14 @@ def main(argv):
     with open(a.rom, "rb") as f:
         rom = f.read()
     ranges = asset_ranges(a.root)
+    if a.gate:
+        if not a.elf or not a.map or not a.out or len(a.files) != 1:
+            print("rom_scan: --gate needs --elf, --map, --out and one file", file=sys.stderr)
+            return 2
+        with open(a.files[0], "rb") as f:
+            target = f.read()
+        counts, fails = gate_scan(rom, ranges, target, a.elf, a.map, committed_files(a.root), a.out)
+        return 0 if counts["unattributed"] == 0 else 1
     if a.report:
         if not a.elf or not a.out or len(a.files) != 1:
             print("rom_scan: --report needs --elf, --out and one file", file=sys.stderr)
