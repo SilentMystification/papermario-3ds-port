@@ -13,5 +13,18 @@ bad=$(python3 "$C" parse "$T/seed.log"); rc=$?
 [ "$rc" != 0 ] || { echo "consoleq: seeded fault passed: $bad"; exit 1; }
 case "$bad" in *"until=0"*) ;; *) echo "consoleq: seeded fault gave wrong line: $bad"; exit 1;; esac
 python3 "$C" manifest --scenario mim01_ring_det --out "$T/m.json" >/dev/null || { echo "consoleq: manifest failed"; exit 1; }
-python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['entries'][0]; assert e['timeout_s']==30 and e['collect']==['latest.log'] and e['until'].startswith('shot'), e" "$T/m.json" || { echo "consoleq: manifest fields wrong"; exit 1; }
+python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['entries'][0]; assert e['timeout_s']==90 and e['collect']==[] and e['until'].startswith('shot'), e" "$T/m.json" || { echo "consoleq: manifest fields wrong"; exit 1; }
+# the manifest keys are the kit's queue schema (libs/ctr-devkit devupdate.py QUEUE_FIELDS, load_manifest, queue_lines)
+python3 -I -c "
+import importlib.util, json, sys
+sp = importlib.util.spec_from_file_location('dk', 'libs/ctr-devkit/devupdate/devupdate.py')
+dk = importlib.util.module_from_spec(sp); sp.loader.exec_module(dk)
+doc = json.load(open(sys.argv[1]))
+e = doc['entries'][0]
+assert set(e) <= set(dk.QUEUE_FIELDS) | {'name', 'switches', 'until', 'frames', 'timeout_s', 'collect'}, sorted(e)
+text, up = dk.queue_lines(doc['entries'])
+f = text.rstrip('\n').split('\t')
+assert len(f) == 7 and f[0] == 'mim01_ring_det' and 'loglevel=debug' in f[1] and f[3].startswith('shot') and f[5] == '90' and f[6] == '', f
+assert up == {}
+" "$T/m.json" || { echo "consoleq: manifest does not match the kit queue schema"; exit 1; }
 echo "consoleq ok"

@@ -5,11 +5,14 @@ except `run` without --dry-run, which the orchestrator calls.
   consoleq.py manifest [--scenario NAME] [--out PATH]
       Writes the queue manifest (devupdate queue JSON) for one scenario of 3ds/tools/azt_scenarios.json (read only).
       switches = the scenario's "debug" field (the same string bench.py passes with -d), until = its "until",
-      timeout_s = its "cap", collect = ["latest.log"]. No padfile, no shots field (the debug string has them).
+      timeout_s = its "cap" + BOOT_S (the entry timeout counts from process start, boot included), collect = [] (the kit's
+      collect reads only the queue folder, so latest.log never arrives: the log is fetched with files get, see run).
+      No padfile, no shots field (the debug string has them).
   consoleq.py run IP [--scenario NAME] [--manifest PATH] [--dry-run]
       Steps: devlink queue add, devlink queue start. Prints each exact command first.
       --dry-run: prints the manifest and the commands, runs nothing.
-      Then the orchestrator polls `queue status` until state=done and runs the pull command printed at the end.
+      Then the orchestrator polls `queue status` until state=done, waits BOOT_S/4 s (the relaunch after the last entry
+      rotates log.txt to log.old), and runs the two commands printed at the end: queue pull, then files get @/previous.log.
   consoleq.py parse LOG [--scenario NAME]
       One result line from a collected latest.log: until seen, the last logstat frame time (work and wall ms per frame),
       the last PG0 flush line (calls N). Exit 0 only when the until line and a logstat line are both found.
@@ -25,6 +28,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SCEN = os.path.join(ROOT, "3ds", "tools", "azt_scenarios.json")
 DEVLINK = os.path.join(ROOT, "3ds", "tools", "devlink.py")
 DEFAULT_SCEN = "mim01_ring_det"
+BOOT_S = 60  # GUESS: seconds for the title to boot before the entry starts its until count (the entry timeout counts from process start)
 LOGSTAT_RE = re.compile(r"logstat frames (\d+) work ([\d.]+) ms wall ([\d.]+) ms")
 PG0_RE = re.compile(r"PG0 flush per frame [\d.]+ \(empty [\d.]+\), rects \d+ consecutive \d+, calls (\d+),")
 
@@ -47,7 +51,7 @@ def build_manifest(name):
         raise SystemExit("consoleq: scenario %s until has groups or counts (the console matcher is small)" % name)
     re.compile(until)
     entry = {"name": name, "switches": str(s.get("debug", "")).strip(), "until": until, "frames": 0,
-             "timeout_s": int(s.get("cap") or 30), "collect": ["latest.log"]}
+             "timeout_s": int(s.get("cap") or 30) + BOOT_S, "collect": []}
     if "\t" in entry["switches"] or "\n" in entry["switches"]:
         raise SystemExit("consoleq: scenario %s debug has a tab or newline" % name)
     return {"defaults": {}, "entries": [entry]}
@@ -86,6 +90,8 @@ def cmd_run(a):
                 return rc
     dest = os.path.join(ROOT, "build3ds", "out", "consoleq", "pull_" + a.scenario)
     print("consoleq: after queue status state=done, pull: " + " ".join(base + ["queue", "pull", dest]), flush=True)
+    print("consoleq: then wait %d s, then the entry log (the boot after the entry moved it to previous.log): %s"
+          % (BOOT_S // 4, " ".join(base + ["files", "get", "@/previous.log", "-o", os.path.join(dest, "previous.log")])), flush=True)
     return 0
 
 
