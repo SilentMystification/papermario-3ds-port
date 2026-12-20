@@ -45,6 +45,9 @@ RT=build3ds/out/rt_order_$RUN; gcc -Wall -Wextra -Werror -I 3ds/include -o $RT 3
 if $RT --seed1 > /dev/null 2>&1; then echo "FAIL rt_order: seed1 passed"; fail=1; fi
 if $RT --seed2 > /dev/null 2>&1; then echo "FAIL rt_order: seed2 passed"; fail=1; fi
 if SEAM_SEED=1 $DD > /dev/null 2>&1; then echo "FAIL nd_decal_test: the seeded far plane passed"; fail=1; fi
+# ASSETS5 S5: the shape base rule (3ds/include/pm_shape_pick.h): data first when the manifest is current; stale falls back to romfs or setup.
+PT=build3ds/out/pm_shape_pick_$RUN; gcc -Wall -Wextra -Werror -I 3ds/include -o $PT 3ds/tools/pm_shape_pick_test.c && $PT > /dev/null || { echo "FAIL pm_shape_pick_test"; fail=1; }
+if $PT --seed > /dev/null 2>&1; then echo "FAIL pm_shape_pick_test: the seeded rule passed"; fail=1; fi
 stage checks
 # outs_hash <entry dir>: content hash of every stored file except key.txt and outs.sha1.
 outs_hash() { (cd "$1" && find . -type f ! -name key.txt ! -name outs.sha1 | LC_ALL=C sort | xargs -r sha1sum) | sha1sum | cut -d' ' -f1; }
