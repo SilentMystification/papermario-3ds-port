@@ -1,0 +1,3 @@
+# ws_ORDER2: remaining walker reads in pm_gbi_gv_at
+ORDER1 (merged) tests nd_gv_params only. It does not reach pm_gbi_gv_at (nd_geom.c), which still reads walker state: lt, lt_n, nd_bo, cur_plan, comb_mode5, plan_active, vp_sx (gc->fogmix already on the record, FOGMIX1). Each such read is a state-leak class fault (the forest black cause).
+Work: 1) list each walker read in pm_gbi_gv_at and nd_model_set.c with file:line and who sets it. 2) For each, move the value onto NdGvC/the record (set by the caller from the record), as FOGMIX1 did. 3) Extend nd_order_test (or a new test) to cover pm_gbi_gv_at through the record only; seeded fault: one read back on a walker global must fail. Keep ARM11 cost low. Worktree ORDER2. No Azahar run. Delete this page in the final commit.
