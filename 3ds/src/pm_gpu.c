@@ -5024,7 +5024,17 @@ int pm_gpu_spr_build(const uint32_t* rec, NdDraw* n, NdMState* st, float pal0[16
     const uint32_t geo = (sw_geo & mode.gand) | mode.gor;
     NdGvP gv;
     { extern int plan_active, comb_mode5; extern PmPlan cur_plan; extern const NdCombOut* nd_snap_dir_o(void); /* NAT4H */ const NdCombOut* so = nd_snap_dir_o(); if (so) { plan_active = so->plan_on; comb_mode5 = so->mode5; cur_plan.vtx = so->plan.vtx; cur_plan.vtxname = so->plan.vtxname; cur_plan.uses_tex1 = so->plan.uses_tex1; /* NAT4H */ } } /* NAT2K: the sprite snap decision */
-    { NdGvC gc; nd_apw_gvc(&gc); pm_gbi_gv_at(mode.has_tx ? mode.tw1 : sw_tss, geo, tw, th, &gv, &gc); } /* NWS4C */
+    int spr_mix = 0; unsigned spr_mixc = 0; /* FOGMIX1: the sprite mix (own othermode or snap), before its gv: the gv fog switch is this mix kind 2 */
+    if (sn) { spr_mix = (int)sv[7]; spr_mixc = sv[7] ? sv[8] : r_mixcol; } else /* NDR4: the mix of the snap */
+    { /* SHROUD: the mix is the sprite's own othermode (nd_mix1, the F08 fog-shade-alpha case as nd_rnd_sync), not gs.r_mix of the last model's nd_rnd_sync:
+       * a sprite drawn after a shrouded model took its shroud (star power). */
+        unsigned mixc; const unsigned ol_ = nd_apw(NDAPW_OL), p_ = (ol_ >> 30) & 3u, a_ = (ol_ >> 26) & 3u, mm_ = (ol_ >> 22) & 3u, b_ = (ol_ >> 18) & 3u; /* NWS4B */
+        if (nd_mix1(ol_, &mixc)) { spr_mix = 1; spr_mixc = mixc; }
+        else if (!pm_nofog && p_ == 3u && a_ == 2u && mm_ == 0u && b_ == 0u) { spr_mix = 2; spr_mixc = (nd_apw(NDAPW_FOGC) & 0xffffff00u) | 0xffu; } /* NWS4B */
+        else { spr_mix = 0; spr_mixc = r_mixcol; }
+    }
+    { NdGvC gc; nd_apw_gvc(&gc); gc.fogmix = spr_mix == 2; /* FOGMIX1 */ pm_gbi_gv_at(mode.has_tx ? mode.tw1 : sw_tss, geo, tw, th, &gv, &gc); } /* NWS4C */
+    if (spr_mix == 2 && (geo & G_FOG) && !(pm_gpu_gv5_ok() && pm_gpu_gv_zcoef(NULL, NULL))) { *why = 3; return 0; } /* FOGMIX1: no GPU fog factor for the fog mix (the test of gv_fog_gpu_ok, nd_geom.c) */
     if (shaded) { extern float dual_f[4]; for (int q = 0; q < 4; q++) { gv.cm[q] *= dual_f[q]; gv.ca[q] *= dual_f[q]; }
         if (PMDL("shadecen")) { shc[12]++; for (int q = 0; q < 3; q++) { const int v = (int)(dual_f[q] * 255.f); if (v < shd_min[q]) shd_min[q] = v; if (v > shd_max[q]) shd_max[q] = v; } } } /* WALLSHADE: the KZN04 shade colour, the shaded sprite only */
     NdMCtx c;
@@ -5038,14 +5048,7 @@ int pm_gpu_spr_build(const uint32_t* rec, NdDraw* n, NdMState* st, float pal0[16
     c.env = sn ? sv[0] : nd_apw(NDAPW_ENV); c.prim = sn ? sv[1] : nd_apw(NDAPW_PRIM); c.prim_lod = nd_apw(NDAPW_PLOD); c.cconst = cconst; c.mixcol = r_mixcol; /* NWS4B */
     { float db = decal_bias(); memcpy(&c.dbias, &db, 4); }
     c.base_oh = sn ? sv[2] : nd_apw(NDAPW_OH); c.base_ol = sn ? sv[3] : nd_apw(NDAPW_OL); c.known_h = nd_apw(NDAPW_KH); c.known_l = nd_apw(NDAPW_KL); /* NC0A */ /* NWS4B */
-    if (sn) { c.r_mix = (int)sv[7]; c.mixcol = sv[7] ? sv[8] : r_mixcol; } else /* NDR4: the mix of the snap */
-    { /* SHROUD: the mix is the sprite's own othermode (nd_mix1, the F08 fog-shade-alpha case as nd_rnd_sync), not gs.r_mix of the last model's nd_rnd_sync:
-       * a sprite drawn after a shrouded model took its shroud (star power). */
-        unsigned mixc; const unsigned ol_ = nd_apw(NDAPW_OL), p_ = (ol_ >> 30) & 3u, a_ = (ol_ >> 26) & 3u, mm_ = (ol_ >> 22) & 3u, b_ = (ol_ >> 18) & 3u; /* NWS4B */
-        if (nd_mix1(ol_, &mixc)) { c.r_mix = 1; c.mixcol = mixc; }
-        else if (!pm_nofog && p_ == 3u && a_ == 2u && mm_ == 0u && b_ == 0u) { c.r_mix = 2; c.mixcol = (nd_apw(NDAPW_FOGC) & 0xffffff00u) | 0xffu; } /* NWS4B */
-        else { c.r_mix = 0; c.mixcol = r_mixcol; }
-    }
+    c.r_mix = spr_mix; c.mixcol = spr_mixc; /* FOGMIX1: the mix of the sprite, from the block before its gv */
     uint32_t zr[27];
     memset(zr, 0, sizeof zr); /* the record words the model state reads (R3 flags, R11, R13) are zero: a sprite has none */
     if (__builtin_expect(PMDL("sprmix"), 0)) { /* SHROUD: gs_r_mix (the last nd_rnd_sync) and own_r_mix (this sprite's othermode, c.r_mix above) */
