@@ -1,6 +1,6 @@
 # Playtest issues (running list; edit in place; delete an item when its fix is merged and the user confirms)
 Format: id | issue | page | state (RUNNING/QUEUED)
-26 TOOLFAULT | Frozen readback (1 in ~12 starts) | TOOLDET12 merged: bench retries tool:stale once; cause open (diag f195-210 stays); base spot_mac01_det missing -> BASE2 rebuilding | RUNNING
+26 TOOLFAULT | Frozen readback (1 in ~12 starts) | STALE1 merged c41b6a35e5 (per-draw dump, PMDL drawdump). xfer_map_shots stale at f200-f204 is a deterministic static picture (map 1:3 mode 5, 3 templates redrawn, GPU sync ok, dma lost 0): not the random freeze; scenario expectation (black covered frames) is wrong. shot_stale unchanged. Random freeze cause open | OPEN
 25 FLICKER | tik_01 brick flicker | user: battle stage walls (2026-12-20); FLICKER4 showed block texture keys are stable | QUEUED
 16 WIDE-CHAPTER | New chapter screen stretched to widescreen | MERGED 948a9e7773 (WIDE1B; det 6/6, fps60 12/12, host chapw1 ok). User check: chapter card in wide, element positions (not read by picture). Not in a console build.
 17 WIDE-INTRO | Game intro in widescreen: 4:3 picture with black side bars, no wide background | MERGED b1cdf4fb3f (WIDE2E; wide2 ok 18, det 6/6, fps60 12/12). User check: Widescreen intro, strips at picture edges (columns 40-51, 349-359 hold 4:3 window background). Not in a console build.
@@ -28,7 +28,7 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 15 CONSOLE | The user said no more console (2026-12-16). Last push: build of main 4f18820a7d at 11:31 (FADE2, QUIZMO2, INTERP2/5, INTERP3 part 1, BASENOISE2)
 27 FORESTBLACK | Forever Forest parts or whole level black | FOGMIX1 merged 76ec3575f1 (fog factor follows the record's mix kind, not the walker global) | CHECK ON CONSOLE
 28 KAMEKLAG | Lag after the Kamek transparency fix | KAMEKLAG merged a0726ebcff (dblend in model key, dc_pick 2 slots), WINDOWS6 merged 8f4eae1ee0 (DLC segment skip + flush counter); main cause NOT found | MEASURE ON CONSOLE
-29 HITCH | Scene transition hitch returns | HITCHTEST branch (host counter test); causes ranked by code read only: COINTEX2 warm replay, BTLPF pf_wait, LOADGAP, BTLLAG | QUEUED: measure on console, then fix
+29 HITCH | Scene transition hitch returns | HITCH2 cause 1 merged 7823b682e4 (warm replay one flush per slice); causes 2 (pf_wait) and 4 (END_BATTLE prefetch) wait for a console capture (CONSOLEQ1B, CONSOLEQ2). HITCHTEST xferbudget host test unmerged: its scenario is wrong (see 26) | OPEN
 30 PCLOAD | Machine slow while the project runs | PCLOAD2 RUNNING (CPU cap, nice, ionice; merge with ROOTOWN); clean_cache.sh list awaits the user | RUNNING
 31 ROOTOWN | Root-owned files from docker | MERGED a89b1d648b; main folder chowned; ~585 paths in old worktrees remain (fix_owner.sh) | OPEN
 32 CONSOLEQ | Console test harness (ctr-devkit queue/loop) | CONSOLEQ1 RUNNING; CONSOLEQ2 (bench --console), CONSOLEQ3 (frame/hitch budget) QUEUED | RUNNING

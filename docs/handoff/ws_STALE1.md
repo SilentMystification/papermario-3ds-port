@@ -1,2 +1,0 @@
-# ws_STALE1: frozen readback ("shot stale", pm_gpu.c:2418), 1 start in 6-12
-HITCHTEST failed 2 of 2 starts with tool:stale. Logs: build3ds/out/stale_logs/20261220_181127_801195_5f224cf4/ and 20261220_181310_838087_e3670cc0/. Read pm_gpu.c around :2418 and the shot copy path (frame counter vs readback, display transfer, vsync). Find the producer of the frozen frame to file, line and value. Fix the cause (no retry workaround). Host test where reachable. Worktree STALE1. Budget 4 Azahar starts. Delete this page in the final commit.
