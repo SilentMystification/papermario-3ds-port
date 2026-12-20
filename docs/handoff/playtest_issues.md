@@ -31,7 +31,7 @@ Format: id | issue | page | state (RUNNING/QUEUED)
 29 HITCH | Scene transition hitch returns | HITCH2 cause 1 merged 7823b682e4 (warm replay one flush per slice); causes 2 (pf_wait) and 4 (END_BATTLE prefetch) wait for a console capture (CONSOLEQ1B, CONSOLEQ2). HITCHTEST xferbudget host test unmerged: its scenario is wrong (see 26) | OPEN
 30 PCLOAD | Machine slow while the project runs | PCLOAD2 RUNNING (CPU cap, nice, ionice; merge with ROOTOWN); clean_cache.sh list awaits the user | RUNNING
 31 ROOTOWN | Root-owned files from docker | MERGED a89b1d648b; main folder chowned; ~585 paths in old worktrees remain (fix_owner.sh) | OPEN
-32 CONSOLEQ | Console test harness (ctr-devkit queue/loop) | CONSOLEQ1 RUNNING; CONSOLEQ2 (bench --console), CONSOLEQ3 (frame/hitch budget) QUEUED | RUNNING
+32 CONSOLEQ | Console test harness (ctr-devkit queue/loop) | CONSOLEQ1 merged 489c6e2938; CONSOLEQ1B merged fd2a268eea (the game never called the queue hooks; collect path and timeout fixed); needs a push to run. CONSOLEQ2, CONSOLEQ3 QUEUED | WAITS FOR PUSH
 33 ORDER1 | Order-independence host test for draw state | ORDER1 RUNNING; drec corpus and revert-test merge rule QUEUED | RUNNING
 
 34 BASENOISE3 | bench dmg_star: two runs of the unchanged main build differ (12 of 15 shots, first at frame 60); base not stored | logs build3ds/basesnap_fail/base_c12de7c4d/20261220-202032 in the FLICKER5 worktree (copy kept in wt_gc? read before it is removed) | QUEUED: Haiku coder
