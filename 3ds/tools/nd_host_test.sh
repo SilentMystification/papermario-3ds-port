@@ -19,7 +19,7 @@ cd "$(dirname "$0")/../.." || exit 2
 RUN=$(printf '%s' "${PM_LANE:-${PM_ROW:-run}}" | tr -c 'A-Za-z0-9_' _)_$$
 find build3ds/out -maxdepth 1 \( -name 'hs_run_*' -o -name 'hostkey_*' -o -name 'host_run_*' \) -mtime +1 -exec rm -rf {} + 2>/dev/null
 # DISKGC: each hostkey folder holds a 47 MB tar, so only the newest 2 are kept (a run here has the newest mtime).
-ls -dt build3ds/out/hostkey_*/ 2>/dev/null | tail -n +3 | while IFS= read -r d; do rm -rf -- "$d"; done
+ls -dt build3ds/out/hostkey_*/ 2>/dev/null | tail -n +3 | while IFS= read -r d; do [ -n "$(find "$d" -maxdepth 1 -name busy -mmin -30 2>/dev/null)" ] || rm -rf -- "$d"; done # HOSTD1: a run in progress keeps its folder (busy marker)
 t0=$(date +%s); stage() { now=$(date +%s); echo "STAGE $1 $((now - t0)) s" >&2; t0=$now; }
 ROOT=$(pwd -W 2>/dev/null || pwd)
 # WTASSETS: assets/us and ver/us/build are git-ignored. A worktree without them reads them from the main worktree (read
@@ -54,7 +54,7 @@ SELF=$(sha1sum 3ds/tools/nd_host_test.sh | cut -d' ' -f1)
 # 3ds/CMakeLists.txt). It is the key list and the tar list. The asset files are AHASH (asset_manifest).
 HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c"
 HOST_AV='mkdir -p /work/ver/us; tar -xf - -C /work; (cd /a/c && sha1sum -c --status out.sha1) || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }; ln -s /a/c/assets /work/assets; ln -s /a/c/ver/us/build /work/ver/us/build'
-OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT
+OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT; : > $OUT/busy
 ASSET_BASE=$AR; ASSET_DIRS="assets/us ver/us/build"; IMG=pm3ds-host:1
 MAIN_ROOT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd) # BUILDO: the asset stat cache (src_sync.sh asset_manifest)
 . 3ds/tools/src_sync.sh
@@ -78,7 +78,7 @@ paths $(rk_pathsum $OUT/host_files.txt)"
 TEST_KEY=$( { echo "host v3"; cat $OUT/host_in.txt; echo "assets $AHASH"; echo "$IMG_ID $SELF gfx v3 $(rk_id)"; } | sha1sum | cut -d' ' -f1)
 stage keys
 # SELFTEST: one changed byte of one input changes its key line (in_manifest of an untracked file; a stale entry can never match).
-st=build3ds/out/cache_selftest; rm -rf $st; mkdir -p $st; cp 3ds/tools/gen_gfx_tab.sh $st/gen_gfx_tab.sh
+st=build3ds/out/cache_selftest_$RUN; rm -rf $st; mkdir -p $st; cp 3ds/tools/gen_gfx_tab.sh $st/gen_gfx_tab.sh
 k1=$(in_manifest $st); printf 'X' | dd of=$st/gen_gfx_tab.sh bs=1 seek=0 conv=notrunc 2>/dev/null
 k2=$(in_manifest $st); rm -rf $st
 [ -n "$k1" ] || { echo "FAIL cache selftest: no key line for $st"; fail=1; }
@@ -149,6 +149,7 @@ if [ -n "$GE" ]; then echo "gfxcache: hit"; else
     ls -dt "$GK0"/*/ 2>/dev/null | grep -v '\.tmp\.' | tail -n +5 | xargs -r rm -rf # 4 read states per K0
 fi
 cp -f "$GE"/out/* build3ds/out/
+rm -rf $OUT/gfx; cp -r "$GE" $OUT/gfx # HOSTD1: the container mounts this copy; the shared entry may be removed by another run's GC
 # Keep the 16 newest K0 folders (all worktrees) (an entry is 13 MB, FACT oracle 2026-11-16). The entry of this run is made newest first.
 touch "$GE" "$GK0"; ls -dt $GC/*/ 2>/dev/null | tail -n +17 | xargs -r rm -rf
 stage gfx-table
@@ -186,7 +187,7 @@ END { for (i = 1; i <= n; i++) print o[i] "|" tk[o[i]] }' $HSR/run_hd.txt $HSR/t
 END { for (b = 1; b <= nb; b++) print bl[b] }' > $HSR/batches.txt
 stage hostsel
 hrc=0
-MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$GE"):/gcache:ro" -v "$ROOT/$HSR:/hso" -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO"'
+MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$OUT/gfx"):/gcache:ro" -v "$ROOT/$HSR:/hso" -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
   mkdir -p /tmp/gconv; cp -r /gcache/. /tmp/gconv/; rm -rf /tmp/gconv/out; rm -f /tmp/gconv/key.txt /tmp/gconv/outs.sha1
@@ -307,17 +308,18 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   /tmp/kcc
   stage L80
   ) > /tmp/inline.out 2>&1 & wait $! || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
-  hd=/tmp/hostd; rm -rf $hd; mkdir -p $hd
+  hd=$(mktemp -d /tmp/hostd.XXXXXX)
   while read -r batch; do
     for t in $batch; do n=$(echo "$t" | tr / _); ( s=$(date +%s); RT_LOG=/tmp/rt/$n.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ LD_PRELOAD=/tmp/rt/\$PLATFORM/rt.so sh "$t" < /dev/null > "$hd/$n.log" 2>&1; echo $? > "$hd/$n.rc"; echo $(($(date +%s) - s)) > "$hd/$n.s" ) & done
     wait
   done < /hso/batches.txt
   hdfail=0
   while read -r t; do n=$(echo "$t" | tr / _); { echo "host.d: $t"; cat "$hd/$n.log"; echo "HOSTD $t $(cat "$hd/$n.s" 2>/dev/null) s"; } > "$hd/$n.sec"; cat "$hd/$n.sec"; cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; [ "$(cat "$hd/$n.rc" 2>/dev/null)" = 0 ] || { echo "host.d FAILED: $t"; hdfail=1; }; done < /hso/run_hd.txt
+  rm -rf "$hd"
   [ "$hdfail" = 0 ] && [ "$(cat /hso/inline.rc 2>/dev/null || echo 0)" = 0 ]
   stage L81
 ' > "$TMPLOG" 2>&1 < $OUT/host_in.tar || hrc=$?
-[ "$hrc" = 0 ] || { av_fault "$hrc" >> "$TMPLOG"; fail=1; }
+[ "$hrc" = 0 ] || { av_fault "$hrc" >> "$TMPLOG"; echo "HOST CONTAINER rc $hrc: the units did not all run" >> "$TMPLOG"; fail=1; }
 stage container-end
 # HOSTSEL: store each passing unit that ran (its trace must name its own script: else the trace is broken and nothing is stored).
 : > $HSR/store.txt
