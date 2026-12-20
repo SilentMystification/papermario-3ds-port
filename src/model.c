@@ -16,6 +16,7 @@
 #include "nd_at.h"
 #include "nd_tx.h"
 #include "pm_roomwin.h"
+#include "pm_port.h" /* WINDOWS6: PMDL (the winpane probe switch) */
 
 // models are rendered in two stages by the RDP:
 // (1) main and aux textures are combined in the color combiner
@@ -843,7 +844,9 @@ static void appendGfx_model_pane(void* data) {
     TextureHandle* th = &TextureHandles[model->textureID + model->textureVariation];
     int k = rw_find((int)(th - TextureHandles));
     if (k < 0 || model->modelNode == nullptr || model->modelNode->displayData == nullptr) { rw_pskip++; return; }
-    rw_pexec++; rw_pdl = model->modelNode->displayData->displayList; { unsigned t_, s_; pane_dl_info(model->modelNode->displayData->displayList, &t_, &s_); rw_ptri += t_; rw_pst += s_; } rw_ptri_n++;
+    if (__builtin_expect(PMDL("winpane"), 0)) { /* WINDOWS6: the probe is a debug switch (winpane); the release path skips the table lookup */
+        rw_pexec++; rw_pdl = model->modelNode->displayData->displayList; { unsigned t_, s_; pane_dl_info(model->modelNode->displayData->displayList, &t_, &s_); rw_ptri += t_; rw_pst += s_; } rw_ptri_n++;
+    }
     nd_pso_cyc(G_CYC_1CYCLE);
     nd_pso_geom_set(G_ZBUFFER);
     nd_pso_cc(G_CC_DECALRGBA, G_CC_DECALRGBA);
@@ -863,7 +866,7 @@ static void appendGfx_model_pane(void* data) {
 /* WINDOWS fill pass: black with the shroud alpha over the pixels that kept the clear depth (prim depth 0x7FF0, Z_CMP, no depth write). */
 static void appendGfx_roomwin_fill(void* data) {
     int a = (int)(intptr_t)data;
-    { extern unsigned pm_frame_count(void); extern void pm_log_evt(const char* fmt, ...); /* WINDOWS4: one line per room frame: the pane tasks run and returned early before this fill */
+    if (__builtin_expect(PMDL("winpane"), 0)) { extern unsigned pm_frame_count(void); extern void pm_log_evt(const char* fmt, ...); /* WINDOWS4: one line per room frame: the pane tasks run and returned early before this fill. WINDOWS6: only under the winpane switch */
       pm_log_evt("roomwin exec f%u a %d run %u skip %u", pm_frame_count(), a, rw_pexec, rw_pskip);
       pm_log_evt("roomwin pn f%u in %u ent %u ring %u sg %u alt %u none %u", pm_frame_count(), rw_pn[0], rw_pn[1], rw_pn[2], rw_pn[3], rw_pn[4], rw_pn[5]);
       pm_log_evt("roomwin dl f%u tris %u st %u tasks %u", pm_frame_count(), rw_ptri, rw_pst, rw_ptri_n); rw_pexec = rw_pskip = rw_ptri = rw_ptri_n = rw_pst = 0; }
