@@ -47,3 +47,6 @@ Proof of equal bytes: `PM_LANE=<l> PM_BUILD_REV=<c> PM_CACHE=off sh 3ds/build.sh
 | base build of a new main commit (bench.py base --prebuild) | about 90 s | 23 s |
 | post-merge job with the cold check (post_merge.sh ... 1 0) | 600-750 s | 332 s |
 The cold build is CPU bound (FACT: 16 cores, 32 threads; -j28 gave 101 s against 93 s at -j20). It stays above 60 s.
+
+## CIA header (PM_HEADER)
+`PM_HEADER=n3ds` (default) builds `build3ds/pm_3ds.cia` from `3ds/rsf/pm64.rsf` (New 3DS header, unique ID 0xFD960, title 000400000FD96000). `PM_HEADER=o3ds` builds `build3ds/pm_3ds_o3ds.cia` from `3ds/rsf/pm64_o3ds.rsf` (legacy header, no SystemModeExt, CpuSpeed, EnableL2Cache, CanAccessCore2; unique ID 0xFD961, title 000400000FD96100). Both CIAs install side by side. The build key gets a line for o3ds only, so PM_HEADER is orthogonal to PM_NOASSET. Install and run the O3DS CIA from the orchestrator: `python3 3ds/tools/devlink.py <ip> push build3ds/pm_3ds_o3ds.cia`, then `python3 3ds/tools/devlink.py <ip> launch 000400000FD96100`. Host check: `3ds/tools/rsf_check.py` (in the nd_host_test list).
