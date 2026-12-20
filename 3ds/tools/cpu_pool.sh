@@ -78,7 +78,7 @@ pc_release() {
 }
 
 pc_wrap() { # <script> <args>: runs the script again at low priority, once (exec: the same pid, cwd and env)
-    [ -n "$PM_PCWRAP" ] && return 0
+    [ -n "${PM_PCWRAP:-}" ] && return 0
     PM_PCWRAP=1; export PM_PCWRAP
     pfx="nice -n 19"
     command -v ionice >/dev/null 2>&1 && pfx="$pfx ionice -c 3"
