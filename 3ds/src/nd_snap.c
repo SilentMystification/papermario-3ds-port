@@ -192,10 +192,18 @@ void nd_snapcp_run(const uint32_t* rec) { if (__builtin_expect(pm_drec_now(), 0)
  * words the list's state ops set: the pane OML 50503230 of model.c appendGfx_roomwin_pane), not with the last snap. nd_snap_render's compare applies. */
 void nd_seg_render(const NdGs* g) {
     NdRender rs; unsigned mixc = 0;
+    const unsigned sg = g->oml ^ (g->omh * 2654435761u) ^ g->geom; /* WINDOWS6: the signature of the render state (nd_sr_same compares it with sr_sig) */
+    if (nd_sr_same(sg)) { /* WINDOWS6: the render state is the one applied: skip nd_render_state. The mix, the zmark reset and the stores of nd_render_apply run as before */
+        extern int fogmix_on; void pm_gpu_dbg_mode(unsigned m); void pm_gpu_render_src(unsigned omode_h, unsigned omode_l, int depth_img);
+        const int mk = nd_snap_mix(g->oml, nd_ap->fogc, nd_ap->blendc, pm_nofog, &mixc);
+        pm_gpu_set_mix(mk, mixc); fogmix_on = mk == 2; /* STATELEAK: the mix is part of the state the draw reads */
+        pm_gpu_set_zmark(0, 0.f); pm_gpu_dbg_mode(g->oml); pm_gpu_render_src(g->omh, g->oml, 0);
+        return;
+    }
     memset(&rs, 0, sizeof rs);
     nd_render_state(g->omh, g->oml, 0, &rs);
     const int mixk = nd_snap_mix(g->oml, nd_ap->fogc, nd_ap->blendc, pm_nofog, &mixc);
-    nd_render_apply(&rs, mixk, mixc, g->omh, g->oml, g->oml ^ (g->omh * 2654435761u) ^ g->geom);
+    nd_render_apply(&rs, mixk, mixc, g->omh, g->oml, sg);
 }
 void nd_snap_render(void) { /* NDR0F2: the render state and mix of the armed snapshot, at the triangle epoch (nd_geom.c gv_epoch_enter) */
     const unsigned sg = nd_ap->oml ^ (nd_ap->in.omode_h * 2654435761u) ^ nd_ap->geom ^ (unsigned)nd_ap->role;
