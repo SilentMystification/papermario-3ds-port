@@ -1,0 +1,17 @@
+# CONSOLEQ1: consoleq.py parses a recorded queue log. Good sample: the until line, the last logstat and PG0 values.
+# Seeded fault: the same log without the until line must exit non-zero with until=0. Files: 3ds/tools/consoleq.py, 3ds/tests/consoleq_sample.log.
+set -u
+C=3ds/tools/consoleq.py
+S=3ds/tests/consoleq_sample.log
+[ -f "$C" ] && [ -f "$S" ] || { echo "consoleq: missing $C or $S"; exit 1; }
+want='consoleq name=mim01_ring_det until=1 frames=120 work_ms=12.05 wall_ms=16.90 flush_calls=426 result=ok'
+got=$(python3 "$C" parse "$S") || { echo "consoleq: parse failed: $got"; exit 1; }
+[ "$got" = "$want" ] || { echo "consoleq: good sample mismatch: $got"; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+grep -v "shot 12 frame 280" "$S" > "$T/seed.log"
+bad=$(python3 "$C" parse "$T/seed.log"); rc=$?
+[ "$rc" != 0 ] || { echo "consoleq: seeded fault passed: $bad"; exit 1; }
+case "$bad" in *"until=0"*) ;; *) echo "consoleq: seeded fault gave wrong line: $bad"; exit 1;; esac
+python3 "$C" manifest --scenario mim01_ring_det --out "$T/m.json" >/dev/null || { echo "consoleq: manifest failed"; exit 1; }
+python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['entries'][0]; assert e['timeout_s']==30 and e['collect']==['latest.log'] and e['until'].startswith('shot'), e" "$T/m.json" || { echo "consoleq: manifest fields wrong"; exit 1; }
+echo "consoleq ok"

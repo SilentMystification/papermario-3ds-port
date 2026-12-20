@@ -1,0 +1,8 @@
+boot: devupdate queue entry mim01_ring_det
+warp: mim_01 entry 1
+logstat frames 60 work 11.25 ms wall 16.70 ms lines 412 (6.9/frame 412/s) bytes 9120 total 4410 writer on 1 core 1 hb 60 dropped 0 live eagain 0 stall closes 0 spikes 0 max 14.2 ms
+PG0 flush per frame 3.40 (empty 0.85), rects 12 consecutive 4, calls 204, causes:
+shot 12 frame 220
+logstat frames 120 work 12.05 ms wall 16.90 ms lines 398 (3.3/frame 398/s) bytes 8800 total 8810 writer on 1 core 1 hb 120 dropped 0 live eagain 0 stall closes 0 spikes 1 max 21.0 ms
+PG0 flush per frame 3.55 (empty 0.90), rects 13 consecutive 5, calls 426, causes:
+shot 12 frame 280
