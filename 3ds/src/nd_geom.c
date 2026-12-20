@@ -99,27 +99,26 @@ void gv_params_calc(unsigned tss, GvP* o) { int tw = 1, th = 1; pm_tex_size(&tw,
 /* S3N-3c: the draw parameters at geometry geo (the lighting, texgen and fog bits of the batch), the rest as the walker state */
 void pm_gbi_gv_at(unsigned tss, uint32_t geo, int tw, int th, GvP* o, const NdGvC* gc) { /* NWS4C */
     NdGvIn in;
-    unsigned st = gc->use_t1 ? 1 : 0; /* NWS4C */
     unpack8(gc->env, in.en);
-    unpack8(cur_plan.vtx, in.vc);
+    unpack8(gc->plan_vtx, in.vc);
     in.tss = tss;
     in.lighting = (geo & G_LIGHTING) != 0; in.texgen = (geo & G_TEXTURE_GEN) != 0; in.fog = (geo & G_FOG) != 0;
-    in.comb5 = comb_mode5; in.plan_active = plan_active;
-    in.plan_vtx_ok = cur_plan.vtxname != PM_NM_SHADE && cur_plan.vtxname != PM_NM_NONE;
+    in.comb5 = gc->comb5; in.plan_active = gc->plan_active; /* ORDER2: from the record, not the walker */
+    in.plan_vtx_ok = gc->plan_vtxname != PM_NM_SHADE && gc->plan_vtxname != PM_NM_NONE;
     in.alpha_shade = nd_cw_ashade(gc->w0, gc->w1); /* NWS2 */ /* NWS4C */
     in.boost = gc->dual_on && ((gc->w0 >> 5) & 0xf) == G_CCMUX_SHADE && ((gc->w1 >> 24) & 0xf) == G_CCMUX_ENVIRONMENT && (gc->w0 & 0x1f) == G_CCMUX_COMBINED && ((gc->w1 >> 6) & 7) == G_CCMUX_COMBINED; /* NWS4C */
     in.primz = (gc->oml & (1u << G_MDSFT_ZSRCSEL)) != 0; in.prim_z = gc->primz; /* NWS4C */
-    in.envc = gc->env; in.plan_vtx = cur_plan.vtx; /* NWS4C */
+    in.envc = gc->env; in.plan_vtx = gc->plan_vtx; /* NWS4C */
     in.tw = tw; in.th = th;
-    in.shs = ND_BSH(st)[0]; in.sht = ND_BSH(st)[1];
+    in.shs = gc->shs; in.sht = gc->sht;
     in.tex_on = gc->tex_on; /* NC0V */
-    in.vp[0] = vp_sx; in.vp[1] = vp_sy; in.vp[2] = vp_tx; in.vp[3] = vp_ty;
-    in.tile_x0 = nd_bo.x0; in.tile_y0 = nd_bo.y0; in.tile_fx = nd_bo.fx; in.tile_fy = nd_bo.fy;
+    in.vp[0] = gc->vp[0]; in.vp[1] = gc->vp[1]; in.vp[2] = gc->vp[2]; in.vp[3] = gc->vp[3];
+    in.tile_x0 = gc->tile_x0; in.tile_y0 = gc->tile_y0; in.tile_fx = gc->tile_fx; in.tile_fy = gc->tile_fy;
     in.fogmix = gc->fogmix && (geo & G_FOG); /* FOGMIX1: the caller says the fog switch (walker: fogmix_on; model and sprite: their own mix kind 2), not a global here */
     in.zc_ok = 0; in.za = 1.f; in.zb = 0.f;
     if (in.fogmix) in.zc_ok = pm_gpu_gv_zcoef(&in.za, &in.zb);
     in.fog_fm = (int16_t)(gc->fogf >> 16); in.fog_fo = (int16_t)gc->fogf; /* NC0V */
-    in.lt = lt; in.lt_n = lt_n; in.lk = (const int8_t (*)[3])lk;
+    in.lt = gc->lt; in.lt_n = gc->lt_n; in.lk = gc->lk; /* ORDER2 */
     nd_gv_params(&in, o);
 }
 
