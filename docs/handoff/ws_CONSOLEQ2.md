@@ -1,0 +1,2 @@
+# ws_CONSOLEQ2: bench.py --console
+After CONSOLEQ1 is merged (3ds/tools/consoleq.py). Add `bench.py run <bench> --console <ip>`: run the scenario through the ctr-devkit queue, store frame-time stats (avg, p95, max, hitch count over 2x median) and the PG0 flush count in runs.jsonl as a console row; `bench.py cmp --console` compares to a console base with a stated tolerance for timing (timing is not byte exact; state it). Host test on recorded logs. The coder never touches the console. Worktree CONSOLEQ2.

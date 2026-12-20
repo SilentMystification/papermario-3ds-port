@@ -1,0 +1,2 @@
+# ws_DRECCORP: recorded-draw corpus for ORDER1
+After ORDER1 is merged. Record draw inputs (drec dumps already in the tools) for mac_01, mim_01, isk_02, tik_01 and the Kamek intro from existing Azahar-free sources (existing dumps under build3ds/out or tests); if none exist, list the missing ones in the handback (the orchestrator records them on the console). Add them as test inputs for the ORDER1 shuffle test. Worktree DRECCORP.

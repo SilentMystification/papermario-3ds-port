@@ -1,0 +1,3 @@
+# ws_HITCH2: scene transition hitch
+Code-read ranking (not measured): 1 COINTEX2 warm replay at battle end (nd_warm.c:41/57/62, one flush per record up to 64); 2 BTLPF pf_wait runs unclaimed jobs on the logic thread (pm_prefetch.c); 3 LOADGAP memory-row thread (pm_mem.c malloc lock); 4 BTLLAG second prefetch at END_BATTLE (pm_map.c:461); 5 nd_tex_reset per map.
+Branch HITCHTEST (5dad92d820) holds host test xferbudget.sh. Merge it into your branch first. Fix causes 1, 2, 4 by code (bound the work per frame; no thread run on the logic thread); each fix gets a host test that fails when the fix is reverted (extend xferbudget). Worktree HITCH2. No Azahar run; the orchestrator measures on the console. Delete this page in the final commit.
