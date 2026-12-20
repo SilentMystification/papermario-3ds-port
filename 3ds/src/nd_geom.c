@@ -115,7 +115,7 @@ void pm_gbi_gv_at(unsigned tss, uint32_t geo, int tw, int th, GvP* o, const NdGv
     in.tex_on = gc->tex_on; /* NC0V */
     in.vp[0] = vp_sx; in.vp[1] = vp_sy; in.vp[2] = vp_tx; in.vp[3] = vp_ty;
     in.tile_x0 = nd_bo.x0; in.tile_y0 = nd_bo.y0; in.tile_fx = nd_bo.fx; in.tile_fy = nd_bo.fy;
-    in.fogmix = fogmix_on && (geo & G_FOG);
+    in.fogmix = gc->fogmix && (geo & G_FOG); /* FOGMIX1: the caller says the fog switch (walker: fogmix_on; model and sprite: their own mix kind 2), not a global here */
     in.zc_ok = 0; in.za = 1.f; in.zb = 0.f;
     if (in.fogmix) in.zc_ok = pm_gpu_gv_zcoef(&in.za, &in.zb);
     in.fog_fm = (int16_t)(gc->fogf >> 16); in.fog_fo = (int16_t)gc->fogf; /* NC0V */

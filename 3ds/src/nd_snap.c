@@ -144,7 +144,7 @@ unsigned char nd_snap_rpend; /* NDR0F1: set by draw_tri for its own triangle, cl
 static NdSnapChk sc_cur;
 const NdSnapChk* nd_ap = &sc_cur; /* PERF1: the applied snap, in the stream or the hold copy */
 uint32_t nd_apw(int k) { const NdSnapChk* a = nd_ap; switch (k) { case NDAPW_W0: return a->in.w0; case NDAPW_W1: return a->in.w1; case NDAPW_OH: return a->in.omode_h; case NDAPW_OL: return a->oml; case NDAPW_PRIM: return a->in.prim; case NDAPW_PLOD: return a->plod; case NDAPW_ENV: return a->in.env; case NDAPW_FOGC: return a->fogc; case NDAPW_DUAL: return (uint32_t)a->in.dual_on; case NDAPW_KH: return a->kh; case NDAPW_KL: return a->kl; default: return (uint32_t)a->in.use_t1; } } /* NWS4B: pm_gpu.c does not include nd_snap.h */
-void nd_apw_gvc(NdGvC* c) { c->fogf = ND_FOGF(); c->tex_on = ND_TEXON(); c->w0 = nd_ap->in.w0; c->w1 = nd_ap->in.w1; c->env = nd_ap->in.env; c->oml = nd_ap->oml; c->primz = nd_ap->primz; c->use_t1 = nd_ap->in.use_t1; c->dual_on = nd_ap->in.dual_on; } /* NWS4C */
+void nd_apw_gvc(NdGvC* c) { c->fogf = ND_FOGF(); c->tex_on = ND_TEXON(); c->w0 = nd_ap->in.w0; c->w1 = nd_ap->in.w1; c->env = nd_ap->in.env; c->oml = nd_ap->oml; c->primz = nd_ap->primz; c->use_t1 = nd_ap->in.use_t1; c->dual_on = nd_ap->in.dual_on; c->fogmix = fogmix_on; } /* NWS4C; FOGMIX1: the walker: the global mix of its last render sync */
 static NdSnapBind sc_eb[2];
 static unsigned sc_bfr = ~0u; /* NDR0G2: walker tiles not the snap (data), last bindsnap frame */
 unsigned pm_frame_count(void);
@@ -200,7 +200,7 @@ void nd_seg_render(const NdGs* g) {
 void nd_snap_render(void) { /* NDR0F2: the render state and mix of the armed snapshot, at the triangle epoch (nd_geom.c gv_epoch_enter) */
     const unsigned sg = nd_ap->oml ^ (nd_ap->in.omode_h * 2654435761u) ^ nd_ap->geom ^ (unsigned)nd_ap->role;
     nd_snap_rpend = 0; /* DEL3A: the rnd compare is deleted */
-    if (nd_sr_same(sg)) { void pm_gpu_set_mix(int on, unsigned rgba); pm_gpu_set_mix(nd_ap->mixk, nd_ap->mixc); nd_c0w &= ~2u; return; } /* NAT1B; STATELEAK: the mix is part of the state the draw reads, the skip keeps only the render state */
+    if (nd_sr_same(sg)) { void pm_gpu_set_mix(int on, unsigned rgba); fogmix_on = nd_ap->mixk == 2; /* FOGMIX1 */ pm_gpu_set_mix(nd_ap->mixk, nd_ap->mixc); nd_c0w &= ~2u; return; } /* NAT1B; STATELEAK: the mix is part of the state the draw reads, the skip keeps only the render state */
     nd_render_apply(&nd_ap->rs, nd_ap->mixk, nd_ap->mixc, nd_ap->in.omode_h, nd_ap->oml, sg);
     nd_c0w &= ~2u; /* NAT1B */
 }
