@@ -473,6 +473,9 @@ ws_run() {
 # S4: PM_NOASSET=1 (lite): romfill_gen.py writes the zero stubs of the ROM asset arrays into $OUT/lite (the container mounts it at /lite;
 # CMake puts it first in the include and .incbin paths). Off: the folder is empty and the build is the default one.
 rm -rf "$OUT/lite"; mkdir -p "$OUT/lite"
+# S9: the build stamps package.sh checks (variant = lite or full, header n3ds or o3ds). Stale stamps go.
+if [ "${PM_NOASSET:-0}" = 1 ]; then printf lite > "$OUT/noasset.stamp"; else rm -f "$OUT/noasset.stamp"; fi
+printf %s "$PM_HEADER" > "$OUT/header.stamp"
 if [ "${PM_NOASSET:-0}" = 1 ]; then
     python3 3ds/tools/romfill_gen.py --root . --assets "$ASSET_BASE" --lite "$OUT/lite" --lite-only || { echo "ROMFILL LITE FAILED" >&2; exit 1; }
 fi
