@@ -41,9 +41,9 @@ void nd_warm_record(const NdBindDesc* d) {
     if (warm_n < WARM_N) warm_rec[warm_n++] = *d;
 }
 
-/* The load of nd_tex_bind_desc, with the same arguments and the same order: flush, wrap, load. Then the slot is pinned. */
+/* The load of nd_tex_bind_desc, with the same arguments and the same order: wrap, load. Then the slot is pinned. The flush is done once
+ * by warm_run for the whole slice (COINTEX2b): one flush per record cost a batch close each, and no draw is submitted inside the slice. */
 static void warm_one(const NdBindDesc* d) {
-    pm_gpu_flush();
     pm_tex_set_wrap(d->wrap[0], d->wrap[1], d->wrap[2], d->wrap[3]);
     pm_tex_load(d->src, d->fmt, d->siz, d->w, d->h, d->pal, d->pal_n, d->stride);
     pm_tex_pin_cur(WARM_PIN_FRAMES);
@@ -52,7 +52,10 @@ static void warm_one(const NdBindDesc* d) {
 typedef struct { int from, n; } WarmArg;
 static void warm_run(void* a) { /* walker side (a reader entry: the texture source is game RAM) */
     const WarmArg* w = (const WarmArg*)a;
-    for (int i = w->from; i < w->from + w->n && i < warm_n; i++) warm_one(&warm_rec[i]);
+    int end = w->from + w->n < warm_n ? w->from + w->n : warm_n;
+    if (w->from >= end) return;
+    pm_gpu_flush(); /* the flush of the first record, for the whole slice */
+    for (int i = w->from; i < end; i++) warm_one(&warm_rec[i]);
 }
 /* Test hook and walker body in one: replay records from..from+n-1. */
 void nd_warm_replay(int from, int n) { WarmArg w = { from, n }; warm_run(&w); }

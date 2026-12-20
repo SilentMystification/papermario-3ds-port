@@ -1,10 +1,12 @@
 #!/bin/sh
 # COINTEX2: the texture warm (3ds/src/nd_warm.c, the real file). It records the exact pm_tex_load arguments of the first real bind of each noted
-# source (nd_warm_record) and replays them as warm loads (flush, set_wrap, load, pin) with the same arguments, a few a step (nd_warm_step).
+# source (nd_warm_record) and replays them as warm loads (set_wrap, load, pin) with the same arguments, a few a step (nd_warm_step).
+# COINTEX2b: one pm_gpu_flush per slice (not per record). Event layout of one slice: flush, then wrap, load, pin per record.
 # Checks: a record of a noted source with a new palette or window is a new entry; a repeat and an un-noted source are not; the replay of every
-# record equals its first bind (args and order); the step budget splits 5 records as 2+2+1 and ends idle; reset clears. Prints `cointex2 ok`.
+# record equals its first bind (args and order); one flush per slice; the step budget splits 5 records as 2+2+1 and ends idle; reset clears.
+# Prints `cointex2 ok`.
 # Seeded faults (each must print FAIL): the replay skips the last record; the replay swaps width and height; the replay does not pin;
-# the record keeps un-noted sources.
+# the record keeps un-noted sources; the flush is per record (the COINTEX2b fix reverted).
 N=/tmp/cointex2; rm -rf $N; mkdir -p $N/inc
 cat > $N/inc/nd_api.h <<'EOT'
 typedef struct NdBindDesc { const void* src; const void* pal; int pal_n; unsigned fmt, siz; int stride, x0, y0, w, h; unsigned wrap[4]; int sz[4]; } NdBindDesc;
@@ -42,21 +44,22 @@ int main(void) {
     nd_warm_record(&r[0]); nd_warm_record(&r[3]); /* repeats */
     ok &= chk(nd_warm_count() == 5, "count");
     nd_warm_replay(0, 5);
-    ok &= chk(nev == 20, "event count");
-    for (int i = 0; i < 5 && nev == 20; i++) {
-        const Ev* f = &ev[i * 4]; const NdBindDesc* d = &r[i];
-        ok &= chk(f[0].k == 1 && f[1].k == 2 && f[2].k == 3 && f[3].k == 4, "order");
-        ok &= chk(f[1].wr[0] == d->wrap[0] && f[1].wr[1] == d->wrap[1] && f[1].wr[2] == d->wrap[2] && f[1].wr[3] == d->wrap[3], "wrap");
-        ok &= chk(f[2].src == d->src && f[2].pal == d->pal && f[2].fmt == d->fmt && f[2].siz == d->siz && f[2].w == d->w && f[2].h == d->h && f[2].pal_n == d->pal_n && f[2].stride == d->stride, "load args");
-        ok &= chk(f[3].pin > 0, "pin");
+    ok &= chk(nev == 16, "event count");
+    ok &= chk(ev[0].k == 1, "one flush first");
+    for (int i = 0; i < 5 && nev == 16; i++) {
+        const Ev* f = &ev[1 + i * 3]; const NdBindDesc* d = &r[i];
+        ok &= chk(f[0].k == 2 && f[1].k == 3 && f[2].k == 4, "order");
+        ok &= chk(f[0].wr[0] == d->wrap[0] && f[0].wr[1] == d->wrap[1] && f[0].wr[2] == d->wrap[2] && f[0].wr[3] == d->wrap[3], "wrap");
+        ok &= chk(f[1].src == d->src && f[1].pal == d->pal && f[1].fmt == d->fmt && f[1].siz == d->siz && f[1].w == d->w && f[1].h == d->h && f[1].pal_n == d->pal_n && f[1].stride == d->stride, "load args");
+        ok &= chk(f[2].pin > 0, "pin");
     }
     nev = 0;
     nd_warm_begin();
     ok &= chk(nd_warm_pending(), "pending");
-    nd_warm_step(2); ok &= chk(nev == 8 && nd_warm_pending(), "step 1");
-    nd_warm_step(2); ok &= chk(nev == 16 && nd_warm_pending(), "step 2");
-    nd_warm_step(2); ok &= chk(nev == 20 && !nd_warm_pending(), "step 3");
-    nd_warm_step(2); ok &= chk(nev == 20, "idle");
+    nd_warm_step(2); ok &= chk(nev == 7 && nd_warm_pending(), "step 1");
+    nd_warm_step(2); ok &= chk(nev == 14 && nd_warm_pending(), "step 2");
+    nd_warm_step(2); ok &= chk(nev == 18 && !nd_warm_pending(), "step 3");
+    nd_warm_step(2); ok &= chk(nev == 18, "idle");
     nd_warm_reset();
     ok &= chk(nd_warm_count() == 0 && !nd_warm_pending(), "reset");
     printf(ok ? "cointex2 ok\n" : "cointex2 FAIL\n");
@@ -64,13 +67,14 @@ int main(void) {
 }
 EOT
 cp $N/warm.c $N/w0.c
-sed 's/i < w->from + w->n \&\& i < warm_n/i < w->from + w->n \&\& i < warm_n - 1/' $N/warm.c > $N/w1.c
+sed 's/int end = w->from + w->n < warm_n ? w->from + w->n : warm_n;/int end = w->from + w->n < warm_n ? w->from + w->n - 1 : warm_n - 1;/' $N/warm.c > $N/w1.c
 sed 's/pm_tex_load(d->src, d->fmt, d->siz, d->w, d->h,/pm_tex_load(d->src, d->fmt, d->siz, d->h, d->w,/' $N/warm.c > $N/w2.c
 sed 's/^    pm_tex_pin_cur(WARM_PIN_FRAMES);//' $N/warm.c > $N/w3.c
 sed 's/if (i == warm_src_n) return;//' $N/warm.c > $N/w4.c
-for k in 1 2 3 4; do cmp -s $N/w$k.c $N/warm.c && { echo "cointex2 seed$k not made"; exit 1; }; done
-for k in 0 1 2 3 4; do
-  gcc -m32 -w -I$N/inc -o $N/t$k $N/main.c $N/w$k.c || { echo "cointex2 FAIL build $k"; exit 1; }
+sed -e 's/^    pm_tex_set_wrap(d->wrap\[0\]/    pm_gpu_flush();\n&/' -e '/the flush of the first record/d' $N/warm.c > $N/w5.c
+for k in 1 2 3 4 5; do cmp -s $N/w$k.c $N/warm.c && { echo "cointex2 seed$k not made"; exit 1; }; done
+for k in 0 1 2 3 4 5; do
+  gcc -w -I$N/inc -o $N/t$k $N/main.c $N/w$k.c || { echo "cointex2 FAIL build $k"; exit 1; }
   if [ $k = 0 ]; then continue; fi
   got=$($N/t$k | tail -1)
   case "$got" in "cointex2 FAIL"*) ;; *) echo "cointex2 seed$k fault not seen: [$got]"; exit 1;; esac
