@@ -1,6 +1,7 @@
 #include "common.h"
 #include "effects_internal.h"
 #include "nd_gtab.h"
+#include "pm_interp_fi.h"
 #include "nd_tx.h"
 ND_PSO_DESC(pe_fire_flower_244, 0xfc121624, 0xff2fffff, 0x1e08acf0, 0x00504b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
 ND_PSO_DESC(pe_fire_flower_272, 0xfc262bff, 0x1f0c923f, 0x1e18acf0, 0x0c184b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -63,6 +64,7 @@ EffectInstance* fire_flower_main(s32 arg0, f32 arg1, f32 arg2, f32 arg3, s32 arg
 
     for (i = 1; i < numParts; i++, part++) {
         partData = &part->unk_40;
+        part->serial = pm_interp_serial(); /* FLKRX2 */
         part->unk_00 = 1;
         part->pos.x = 0;
         part->pos.y = 0;
@@ -183,6 +185,7 @@ void fire_flower_update(EffectInstance* effect) {
                 part->pos.z += part->unk_1C;
 
                 if (unk_04 == 4 && part->pos.x > 200.0f) {
+                    part->serial = pm_interp_serial(); /* FLKRX2: the reset is a new particle, it does not lerp from its old place */
                     part->pos.x = 0;
                     part->pos.y = 0;
                     part->unk_18 = 0;
@@ -238,6 +241,9 @@ void fire_flower_appendGfx(void* effect) {
         part++;
         for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
             if (part->unk_40.z == 0) {
+                /* FLKRX2: a node per particle, keyed by its serial. A particle that stops or starts drawing, or is reset to the
+                 * start, does not pair with the draw of another particle (the same count, another object). */
+                FI_OPEN("fire_flower_part", part->serial);
                 guRotateF(sp18, part->unk_24, 0.0f, 0.0f, 1.0f);
                 guTranslateF(sp58, part->pos.x, part->pos.y, part->pos.z);
                 guMtxCatF(sp58, sp18, sp18);
@@ -246,6 +252,7 @@ void fire_flower_appendGfx(void* effect) {
                 nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
                 nd_draw_list(part->unk_00 != 0 ? NDN(D_09000ED8_381278) : NDN(D_09000EB8_381258), pe_fire_flower_244);
                 nd_xf_pop(G_MTX_MODELVIEW);
+                FI_CLOSE();
             }
         }
 

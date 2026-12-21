@@ -201,7 +201,8 @@ typedef struct HudElement {
     /* 0x4B */ Color_RGB8 tint;
     /* 0x4E */ Vec2bu customImageSize;
     /* 0x50 */ Vec2bu customDrawSize;
-} HudElement; // size = 0x54
+    /* 0x54 */ u32 serial; /* FLKRX2: spawn serial (pm_interp_serial), the interp node key of this element */
+} HudElement; // size = 0x58
 
 typedef HudElement* HudElementList[320];
 

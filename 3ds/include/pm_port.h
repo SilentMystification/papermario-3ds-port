@@ -72,6 +72,7 @@ void pm_interp_start(void);
 void pm_interp_stop(void);
 void pm_interp_open(unsigned a, unsigned b);
 void pm_interp_close(void);
+unsigned pm_interp_serial(void); /* FLKRX2: a spawn serial for a node of one object (never 0) */
 void pm_interp_lerp(float t); /* F06-2 */
 const float (*pm_interp_find(const void* m))[4];
 void pm_interp_vtx(const void* cur, const void* prev, unsigned n); /* INTERP2, core 1, record time: cur is drawn this step, prev the step before */
