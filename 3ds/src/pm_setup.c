@@ -18,6 +18,7 @@
 #define PM_FORCE_PATH "sdmc:/3ds/PaperMario/forcesetup" /* debug switch: a file here forces the setup */
 
 const char* pm_shape_dir = PM_SHAPE_ROMFS_DIR;
+static char pm_setup_id[8] = "?";  /* the ROM id (game code and region, header bytes 0x3B-0x3E) for the screen (screen) */
 
 /* mkdir that accepts an existing folder; returns 0 when the folder exists after the call */
 static int pm_setup_mkdir(const char* path) {
@@ -69,6 +70,17 @@ static uint32_t pm_setup_rom_fnv(const char* rom_path) {
     return x;
 }
 
+/* ROM id: 4 header bytes 0x3B-0x3E (game code and region), printable ones only; "?" when the ROM cannot be read. */
+static void pm_setup_read_id(const char* rom_path) {
+    unsigned char h[0x40];
+    FILE* f = fopen(rom_path, "rb");
+    size_t n = 0, i;
+    if (f) { n = fread(h, 1, sizeof h, f); fclose(f); }
+    if (n != sizeof h) { strcpy(pm_setup_id, "?"); return; }
+    for (i = 0; i < 4; i++) pm_setup_id[i] = (h[0x3B + i] >= 0x20 && h[0x3B + i] < 0x7f) ? (char)h[0x3B + i] : '?';
+    pm_setup_id[4] = 0;
+}
+
 /* The manifest is written LAST (after every item): a tmp file, then rename. */
 static int pm_setup_write_manifest(uint32_t fnv) {
     FILE* f = fopen(PM_MANIFEST_TMP, "wb");
@@ -79,9 +91,13 @@ static int pm_setup_write_manifest(uint32_t fnv) {
     return rename(PM_MANIFEST_TMP, PM_MANIFEST_PATH) == 0 ? 0 : 1;
 }
 
+
 static void pm_setup_progress(void* ctx, unsigned done, unsigned total) {
+    char text[160];
     (void)ctx;
     pm_log_w("setup: shape %u of %u", done, total);
+    snprintf(text, sizeof text, "First-time setup: map %u of %u\n\nROM id %s\n\nThe game starts when the setup is done.\n", done, total, pm_setup_id);
+    pm_gpu_bottom_text(text);
 }
 
 /* ASSETS S8 boot step (before the game): the redo decision, the setup when it asks, the manifest written last, then the shape base.
@@ -93,6 +109,7 @@ int pm_shape_boot_run(const char* rom_path, int lite) {
     struct stat sb;
     const char* manifest = NULL;
     uint32_t fnv = pm_setup_rom_fnv(rom_path);
+    pm_setup_read_id(rom_path);
     int data_present = stat(PM_SHAPE_DATA_DIR, &sb) == 0 && S_ISDIR(sb.st_mode);
     int force = stat(PM_FORCE_PATH, &sb) == 0;
     f = fopen(PM_MANIFEST_PATH, "rb");
