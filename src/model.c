@@ -1,6 +1,7 @@
 #include "common.h"
 #include "ld_addrs.h"
 #include "model.h"
+#include "entity.h"
 #include "map.h"
 #include "effects.h"
 #include "hud_element.h"
@@ -4196,6 +4197,34 @@ void clear_render_tasks_alt(void) {
     RenderTaskCount = 0;
 }
 
+/* FLKRX6: the interp node key of a render task. A pooled argument (model, transform group, animator, npc, item, entity model,
+ * actor) is keyed by its spawn serial: the heap block of a freed object is reused by the next object of its pool, so the pointer
+ * key pairs the new object with the old one. Other arguments (effect instances, playerStatus, fixed globals) keep the pointer key. */
+extern void appendGfx_npc(void*);
+extern void appendGfx_npc_blur(void*);
+extern void appendGfx_item_entity(void*);
+extern void appendGfx_entity_model(void*);
+extern void appendGfx_enemy_actor(void*);
+extern void appendGfx_enemy_actor_blur(void*);
+extern void appendGfx_partner_actor(void*);
+extern void appendGfx_player_actor(void*);
+static u32 rt_node_key(const RenderTask* t) {
+    void (*fn)(void*) = t->appendGfx;
+    const void* a = t->appendGfxArg;
+
+    if (fn == appendGfx_model) return ((const Model*)a)->serial;
+    if (fn == render_transform_group) return ((const ModelTransformGroup*)a)->serial;
+    if (fn == (void (*)(void*))appendGfx_animator) return ((const ModelAnimator*)a)->serial;
+    if (fn == appendGfx_npc || fn == appendGfx_npc_blur) return ((const Npc*)a)->serial;
+    if (fn == appendGfx_item_entity) return ((const ItemEntity*)a)->serial;
+    if (fn == (void (*)(void*))appendGfx_entity_model) return ((const EntityModel*)a)->serial;
+    if (fn == appendGfx_enemy_actor || fn == appendGfx_enemy_actor_blur || fn == appendGfx_partner_actor ||
+        fn == appendGfx_player_actor) {
+        return ((const Actor*)a)->serial;
+    }
+    return (u32)(uintptr_t)a;
+}
+
 RenderTask* queue_render_task(RenderTask* task) {
     RenderTask* ret = RenderTaskLists[RenderTaskListIdx];
 
@@ -4374,7 +4403,7 @@ void execute_render_tasks(void) {
 
             /* the key is (draw function, argument): the argument alone is not always an object pointer (PaperBoat note) */
             if (ec_on) ec_t0 = pm_effcen_t0();
-            FI_OPEN(task->appendGfx, task->appendGfxArg);
+            FI_OPEN(task->appendGfx, rt_node_key(task));
             appendGfx(task->appendGfxArg);
             FI_CLOSE();
             if (ec_on) pm_effcen_task(appendGfx, task->appendGfxArg, ec_t0);
@@ -4388,7 +4417,7 @@ void execute_render_tasks(void) {
             task = &taskList[sorted[i]];
             appendGfx = task->appendGfx;
             if (ec_on) ec_t0 = pm_effcen_t0();
-            FI_OPEN(task->appendGfx, task->appendGfxArg);
+            FI_OPEN(task->appendGfx, rt_node_key(task));
             appendGfx(task->appendGfxArg);
             FI_CLOSE();
             if (ec_on) pm_effcen_task(appendGfx, task->appendGfxArg, ec_t0);

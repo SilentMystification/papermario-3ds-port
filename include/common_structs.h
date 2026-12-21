@@ -303,7 +303,8 @@ typedef struct Npc {
     /* 0x330 */ s8 decorationInitialized[MAX_NPC_DECORATIONS];
     /* 0x332 */ s16 decorationGlowPhase[MAX_NPC_DECORATIONS];
     /* 0x336 */ char unk_336[10];
-} Npc; // size = 0x340
+    /* 0x340 */ u32 serial; /* FLKRX6: spawn serial (pm_interp_serial), the interp node key of this npc */
+} Npc; // size = 0x344
 
 typedef Npc* NpcList[MAX_NPCS];
 
@@ -1995,7 +1996,8 @@ typedef struct Actor {
     /* 0x436 */ s16 hudElementDataIndex;
     /* 0x438 */ s32 loopingSoundID[2];
     /* 0x440 */ struct EffectInstance* disableEffect;
-} Actor; // size = 0x444
+    /* 0x444 */ u32 serial; /* FLKRX6: spawn serial (pm_interp_serial), the interp node key of this actor */
+} Actor; // size = 0x448
 
 typedef struct BackgroundHeader {
     /* 0x00 */ IMG_PTR raster;

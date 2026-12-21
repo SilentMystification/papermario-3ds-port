@@ -1281,6 +1281,7 @@ void load_player_actor(void) {
     s32 j;
 
     player = battleStatus->playerActor = heap_malloc(sizeof(*player));
+    player->serial = pm_interp_serial(); /* FLKRX6 */
 
     ASSERT(player != nullptr);
 
@@ -1524,6 +1525,7 @@ void load_partner_actor(void) {
         }
         partCount = actorBP->partCount;
         battleStatus->partnerActor = heap_malloc(sizeof(*partnerActor));
+        partnerActor->serial = pm_interp_serial(); /* FLKRX6 */
         partnerActor = battleStatus->partnerActor;
 
         ASSERT(partnerActor != nullptr);
@@ -1773,6 +1775,7 @@ Actor* create_actor(Formation formation) {
     }
 
     actor = battleStatus->enemyActors[i] = heap_malloc(sizeof(*actor));
+    actor->serial = pm_interp_serial(); /* FLKRX6: a new interp node per actor, also when the slot is reused */
 
     ASSERT(actor != nullptr);
 

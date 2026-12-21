@@ -464,7 +464,8 @@ typedef struct EntityModel {
     /* 0x5C */ Vec3s* vertexArray;
     /* 0x60 */ void (*fpSetupGfxCallback)(void*);
     /* 0x64 */ void* setupGfxCallbackArg0;
-} EntityModel; // size = 0x68
+    /* 0x68 */ u32 serial; /* FLKRX6: spawn serial (pm_interp_serial), the interp node key of this entity model */
+} EntityModel; // size = 0x6C
 
 typedef EntityModel* EntityModelList[MAX_ENTITY_MODELS];
 
