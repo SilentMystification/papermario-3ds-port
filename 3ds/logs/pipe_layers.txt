@@ -1,0 +1,42 @@
+# pipe_layers.txt: the map of the build pipeline (PIPEGUARD). NAME | kind | owner | purpose | test. See 3ds/tools/pipe_layers.py.
+HOSTSEL | cache | HOSTSEL | per-unit host test result cache keyed by the read set (hostsel.py) | 3ds/tools/nd_host_test.sh
+BASEREUSE | layer | BASEREUSE | bench base reuse and adoption at merge (bench.py base, baseadopt) | 3ds/tests/host.d/baseadopt.sh
+POSTASYNC | audit | POSTASYNC | async post-merge check of main (postmerge_bg.sh), refusal by merge_row | 3ds/tests/postmerge/run.sh
+CPUPOOL | pool | PCLOAD | core token pool for builds and host tests (cpu_pool.sh) | 3ds/tests/host.d/cpupool.sh
+DISKGC | layer | DISKGC | disk guard and worktree GC before a build (disk_guard.sh, wt_gc.sh) | 3ds/tests/diskguard/run.sh
+MAINBIN | layer | MAINBIN | main binary for benches and post-merge (bench.py, post_merge.sh) | NOTEST
+WTSYNC | layer | commit 9595c15e9a | bench-tool files committed to main before a merge (wt_sync.sh) | 3ds/tests/wt_sync_test.sh
+ROOTOWN | layer | ROOTOWN | root-owned file repair after docker runs (fix_owner.sh) | 3ds/tests/host.d/dockeruser.sh
+TOOLDET | layer | TOOLDET | tool determinism and gencache cachecheck log rule (nd_host_test.sh) | 3ds/tests/host.d/tooldet.sh
+PIPETEST | layer | PIPETEST | pipeline end-to-end test fixtures (run.sh all) | 3ds/tests/pipeline/run.sh
+KITGUARD | layer | KITGUARD | kit gitlink guard: kit folder at its gitlink after a merge (merge_row step 3) | 3ds/tests/kitguard/run.sh
+MERGEQ | layer | MERGEQ | merge queue mergeq.py, status.json heartbeat and mergeq_check.sh | 3ds/tests/host.d/mergeq.sh
+build_key.py | script | BUILDO | ---- in_manifest (src_sync.sh), same lines ------------------------------------------------------------------- | 3ds/tests/pipeline/run.sh
+build_slot.sh | script | BUILDLOCK | BUILDLOCK: at most 4 Docker builds (PM_BUILD_SLOTS) at once on this host. A slot is the directory build3ds/bui | 3ds/tests/buildlock/run.sh
+cia_ver.py | script | CIAVER | cia_ver.py | NOTEST
+decode_dump.py | script | HW5 | decode_dump.py | 3ds/tests/host.d/decdump.sh
+disk_guard.sh | script | DISKGC | disk_guard.sh: free-space guard for the build tree (DISKGC). Called at the start of 3ds/build.sh and 3ds/run_a | 3ds/tests/diskguard/run.sh
+gen_gfx_tab.sh | script | S7CONV | gen_gfx_tab.sh <out.c> [work dir]: the gfx table step (S7CONV, row design note 1). Runs inside docker pm3ds-ho | 3ds/tests/host.d/conv2c.sh
+gen_imgfx_tab.py | script | IMGFX | imgfx.c ImgFXAnimOffsets, the same order (ImgFXAnimOffsets[type] + ROM_BASE is the ImgFXAnimHeader) | 3ds/tests/host.d/imgfxtab.sh
+gen_pso_tab.py | script | NPSO3 | NPSO3: gen_pso_tab.py <out.c> <src dir>... | 3ds/tests/host.d/psolk.sh
+gencache.sh | script | VOLGEN | GENCACHE (VOLGEN): the shared store of the generator outputs of 3ds/build.sh, one store for every worktree and | 3ds/tests/pipeline/run.sh
+hotset.py | script | HC0 | hotset.py | NOTEST
+inc_scan.py | script | BUILDO | inc_scan.py | 3ds/tests/host.d/buildkey.sh
+make_banner.py | script | CIA | make_banner.py | 3ds/tests/banner3/test_make_banner.py
+make_icon.py | script | HOME | make_icon.py | NOTEST
+make_jingle.py | script | JINGLE | make_jingle.py | NOTEST
+memcheck.py | script | MEMGATE | memcheck.py | NOTEST
+readkey.sh | script | GENKEY | GENKEY: read-set keys for a traced step (a generator of 3ds/build.sh, the gfx table of nd_host_test.sh). Sourc | 3ds/tests/host.d/buildkey.sh
+rom_pack.py | script | commit 956d5484ec | rom_pack.py | NOTEST
+romfill_gen.py | script | ASSETS | romfill_gen.py | NOTEST
+src_sync.sh | script | VOLGEN | SRCSYNC (VOLGEN): the content manifests and the shared asset volume. Sourced by 3ds/build.sh (VOLHOST: also by | 3ds/tests/srcsync/run.sh
+texkey_bake.py | script | TEXKEY2 | texkey_bake.py | NOTEST
+bench.py | script | commit eb959be037 | The O3DS XL at .131 was the console until 2026-11-05. Its runs keep this device string (never rewritten). | 3ds/tests/pipeline/kit.sh
+merge_row.sh | script | commit ff3f9b01c4 | merge_row.sh <row> <message-file>: merge the finished row branch <row> into main, append its new runs.jsonl li | 3ds/tests/pipeline/kit.sh
+post_merge.sh | script | MAINBIN | POSTMERGE (MAINBIN, POSTASYNC): the post-merge check of one main commit (cache safety rule 5, docs/handoff/pla | 3ds/tests/pipeline/run.sh
+postmerge_bg.sh | script | POSTASYNC | POSTASYNC: the queue of the post-merge check (cache safety rule 5, docs/handoff/plan_buildspeed.md). Any folde | 3ds/tests/pipeline/kit.sh
+wt_gc.sh | script | commit fcb1cd571d | wt_gc.sh: remove the build3ds disk use of finished work. | 3ds/tests/pipeline/kit.sh
+wt_sync.sh | script | commit 9595c15e9a | wt_sync.sh [--files / <from>]: the two bench-tool files (3ds/logs/test_budget.csv, 3ds/logs/perf/runs.jsonl) a | 3ds/tests/wt_sync_test.sh
+nd_host_test.sh | script | commit 7168a79355 | nd_host_test.sh: native draw host tests (plan_native_system 9.4, gate G1). Runs the 32-bit tests in docker pm3 | 3ds/tests/pipeline/kit.sh
+pipe_doctor.sh | script | PIPETEST | PIPETEST pipe_doctor: the pipeline invariants of the main folder (any folder of the repo). Prints one line per | 3ds/tests/pipeline/doctor.sh
+pm_smoke.sh | script | PIPETEST | PIPETEST: the stub of one post_merge.sh step for --smoke: sh 3ds/tools/pm_smoke.sh <gen/prebuild/check/host> < | 3ds/tests/pipeline/run.sh
