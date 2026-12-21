@@ -9,3 +9,16 @@ R2b decomp side: how was assets/us and ver/us/build made (docker pipeline: find 
 R2c port audit (read only, a table): every place of 3ds/ and src/ that is US-only for the port: build.sh and CMake ASSET_DIRS, gen_gfx_tab.sh, nd_gfx_tab/nd_ntab, rom_remap.h, pm_os.c ROM identity, romfill tables (S4), rom_pack ranges, map shape converter, text/charset sets, VERSION_ code classes from the census. Give a build matrix proposal: PM_REGION=us|pal|jp|ique through build.sh with its own assets dir, one binary per region first (O1). No code in R2c.
 R2d PAL speed option (design only now): read how the port sets the game frame rate (the 30 fps game logic, 60 fps interpolation in pm_interp.c), what the decomp does for VERSION_PAL (25 fps logic, 50 Hz VI), and list the settings item places (pm_options.c). Propose: option 1 game speed 25 or 30 fps (PAL original or NTSC speed), option 2 display 50 or 60 fps. Which timers (VI, audio, text speed, cutscene timing) depend on it.
 Hand back with the tables and counts. Do not touch the console.
+
+## R2d-4 blocker: per-region rom_remap (parked)
+
+1. The generator 3ds/tools/gen_rom_remap.py reads ver/us/splat.yaml only.
+2. It hard-codes US ROM addresses: BLOCK 0x3169F0..0x800880, 0x1CC310, 0xE20110, 0xEA0900, ROM size 0x2800000.
+3. It reads 3ds/rom_code_keep.txt, a US full-ROM trace list (RR1). No PAL or JP trace exists.
+4. It keys drops on names: dead_*, copy_*, unk_1C84D30, and the CODE_OVERLAYS and GUARD lists.
+5. Segment counts from splat.yaml: US 1032 named, PAL 1034, JP 1032.
+6. Starts differ for 1001 shared names (PAL) and 1021 (JP). Only 3 shared names keep the same start.
+7. US only (PAL missing): 28 names, for example dead_kzn_11_end, dead_flo_00, copy_1942C40.
+8. PAL only: 30 names, for example pause_gfx_en/de/fr/es, titlemenu, ui/no_controller_*, heaps4.
+9. A derive by name needs a per-region keep trace and a rule for each of the 58 name differences.
+10. Status: parked, no code. Needs the PAL and JP full-ROM traces, or the user's word to derive without them.
