@@ -66,3 +66,4 @@ void nd_xf_clipw(uint32_t neg, uint32_t pos) {
     nd_nr(ND_NR_MW(ND_FS_MW_NONE, 0u), pos);
     nd_nr(ND_NR_MW(ND_FS_MW_NONE, 0u), pos);
 }
+/* acceptance one-line change */
