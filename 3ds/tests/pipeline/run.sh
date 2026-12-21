@@ -152,6 +152,22 @@ mkrow rowGF 1
 [ "$r" = 0 ] || die "merge_row refused the control row: rc $r (output $pt_T/mgf.txt)"
 ok
 
+stage gatescope
+# PIPE3 S2 scope: the gate runs the pipeline tests and kitguard only when the merge changes a tool, a test, the kit, build.sh or docker.
+# A src-only merge records build, c0gate, host; a tools merge also records tests (merge_fg_stages_<row>.txt in the main folder).
+scope_row() { # <row> <file>
+    (cd "$M" && pt_git checkout -q -b "$1" main && mkdir -p "$(dirname "$2")" && printf 'scope\n' > "$2" && pt_git add -A && pt_git commit -q -m "$1" && pt_git checkout -q main) || die "fixture: $1"
+}
+scope_row rowSRC 3ds/src/scope_one.c
+(cd "$M" && sh 3ds/tools/merge_row.sh rowSRC > "$pt_T/mscope_src.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row of a src-only row: rc $r (output $pt_T/mscope_src.txt)"
+[ "$(cat "$M/build3ds/out/merge_fg_stages_rowSRC.txt")" = "$(printf 'build\nc0gate\nhost')" ] || die "src-only merge ran stages: $(tr '\n' ' ' < "$M/build3ds/out/merge_fg_stages_rowSRC.txt")"
+scope_row rowTOOL 3ds/tools/scope_one.sh
+(cd "$M" && sh 3ds/tools/merge_row.sh rowTOOL > "$pt_T/mscope_tool.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row of a tools row: rc $r (output $pt_T/mscope_tool.txt)"
+[ "$(cat "$M/build3ds/out/merge_fg_stages_rowTOOL.txt")" = "$(printf 'build\nc0gate\nhost\ntests')" ] || die "tools merge ran stages: $(tr '\n' ' ' < "$M/build3ds/out/merge_fg_stages_rowTOOL.txt")"
+ok
+
 stage failfile
 # PIPE3 S1: a postmerge_FAIL.txt in main does not refuse a merge
 printf 'seeded for failfile\n' > "$M/build3ds/out/postmerge_FAIL.txt"

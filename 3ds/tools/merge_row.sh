@@ -147,6 +147,10 @@ done < "$tmpd/subs"
 # PM_FG_BUILD, PM_FG_C0, PM_FG_HOST, PM_FG_TESTS: the four gate commands (a shell command line; unset: the real ones, the pipeline fixture stubs them).
 if [ "${PM_FASTGATE:-1}" = 1 ]; then
     fgo="$top/build3ds/out"; mkdir -p "$fgo"
+    fg_stages="$fgo/merge_fg_stages_$row.txt"; : > "$fg_stages" # one line per stage that ran (build, c0gate, host, tests)
+    # SCOPE (PIPE3 S2): the pipeline tests and kitguard run only when the merge changes a tool, a test, the kit, build.sh or docker
+    fg_scope=src
+    git diff --name-only "$pre" HEAD | grep -Eq '^(3ds/tools/|3ds/tests/|libs/ctr-devkit|3ds/build\.sh|docker/)' && fg_scope=tools
     fg_fail() { # <stage> <output file>
         git reset -q --hard "$pre" && git -c protocol.file.allow=always submodule update -q >/dev/null 2>&1
         echo "merge_row: refused: FAST gate failed at $1 (output $2); main reset to $(git rev-parse --short HEAD)" >&2
@@ -154,16 +158,21 @@ if [ "${PM_FASTGATE:-1}" = 1 ]; then
     }
     fg_t=$(date +%s)
     PM_ROW=merge PM_LANE=merge sh -c "${PM_FG_BUILD:-sh 3ds/build.sh}" > "$fgo/merge_fg_build_$row.txt" 2>&1 || fg_fail build "$fgo/merge_fg_build_$row.txt"
-    echo "merge_row: FAST gate build $(( $(date +%s) - fg_t )) s"
+    echo build >> "$fg_stages"; echo "merge_row: FAST gate build $(( $(date +%s) - fg_t )) s"
     sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$fgo/merge_fg_c0_$row.txt" 2>&1
     case "$(tail -n 1 "$fgo/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *) fg_fail c0gate "$fgo/merge_fg_c0_$row.txt" ;; esac
+    echo c0gate >> "$fg_stages"
     fg_t=$(date +%s)
     PM_ROW=merge PM_LANE=merge sh -c "${PM_FG_HOST:-sh 3ds/tools/nd_host_test.sh}" > "$fgo/merge_fg_host_$row.txt" 2>&1 || fg_fail host "$fgo/merge_fg_host_$row.txt"
-    echo "merge_row: FAST gate host units $(( $(date +%s) - fg_t )) s"
+    echo host >> "$fg_stages"; echo "merge_row: FAST gate host units $(( $(date +%s) - fg_t )) s"
     # the pipeline tests and kitguard on the merged tree: a broken tool or fixture never lands on main (PIPE2 rule)
-    fg_t=$(date +%s)
-    PM_ROW=merge PM_LANE=merge sh -c "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}" > "$fgo/merge_fg_tests_$row.txt" 2>&1 || fg_fail tests "$fgo/merge_fg_tests_$row.txt"
-    echo "merge_row: FAST gate pipeline and kitguard $(( $(date +%s) - fg_t )) s"
+    if [ "$fg_scope" = tools ]; then
+        fg_t=$(date +%s)
+        PM_ROW=merge PM_LANE=merge sh -c "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}" > "$fgo/merge_fg_tests_$row.txt" 2>&1 || fg_fail tests "$fgo/merge_fg_tests_$row.txt"
+        echo tests >> "$fg_stages"; echo "merge_row: FAST gate pipeline and kitguard $(( $(date +%s) - fg_t )) s"
+    else
+        echo "merge_row: FAST gate pipeline and kitguard skipped (src-only merge)"
+    fi
 fi
 
 # 5. runs.jsonl: lines of the row worktree copy whose run_id main does not have, appended in file order. POSTASYNC: also the
