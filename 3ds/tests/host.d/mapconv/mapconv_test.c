@@ -114,6 +114,7 @@ static int do_map(const char* nm, int seed) {
             NdObj r, o;
             NdDlcEnv env;
             int refuse = 0, rc, pre;
+            memset(&env, 0, sizeof env); /* PARCONV: the context and scratch fields are zero (the compile reads them) */
             const char* d;
             if (var == 1 && !sl->cnt) continue;
             env.vtx = ref_vtx; env.valloc = nd_env_valloc; env.ialloc = nd_env_ialloc;

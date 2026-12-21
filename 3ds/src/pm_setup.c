@@ -11,6 +11,10 @@
 #include "pm_shape_pick.h"
 #include "pm_setup.h"
 #include "pm_port.h"
+#include "pm_thread.h"
+#include "pm_setup_bar.h"
+#include "nd_shape_conv.h"
+#include <3ds.h>
 
 #define PM_DATA_DIR "sdmc:/3ds/PaperMario/data"
 #define PM_MANIFEST_PATH PM_DATA_DIR "/manifest.txt"
@@ -20,6 +24,96 @@
 const char* pm_shape_dir = PM_SHAPE_ROMFS_DIR;
 static char pm_setup_id[8] = "?";  /* the ROM id (game code and region, header bytes 0x3B-0x3E) for the screen (screen) */
 
+unsigned pm_uptime_ms(void);      /* pm_main.c: ms since the first call */
+extern volatile int pm_cpu_state; /* pm_log.c: 0 when the core 1 limit call succeeded (core 1 threads are allowed) */
+
+/* PARCONV: the setup progress. Workers add with atomics; the name of the last started map is copied under a spin flag (once per map).
+ * Read by the calling thread (tick): the top screen. */
+typedef struct PmSetupProg {
+    u32 maps_done, maps_total;   /* atomic */
+    u32 w_done, w_total;         /* atomic: the byte weights (decompressed bytes) */
+    u32 conv_ms, write_ms;       /* atomic: summed over the workers */
+    u32 t0;                      /* the setup start, ms */
+    u32 workers;
+    int n3ds;
+    u32 lock;                    /* spin flag of cur */
+    char cur[17];                /* the last started map name */
+} PmSetupProg;
+static PmSetupProg sp;
+static char pm_setup_step[16] = "shapes";
+
+static void pm_setup_lock(void) { while (__atomic_test_and_set(&sp.lock, __ATOMIC_ACQUIRE)) { } }
+static void pm_setup_unlock(void) { __atomic_clear(&sp.lock, __ATOMIC_RELEASE); }
+
+/* The top screen: the load bar (byte weighted), the step, the map name, maps done, workers, elapsed time and ETA. Once per 250 ms at most. */
+static void pm_setup_draw(void) {
+    char bar[64], el[16], eta[16], cur[17], text[400];
+    u32 wd = __atomic_load_n(&sp.w_done, __ATOMIC_ACQUIRE), wt = __atomic_load_n(&sp.w_total, __ATOMIC_ACQUIRE);
+    u32 md = __atomic_load_n(&sp.maps_done, __ATOMIC_ACQUIRE), mt = __atomic_load_n(&sp.maps_total, __ATOMIC_ACQUIRE);
+    u32 now = pm_uptime_ms(), dt = now - sp.t0;
+    pm_setup_lock();
+    memcpy(cur, sp.cur, sizeof cur);
+    pm_setup_unlock();
+    pm_bar_text(bar, sizeof bar, 40, pm_bar_permille(wd, wt));
+    pm_fmt_hms(el, sizeof el, dt / 1000u);
+    pm_fmt_hms(eta, sizeof eta, pm_bar_eta_s(dt, wd, wt));
+    snprintf(text, sizeof text, "First-time setup: %s\n\n%s %u%%\n\nmap %s\nmaps %u of %u   workers %u\nelapsed %s   eta %s\n",
+             pm_setup_step, bar, pm_bar_permille(wd, wt) / 10u, cur, md, mt, sp.workers, el, eta);
+    pm_gpu_top_text(text);
+}
+
+static u32 pm_setup_last_draw;
+/* called by the converter's calling thread about every 100 ms: draws when 250 ms passed */
+static void pm_setup_tick(void* ctx) {
+    u32 now = pm_uptime_ms();
+    (void)ctx;
+    if (now - pm_setup_last_draw < 250u) return;
+    pm_setup_last_draw = now;
+    pm_setup_draw();
+}
+
+static void pm_setup_plan(void* ctx, unsigned items, unsigned weight) {
+    (void)ctx;
+    __atomic_store_n(&sp.maps_total, items, __ATOMIC_RELEASE);
+    __atomic_store_n(&sp.w_total, weight, __ATOMIC_RELEASE);
+    pm_log_w("setup: %u maps, %u bytes, workers %u", items, weight, sp.workers);
+}
+
+static void pm_setup_start(void* ctx, const char* name) {
+    (void)ctx;
+    pm_setup_lock();
+    snprintf(sp.cur, sizeof sp.cur, "%s", name);
+    pm_setup_unlock();
+}
+
+static void pm_setup_item(void* ctx, const char* name, unsigned weight, unsigned conv_ms, unsigned write_ms) {
+    (void)ctx;
+    __atomic_add_fetch(&sp.w_done, weight, __ATOMIC_ACQ_REL);
+    __atomic_add_fetch(&sp.conv_ms, conv_ms, __ATOMIC_ACQ_REL);
+    __atomic_add_fetch(&sp.write_ms, write_ms, __ATOMIC_ACQ_REL);
+    pm_log_w("setup: map %s bytes %u convert %u ms write %u ms", name, weight, conv_ms, write_ms);
+}
+
+static void pm_setup_prog(void* ctx, unsigned done, unsigned total) {
+    (void)ctx;
+    (void)total;
+    __atomic_store_n(&sp.maps_done, done, __ATOMIC_RELEASE);
+}
+
+/* The worker threads: pm_thread.c (the port's thread layer). Worker 0 on core 0; worker 1 on core 2 (N3DS) or core 1 (O3DS, after the core 1 limit). */
+static void* pm_setup_spawn(void (*fn)(void*), void* arg, unsigned idx) {
+    int core = idx == 0 ? 0 : (sp.n3ds ? 2 : 1);
+    return (void*)pm_thread_create((ThreadFunc)fn, arg, 96 * 1024, 0x30, core, "setup");
+}
+
+static void pm_setup_join(void* h) {
+    Thread t = (Thread)h;
+    threadJoin(t, U64_MAX);
+    threadFree(t);
+}
+
+static void pm_setup_sleep(unsigned ms) { svcSleepThread((s64)ms * 1000000); }
+
 /* mkdir that accepts an existing folder; returns 0 when the folder exists after the call */
 static int pm_setup_mkdir(const char* path) {
     if (mkdir(path, 0777) == 0) return 0;
@@ -27,14 +121,31 @@ static int pm_setup_mkdir(const char* path) {
     return -1;
 }
 
-int pm_setup_shapes(const char* rom_path, void (*progress)(void* ctx, unsigned done, unsigned total), void* ctx) {
+int pm_setup_shapes(const char* rom_path, unsigned workers) {
     NdShapeConvStats st;
+    NdShapeThr thr;
+    u32 t0;
+    int rc;
     if (pm_setup_mkdir(PM_DATA_DIR) != 0) { fprintf(stderr, "pm_setup: cannot make %s\n", PM_DATA_DIR); return 1; }
     if (pm_setup_mkdir(PM_SHAPE_DATA_DIR) != 0) { fprintf(stderr, "pm_setup: cannot make %s\n", PM_SHAPE_DATA_DIR); return 1; }
     memset(&st, 0, sizeof st);
-    st.progress = progress;
-    st.ctx = ctx;
-    return nd_shape_conv_run(rom_path, PM_SHAPE_DATA_DIR, &st);
+    memset(&thr, 0, sizeof thr);
+    thr.spawn = pm_setup_spawn;
+    thr.join = pm_setup_join;
+    thr.ms = pm_uptime_ms;
+    thr.sleep_ms = pm_setup_sleep;
+    thr.tick = pm_setup_tick;
+    st.plan = pm_setup_plan;
+    st.start = pm_setup_start;
+    st.item = pm_setup_item;
+    st.progress = pm_setup_prog;
+    st.workers = workers;
+    st.thr = &thr;
+    sp.workers = workers;
+    t0 = pm_uptime_ms();
+    rc = nd_shape_conv_run(rom_path, PM_SHAPE_DATA_DIR, &st);
+    pm_log_w("setup: total convert %u ms write %u ms, wall %u ms, workers %u, result %d", st.conv_ms, st.write_ms, pm_uptime_ms() - t0, workers, rc);
+    return rc;
 }
 
 int pm_shape_boot_pick(int lite, uint32_t rom_fnv) {
@@ -92,13 +203,6 @@ static int pm_setup_write_manifest(uint32_t fnv) {
 }
 
 
-static void pm_setup_progress(void* ctx, unsigned done, unsigned total) {
-    char text[160];
-    (void)ctx;
-    pm_log_w("setup: shape %u of %u", done, total);
-    snprintf(text, sizeof text, "First-time setup: map %u of %u\n\nROM id %s\n\nThe game starts when the setup is done.\n", done, total, pm_setup_id);
-    pm_gpu_bottom_text(text);
-}
 
 /* ASSETS S8 boot step (before the game): the redo decision, the setup when it asks, the manifest written last, then the shape base.
  * lite: 1 for the lite build. Returns the pm_shape_pick result (PM_SHAPE_DATA, PM_SHAPE_ROMFS or PM_SHAPE_SETUP). */
@@ -121,10 +225,28 @@ int pm_shape_boot_run(const char* rom_path, int lite) {
     }
     if (pm_shape_need_setup(manifest, fnv, data_present, force)) {
         pm_log_w("setup: shape redo (rom %08x, data %d, force %d)", (unsigned)fnv, data_present, force);
-        if (fnv != 0 && pm_setup_shapes(rom_path, pm_setup_progress, NULL) == 0 && pm_setup_write_manifest(fnv) == 0)
+        {
+            char text[160];
+            bool n3 = false;
+            u64 region, used;
+            unsigned w;
+            APT_CheckNew3DS(&n3);
+            region = osGetMemRegionSize(MEMREGION_APPLICATION);
+            used = osGetMemRegionUsed(MEMREGION_APPLICATION);
+            w = pm_setup_pick_workers(n3 ? 1 : 0, pm_cpu_state == 0, region - used);
+            sp.n3ds = n3 ? 1 : 0;
+            sp.t0 = pm_uptime_ms();
+            pm_log_w("setup: workers %u (N3DS %d, core 1 limit %s, app region %u MB, used %u MB)", w, sp.n3ds,
+                     pm_cpu_state == 0 ? "set" : "not set", (unsigned)(region >> 20), (unsigned)(used >> 20));
+            snprintf(text, sizeof text, "First-time setup\n\nROM id %s\n\nThe game starts when the setup is done.\n", pm_setup_id);
+            pm_gpu_bottom_text(text);
+            pm_setup_draw();
+            if (fnv != 0 && pm_setup_shapes(rom_path, w) == 0 && pm_setup_write_manifest(fnv) == 0)
             pm_log_w("setup done: shape");
         else
             pm_log_w("setup failed: shape (the shape base falls back to the packed copy, or the lite build has no shapes)");
+            pm_setup_draw();
+        }
     } else {
         pm_log_w("setup: nothing to do");
     }

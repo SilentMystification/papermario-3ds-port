@@ -215,7 +215,14 @@ typedef struct NdDlcEnv {
     uint16_t* (*ialloc)(unsigned nidx);                 /* optional: room for nidx indices in the index pool; NULL return refuses (both NULL: malloc) */
     const struct NdTp* tp; unsigned ntp;                /* SEAMFIX: optional T points of this list (nd_seam table order). A receiver triangle is split through them: a fan from the
                                                            opposite corner (one edge) or from the centroid (more edges); the new Vtx is the T position, tc and colour interpolated, flag 0 */
+    void* ctx;                                          /* PARCONV: passed to vtx_c, valloc_c and ialloc_c (a converter worker's context); unused by the other callbacks */
+    const void* (*vtx_c)(void* ctx, uint32_t w1, unsigned n);      /* PARCONV: when set, used instead of vtx */
+    uint8_t* (*valloc_c)(void* ctx, unsigned nvtx, unsigned* first); /* PARCONV: when set, used instead of valloc */
+    uint16_t* (*ialloc_c)(void* ctx, unsigned nidx);               /* PARCONV: when set, used instead of ialloc */
+    struct NdDlcScratch* scr;                           /* PARCONV: the group and op scratch of the compile; NULL: the static scratch of nd_dlc.c (the runtime) */
 } NdDlcEnv;
+/* PARCONV: the scratch of one nd_dlc_compile call (tg, tgop). A caller that compiles on two threads gives each its own. */
+typedef struct NdDlcScratch { NdGrp tg[ND_DLC_MAXGRP]; uint32_t tgop[ND_DLC_MAXGOP][2]; } NdDlcScratch;
 int nd_dlc_compile(NdObj* o, const uint32_t* list, const NdDlcEnv* env); /* list: word pairs in host order, up to G_ENDDL */
 void nd_dlc_free(NdObj* o);
 

@@ -10,9 +10,9 @@
 /* The one base path of every shape read (nd_shape.c, pm_prefetch.c, pm_map.c). Set at boot by pm_shape_boot_pick. */
 extern const char* pm_shape_dir;
 
-/* Converts the ROM at rom_path into PM_SHAPE_DATA_DIR (<name>.nds, .seam, .dlc). progress (may be NULL) is called after each map.
+/* Converts the ROM at rom_path into PM_SHAPE_DATA_DIR (<name>.nds, .seam, .dlc) on `workers` threads (pm_thread.c). The top screen shows the progress.
  * Returns 0, or 1 on a fault (the message is on stderr). */
-int pm_setup_shapes(const char* rom_path, void (*progress)(void* ctx, unsigned done, unsigned total), void* ctx);
+int pm_setup_shapes(const char* rom_path, unsigned workers);
 
 /* Reads the data manifest and sets pm_shape_dir. Returns PM_SHAPE_DATA, PM_SHAPE_ROMFS or PM_SHAPE_SETUP (pm_shape_pick.h). */
 int pm_shape_boot_pick(int lite, uint32_t rom_fnv);
