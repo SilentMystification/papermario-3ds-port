@@ -15,7 +15,10 @@ int pm_rom_read_exact(unsigned addr, void* out, unsigned n); /* BOOT2 fix a: exa
 void pm_rs_auread(unsigned addr, unsigned n); /* BOOT2 auread: au_read_rom reads before the stream is done */
 void pm_rs_auread_get(unsigned* n, unsigned* bytes, unsigned* max, unsigned* chunks); /* BOOT2: direct reads so far */ /* 1: out was read from the file (chunks not ready yet) */
 /* Opens sdmc:/3ds/PaperMario/<path> and starts the loader thread. keep NULL: the full image at its own offsets. 0: open failed. */
-int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, const PmRsSeg* keep, unsigned nkeep);
+int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, const PmRsSeg* keep, unsigned nkeep, unsigned resident);
+/* STREAM2: resident = bytes of the packed image in the block; the keep ranges past it stream through the block cache (pm_os.c). */
+int pm_rs_file_read(unsigned addr, void* out, unsigned n); /* n bytes at ROM address addr from the file, or -1 */
+unsigned pm_rs_piece_boot(void); /* the SD piece size of this boot (pr_piece_bytes of the probe rate) */
 void pm_rom_stream_poll_slow(void);
 /* Game thread, top of each frame: shows the fatal screen when a chunk read failed. One load once the stream is done. */
 static inline void pm_rom_stream_poll(void) {
