@@ -1,3 +1,4 @@
+/* gate timing (PIPE3 S2): one-line src change */
 /* nd_seam.c: the map-wide T-point table (row SEAMFIX). Pure C on the fixed shape file (pm_map.c fix_shape: host pointers, host order Vtx and Mtx words), so the
  * host test builds the same code. Cold: it runs once per shape file, at the first static list compile after pm_dlc_gen changed (nd_shape.c seam_get).
  *
