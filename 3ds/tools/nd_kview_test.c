@@ -41,6 +41,13 @@ int main(void) {
     EQ(nd_tri_out_view(1, 1, 1, 1, 1, 1, 0x2f, 1), 1);  /* out under both: rejected */
     EQ(nd_tri_out_view(1, 1, 0, 1, 1, 1, 0x2f, 1), 0);  /* L triangle not all out: no reject */
     EQ(nd_tri_out_view(2, 2, 2, 2, 2, 2, 0x2c, 1), 0);  /* the wide reject mask: plane bit 2 is masked off */
+    /* FORESTFX2: each view rejects on its own plane (L on bit 1, K on bit 2): the union rule rejects when both views are out */
+    EQ(nd_tri_out_view(2, 2, 2, 4, 4, 4, 0x2f, 1), 1);  /* L out on x-w, K out on y+w: both views out */
+    EQ(nd_tri_out_view(2, 2, 2, 0, 0, 0, 0x2f, 1), 0);  /* L out, K in on every plane: drawn */
+    EQ(nd_tri_out_view(1, 1, 1, 1, 1, 0, 0x2f, 1), 0);  /* K out on two corners only: the AND is 0, drawn */
+    EQ(nd_tri_out_view(2, 2, 2, 4, 4, 4, 0x2c, 1), 0);  /* wide mask: the L bit 1 is masked off, drawn */
+    EQ(nd_tri_out_view(4, 4, 4, 4, 4, 4, 0x2c, 1), 1);  /* wide mask keeps y+w: out under both, rejected */
+    EQ(nd_tri_out_view(1, 1, 1, 2, 2, 2, 0x2f, 0), 1);  /* no K copy: the L view alone decides (x+w rejects) */
     if (!bad) printf("kview ok\n");
     return bad != 0;
 }
