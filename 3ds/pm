@@ -1,0 +1,159 @@
+#!/bin/sh
+# pm: the one entry point of the pipeline (PIPE3 S7). Commands: build test gate audit status. Each has --help.
+# Reference: docs/pipeline.md. The host unit 3ds/tests/host.d/pmdoc.sh checks the doc against the help and the code below.
+# Run from the repo root (or any folder of the repo): sh 3ds/pm <command> [flags]
+
+top_help() {
+cat <<'EOF'
+usage: sh 3ds/pm <command> [flags]     every command takes --help
+commands:
+  build    build 3ds/build.sh for a row and a lane (defaults: the branch name)
+  test     host unit tests (3ds/tools/nd_host_test.sh)
+  gate     merge a row into main through its gate (3ds/tools/merge_row.sh)
+  audit    the daily audit of main (3ds/tools/pm.d/audit.sh)
+  status   one screen: main, dirty files, jobs, last gate stages, last audit, cache
+exit codes:
+  0   ok
+  1   test failed (nd_host_test.sh)
+  2   usage, or refused (main dirty, branch missing, not on main)
+  3   merge conflict (main untouched)
+  9   refused: a kit commit is not on the kit main (main untouched)
+  10  merged, but a kit folder of main is not at its gitlink
+  11  refused: a gate stage failed (main untouched)
+env vars:
+  PM_ROW          row id of the build and test lane (default: the branch name)
+  PM_LANE         lane id (default: PM_ROW)
+  PM_CACHE        off: no cache in build, test and gate (one cold run)
+  PM_FG_BUILD     gate build command (gate only, tests)
+  PM_FG_C0        gate c0gate command (gate only, tests)
+  PM_FG_HOST      gate host test command (gate only, tests)
+  PM_FG_TESTS     gate pipeline and kit command (gate only, tests)
+  WT_GC           wt_gc.sh replacement (gate only, tests)
+  MR_GIT_TIMEOUT  seconds per git call in the gate (default 120)
+EOF
+}
+
+build_help() {
+cat <<'EOF'
+usage: sh 3ds/pm build [--row R] [--lane L] [build.sh args]
+  runs sh 3ds/build.sh with PM_ROW and PM_LANE. Defaults: PM_ROW the branch name, PM_LANE PM_ROW.
+  --row R    row id (PM_ROW)
+  --lane L   lane id (PM_LANE)
+example: sh 3ds/pm build --lane B1
+EOF
+}
+
+test_help() {
+cat <<'EOF'
+usage: sh 3ds/pm test [--all] [--unit NAME]
+  runs the host unit tests (nd_host_test.sh). A unit whose key hit does not run again.
+  --all        also the SLOW tier (the daily audit runs it)
+  --unit NAME  runs only this unit (a host.d script name, or inline), no cache, any tier
+example: sh 3ds/pm test --unit pmdoc
+EOF
+}
+
+gate_help() {
+cat <<'EOF'
+usage: sh 3ds/pm gate <row>
+  merges <row> into main and runs the gate on the merged tree (merge_row.sh). main moves only when the gate passes.
+  Run it with the main folder clean. Exit codes: sh 3ds/pm --help.
+example: sh 3ds/pm gate PIPE7
+EOF
+}
+
+audit_help() {
+cat <<'EOF'
+usage: sh 3ds/pm audit [--now | --status | --nocache]
+  the daily audit of the newest main: host (SLOW tier), pipeline, kitguard. Report only: it never blocks a merge.
+  (no flag)   runs once per day (skips when it ran today)
+  --now       runs now
+  --status    prints the last audit line
+  --nocache   exit 0 when the gate must run without cache (the last audit failed)
+example: sh 3ds/pm audit --status
+EOF
+}
+
+status_help() {
+cat <<'EOF'
+usage: sh 3ds/pm status
+  one screen: main commit, dirty files, running jobs, last gate stage seconds, last audit line, cache state.
+example: sh 3ds/pm status
+EOF
+}
+
+bad_arg() { echo "pm: bad argument '$1'; see sh 3ds/pm --help" >&2; exit 2; }
+
+cmd_build() {
+    row=; lane=
+    while [ $# -gt 0 ]; do case "$1" in
+        -h|--help) build_help; exit 0 ;;
+        --row) [ $# -ge 2 ] || bad_arg "$1"; row=$2; shift ;;
+        --lane) [ $# -ge 2 ] || bad_arg "$1"; lane=$2; shift ;;
+        *) break ;;
+    esac; shift; done
+    [ -n "$row" ] || row=${PM_ROW:-$(git rev-parse --abbrev-ref HEAD)}
+    export PM_ROW=$row PM_LANE=${lane:-${PM_LANE:-$row}}
+    exec sh 3ds/build.sh "$@"
+}
+
+cmd_test() {
+    all=0; unit=
+    while [ $# -gt 0 ]; do case "$1" in
+        -h|--help) test_help; exit 0 ;;
+        --all) all=1 ;;
+        --unit) [ $# -ge 2 ] || bad_arg "$1"; unit=$2; shift ;;
+        *) bad_arg "$1" ;;
+    esac; shift; done
+    export PM_ROW=${PM_ROW:-$(git rev-parse --abbrev-ref HEAD)}; export PM_LANE=${PM_LANE:-$PM_ROW}
+    set --
+    [ "$all" = 1 ] && set -- --all
+    [ -n "$unit" ] && set -- "$@" --unit "$unit"
+    exec sh 3ds/tools/nd_host_test.sh "$@"
+}
+
+cmd_gate() {
+    case "${1:-}" in
+        -h|--help) gate_help; exit 0 ;;
+        "") gate_help >&2; exit 2 ;;
+    esac
+    [ $# -eq 1 ] || { echo "pm gate: one row only (sh 3ds/pm gate --help)" >&2; exit 2; }
+    exec sh 3ds/tools/merge_row.sh "$1"
+}
+
+cmd_audit() {
+    case "${1:-}" in
+        -h|--help) audit_help; exit 0 ;;
+        ""|--now|--status|--nocache) ;;
+        *) bad_arg "$1" ;;
+    esac
+    [ $# -le 1 ] || bad_arg "$2"
+    exec sh 3ds/tools/pm.d/audit.sh "$@"
+}
+
+cmd_status() {
+    case "${1:-}" in
+        -h|--help) status_help; exit 0 ;;
+        "") ;;
+        *) bad_arg "$1" ;;
+    esac
+    main=$(cd "$(git rev-parse --git-common-dir)/.." && pwd) || exit 2
+    out=$main/build3ds/out
+    echo "main $(git -C "$main" rev-parse --short main) dirty $(git -C "$main" status --porcelain | grep -c .)"
+    jobs=$(ps -eo args 2>/dev/null | grep -E 'build\.sh|nd_host_test\.sh|merge_row\.sh|audit\.sh|pipeline/run\.sh' | grep -v -E 'grep|pm status|snapshot' | cut -c1-90 | head -5)
+    echo "jobs running $(printf '%s\n' "$jobs" | grep -c .)"
+    [ -n "$jobs" ] && printf '%s\n' "$jobs" | sed 's/^/  /'
+    t=$(ls -t "$out"/merge_time_*.txt 2>/dev/null | head -1)
+    if [ -n "$t" ]; then echo "last gate $(basename "$t" .txt | sed 's/^merge_time_//'): $(cat "$t")"; else echo "last gate: none"; fi
+    echo "last audit: $(sh "$main/3ds/tools/pm.d/audit.sh" --status | head -1)"
+    h=$(ls -t "$out"/merge_fg_host_*.txt 2>/dev/null | head -1)
+    hs=$([ -n "$h" ] && grep '^hostsel:' "$h" | tail -1)
+    echo "cache: host ${hs:-none}; gate $([ -f "$out/gate_nocache" ] && echo 'off (audit FAIL)' || echo on)"
+}
+
+case "${1:-}" in
+    "") top_help >&2; exit 2 ;;
+    -h|--help) top_help; exit 0 ;;
+    build|test|gate|audit|status) c=$1; shift; "cmd_$c" "$@" ;;
+    *) echo "pm: unknown command '$1' (commands: build test gate audit status; sh 3ds/pm --help)" >&2; exit 2 ;;
+esac
