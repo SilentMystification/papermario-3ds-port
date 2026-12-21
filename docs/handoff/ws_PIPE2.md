@@ -53,3 +53,12 @@ Acceptance (all measured on this PC with two other lanes running; numbers go to 
 5. Builds and the merge gate get cores before host tests and audits; no build waits more than 30 s for cores.
 6. The audit runs once per day on the newest commit and reports; the merge queue never waits for it.
 7. mergeq_check.sh prints OK on every wake; a dead waiter or a stale heartbeat prints FAULT.
+
+## PIPEGUARD: the build system prevents its own deterioration (owner order)
+
+The pipeline must refuse to get slower or more fragile, in code, not by promise.
+1. Timing budget in code: every gate stage writes its seconds to build3ds/out/pipe_times.jsonl (stage, seconds, commit, load average, cores waited). A tracked file 3ds/logs/pipe_budget.csv holds one budget per stage (fast gate total 180 s, build 90 s, host affected 30 s, full host set 30 s, no-change rebuild 20 s, core wait 30 s). 3ds/tools/pipe_budget.py compares the last run with the budget and prints OVER <stage> <seconds> <budget>. The merge gate fails on OVER: the change that made the pipeline slower does not land. A budget rises only in a commit that edits the csv with the reason in the message.
+2. Fragility guard in code: any commit that touches 3ds/tools, 3ds/tests, docker or build.sh must pass pipeline e2e (run.sh all) and kitguard in the gate. A tool that calls a script no fixture copies fails the fixture-completeness test (fixtures copy every tracked tool).
+3. Layer guard in code: 3ds/tools/pipe_layers.py counts the pipeline components (named layers, caches, audits, pools) from one tracked list 3ds/logs/pipe_layers.txt; a commit that adds a layer must add its line with owner, purpose and the test that proves it; a layer with no test, or a cache with no cachecheck, fails the gate. The list is the map of the system.
+4. Health line: pipe_budget.py --status prints one line (gate seconds, load, queue, FAIL file, waiter OK) that the orchestrator runs on every wake and the status.json carries.
+Host tests for each rule: a seeded slow stage must give OVER; a seeded fixture missing a tool script must fail; a layer without a test must fail.
