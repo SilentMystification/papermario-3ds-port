@@ -40,6 +40,7 @@ static volatile u32 rs_demand, rs_waits, rs_direct;
 static volatile u32 rs_wait_ms;
 static u32 rs_bytes;
 static u32 rs_piece = PR_PIECE_MIN; /* bytes per SD read, set once in pm_rom_stream_start before the loader starts */
+static u32 rs_res; /* STREAM2: bytes of the packed image that are in RAM (the block); the rest of the keep ranges streams (pm_romcache.c) */
 static Thread rs_game; /* the thread that started the stream: the game thread, which may show the fatal screen */
 
 extern volatile int pm_io_quiet; /* pm_log.c: the app is suspended or asleep */
@@ -55,19 +56,27 @@ static int rs_io_enter(void) {
 }
 static void rs_io_leave(void) { __atomic_sub_fetch(&rs_inflight, 1, __ATOMIC_SEQ_CST); }
 
-/* Read the kept bytes of chunk c into their packed places. Returns the bytes read, -1 on a failed read, -2 at exit (rs_stop). */
-static int rs_read_chunk(unsigned c) {
-    u32 lo = c << RS_SHIFT, hi = lo + RS_CHUNK, got = 0;
+/* STREAM2: read the resident kept bytes of ROM range [lo, hi) into their packed places. A keep range is resident up to rs_res packed
+ * bytes; the rest is not read here (the block cache reads it). Each read starts on a piece boundary of the ROM address (the first
+ * read is short when lo is not aligned), so a read is one aligned piece of rs_piece bytes. Returns the bytes read, -1 on a failed
+ * read, -2 at exit (rs_stop). */
+static int rs_read_range(u32 lo, u32 hi) {
+    u32 got = 0;
     if (hi > rs_size) hi = rs_size;
     for (unsigned i = 0; i < rs_nkeep; i++) {
         u32 s = rs_keep[i].start, e = s + rs_keep[i].len;
+        u32 po = rs_keep[i].packed_off;
+        if (po >= rs_res) continue;
+        if (e - s > rs_res - po) e = s + (rs_res - po); /* the resident prefix of this range */
         if (e <= lo) continue;
         if (s >= hi) break; /* the table is sorted by start */
         u32 a = s > lo ? s : lo, b = e < hi ? e : hi;
-        while (a < b) { /* rs_piece reads: a direct read of the game waits behind one piece at most */
+        while (a < b) {
             u32 len = b - a < rs_piece ? b - a : rs_piece, n = 0;
+            u32 al = rs_piece - (a & (rs_piece - 1u));
+            if (len > al) len = al;
             if (!rs_io_enter()) return -2;
-            Result r = FSFILE_Read(rs_fh, &n, a, rs_block + rs_keep[i].packed_off + (a - s), len);
+            Result r = FSFILE_Read(rs_fh, &n, a, rs_block + po + (a - s), len);
             rs_io_leave();
             if (R_FAILED(r) || n != len) return -1;
             got += n;
@@ -77,24 +86,59 @@ static int rs_read_chunk(unsigned c) {
     return (int)got;
 }
 
-/* Claim chunk c (0 -> 1) and read it. Returns 1 when this thread read it (ready or failed), 0 when another thread owns it. */
-static int rs_claim(unsigned c) {
-    u8 want = 0;
-    if (!__atomic_compare_exchange_n(&rs_st[c], &want, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
-    int n = rs_read_chunk(c);
-    if (n < 0) {
-        if (n == -1) rs_err = 1; /* -2: the stream is stopping, no fatal screen: the chunk goes back to 0 so a demand reader reads it itself */
-        __atomic_store_n(&rs_st[c], n == -2 ? 0 : 3, __ATOMIC_RELEASE);
-    } else {
-        __atomic_add_fetch(&rs_bytes, (u32)n, __ATOMIC_RELAXED);
-        __atomic_store_n(&rs_st[c], 2, __ATOMIC_RELEASE);
+/* Claim chunks c0 .. c0+n-1 (0 -> 1, all of them, or none) and read them as one range. Returns n when this thread read them
+ * (ready or failed), 0 when another thread owns one of them. */
+static int rs_claim_range(unsigned c0, unsigned n) {
+    unsigned k;
+    for (k = 0; k < n; k++) {
+        u8 want = 0;
+        if (!__atomic_compare_exchange_n(&rs_st[c0 + k], &want, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) break;
     }
-    return 1;
+    if (k < n) {
+        for (unsigned j = 0; j < k; j++) __atomic_store_n(&rs_st[c0 + j], 0, __ATOMIC_RELEASE);
+        return 0;
+    }
+    u32 lo = c0 << RS_SHIFT, hi = (c0 + n) << RS_SHIFT;
+    int got = rs_read_range(lo, hi);
+    for (k = 0; k < n; k++) {
+        if (got < 0) {
+            if (got == -1) rs_err = 1; /* -2: the stream is stopping, no fatal screen: the chunk goes back to 0 so a demand reader reads it itself */
+            __atomic_store_n(&rs_st[c0 + k], got == -2 ? 0 : 3, __ATOMIC_RELEASE);
+        } else {
+            __atomic_store_n(&rs_st[c0 + k], 2, __ATOMIC_RELEASE);
+        }
+    }
+    if (got >= 0) __atomic_add_fetch(&rs_bytes, (u32)got, __ATOMIC_RELAXED);
+    return (int)n;
 }
+
+static int rs_claim(unsigned c) { return rs_claim_range(c, 1u) > 0; }
+
+/* STREAM2: a read of the streamed ROM file at a ROM address (the cache of pm_os.c). Returns n, or -1 on failure. */
+int pm_rs_file_read(unsigned addr, void* out, unsigned n) {
+    u32 got = 0;
+    if (!rs_fh || !n) return -1;
+    if (!rs_io_enter()) return -1;
+    Result r = FSFILE_Read(rs_fh, &got, addr, out, n);
+    rs_io_leave();
+    return (R_FAILED(r) || got != n) ? -1 : (int)n;
+}
+
+static u32 pm_sd_rate_bps(void);
+/* STREAM2: the SD piece size, from the rate of an earlier probe (pm_sd_probe runs before the stream, pm_os.c). */
+unsigned pm_rs_piece_boot(void) { return pr_piece_bytes(pm_sd_rate_bps()); }
 
 static void rs_loader(void* arg) {
     (void)arg;
-    for (unsigned c = 0; c < RS_N && !rs_stop; c++) rs_claim(c);
+    /* STREAM2: a run of chunks per read: rs_piece / RS_CHUNK chunks (1 to 2), so a read reaches the piece size */
+    unsigned run = rs_piece >> RS_SHIFT;
+    if (run < 1u) run = 1u;
+    if (run > 2u) run = 2u;
+    for (unsigned c = 0; c < RS_N && !rs_stop;) {
+        unsigned k = run;
+        if (c + k > RS_N) k = RS_N - c;
+        c += rs_claim_range(c, k) ? k : 1u;
+    }
     /* A chunk a demand reader still owns is not done: wait for it before the stream is declared done. */
     for (unsigned c = 0; c < RS_N && !rs_stop; c++)
         while (__atomic_load_n(&rs_st[c], __ATOMIC_ACQUIRE) == 1 && !rs_stop) svcSleepThread(1000000LL);
@@ -203,7 +247,7 @@ static u32 pm_sd_rate_bps(void) {
     return rate;
 }
 
-int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, const PmRsSeg* keep, unsigned nkeep) {
+int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, const PmRsSeg* keep, unsigned nkeep, unsigned resident) {
     static PmRsSeg whole;
     char p[64];
     snprintf(p, sizeof p, "/3ds/PaperMario/%s", path);
@@ -216,7 +260,7 @@ int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, c
         whole.start = 0; whole.len = size; whole.packed_off = 0;
         keep = &whole; nkeep = 1;
     }
-    rs_block = block; rs_size = size; rs_keep = keep; rs_nkeep = nkeep;
+    rs_block = block; rs_size = size; rs_keep = keep; rs_nkeep = nkeep; rs_res = resident;
     rs_game = threadGetCurrent();
     {
         u32 rate = pm_sd_rate_bps();
