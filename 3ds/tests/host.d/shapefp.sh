@@ -21,5 +21,5 @@ diff -r $v/o0 $v/o2 > $v/diff.txt || { echo "shapefp FAIL: output differs betwee
 mkdir -p $v/o387 && $v/c387 $v/base $v/o387 bin > /dev/null
 diff -r $v/o2 $v/o387 > $v/diff387.txt || { echo "shapefp FAIL: output differs between SSE and x87"; head -5 $v/diff387.txt; exit 1; }
 n=$(ls $v/o2 | wc -l)
-[ "$n" -ge 6 ] || { echo "shapefp FAIL: expected 6 output files, got $n"; exit 1; }
+[ "$n" -ge 2 ] || { echo "shapefp FAIL: expected 2 output files, got $n"; exit 1; }
 echo "shapefp ok $n files"

@@ -176,7 +176,7 @@ sh_run() {
         sh -c "$SH_CMD" > /tmp/so 2>&1 || { cat /tmp/so; rm -rf $T; echo "gen_shapes failed" >&2; exit 1; }
         cat /tmp/so
         n=$(sed -n "s/^shapeconv maps \([0-9]*\) .*/\1/p" /tmp/so)
-        c=$(ls $T/f | grep -c "\.nds$" || true)
+        c=$(ls $T/f | grep -c "\.pk$" || true)
         if [ -z "$n" ] || [ "$c" != "$n" ]; then rm -rf $T; echo "gen_shapes: $c .nds files, the converter wrote $n maps" >&2; exit 1; fi
         [ "$(sha1sum < $T/key.txt | cut -c1-40)" = "$E" ] || { rm -rf $T; echo "gen_shapes: key text and key differ" >&2; exit 1; }
         (cd $T && sha1sum f/* > out.sha1)

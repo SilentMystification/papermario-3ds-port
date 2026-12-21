@@ -4,6 +4,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <sys/stat.h>
+#include "pm_shape_pack.h" /* SDPACK1 */
 #include "ultra64.h"
 #include "pm_setup.h"
 #include "gbi_custom.h"
@@ -138,45 +140,107 @@ extern char pm_shape_name[24];
 /* SEAMHOST: the T-point table of the shape, built on the host by nd_shape_conv.c: romfs:/shape/<name>.seam (format there). The shape
  * size of the .seam must equal the NDSH size of its .nds. Returns 0 with the table loaded (list addr + the shape base), else -1 with nothing kept. */
 static u32 seam_le32(const u8* p) { return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24); }
-FILE* pm_pf_fopen(const char* path, const char* mode); void pm_prefetch_files_release(void); /* MTX2 */
-__attribute__((cold, noinline)) static int seam_load(NdSeamTab* t) {
-    char path[64];
-    u8 hdr[4 + 5 * 4 + 12 * 4];
-    u32 nds_size, k;
-    unsigned* st[12] = { &t->tp_all, &t->tp_id, &t->tp_int, &t->tp_mtx, &t->skip_ref, &t->ntri, &t->nvert, &t->nbedge, &t->nl_cls[0], &t->nl_cls[1], &t->nl_cls[2], &t->far };
+void pm_prefetch_files_release(void); /* MTX2: waits for the posted pack read (pm_prefetch.c) */
+/* SDPACK1: the map pack (pm_shape_pack.h, <name>.pk): one stat, one open and one fread of the whole file (pk_fill). pk_v views its parts in pk_buf.
+ * pk_mtx (pm_prefetch.c) guards pk_buf, pk_name and pk_v: the prefetch thread and the game thread both fill and read them. dlcp_open moves the
+ * buffer to dlcp_buf (the lists of the map read it until dlcp_close), so one map change reads the pack once. */
+void pm_pack_lock(void); void pm_pack_unlock(void); /* pm_prefetch.c */
+static u8* pk_buf; static u32 pk_len; static char pk_name[24]; static PmPackView pk_v;
+void pm_audio_pump(void); /* pm_main.c */
+/* call with the pack lock held: pk_buf holds the pack of name (1), or reads it (1 read) and holds it (1), or fails (0) */
+static int pk_fill(const char* name) {
+    char path[96];
+    struct stat sb;
     FILE* f;
-    memset(t, 0, sizeof *t);
-    snprintf(path, sizeof path, "%s/%s.nds", pm_shape_dir, pm_shape_name);
-    f = pm_pf_fopen(path, "rb"); /* MTX2 */
-    if (!f) return -1;
-    if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "NDSH", 4) != 0) { fclose(f); return -1; }
-    nds_size = seam_le32(hdr + 8);
+    if (pk_buf && strcmp(pk_name, name) == 0) return 1;
+    free(pk_buf); pk_buf = NULL; pk_len = 0; pk_name[0] = 0;
+    snprintf(path, sizeof path, "%s/%s.pk", pm_shape_dir, name);
+    if (stat(path, &sb) != 0 || sb.st_size <= 0 || (unsigned long long)sb.st_size > PM_PACK_MAX) return 0;
+    f = fopen(path, "rb");
+    if (!f) return 0;
+    pk_buf = (u8*)malloc((size_t)sb.st_size);
+    if (!pk_buf || fread(pk_buf, 1, (size_t)sb.st_size, f) != (size_t)sb.st_size) { free(pk_buf); pk_buf = NULL; fclose(f); return 0; }
     fclose(f);
-    snprintf(path, sizeof path, "%s/%s.seam", pm_shape_dir, pm_shape_name);
-    f = pm_pf_fopen(path, "rb"); /* MTX2 */
-    if (!f) return -1;
-    setvbuf(f, NULL, _IOFBF, 0x10000); /* DLCRD: one FS read for the whole .seam (max 13536 B) */
-    if (fread(hdr, 1, sizeof hdr, f) != sizeof hdr || memcmp(hdr, "NDSM", 4) != 0) goto bad;
-    if (seam_le32(hdr + 4) != 1 || seam_le32(hdr + 8) != nds_size || seam_le32(hdr + 12) != 0) goto bad;
-    t->nlist = seam_le32(hdr + 16);
-    t->ntp = seam_le32(hdr + 20);
-    if (t->nlist > 0x10000u || t->ntp > 0x100000u) goto bad;
-    for (k = 0; k < 12; k++) *st[k] = seam_le32(hdr + 24 + k * 4);
+    pk_len = (u32)sb.st_size;
+    if (!pm_pack_parse(pk_buf, pk_len, &pk_v)) { free(pk_buf); pk_buf = NULL; pk_len = 0; return 0; }
+    snprintf(pk_name, sizeof pk_name, "%s", name);
+    return 1;
+}
+/* the shape of the pack of name into buf (size bytes, relocated by base: the reloc list of the nds part). Parts of 256 KB with the audio ticks
+ * between them (AUHITCH). 1 on success. Called on the prefetch thread (shape slot) or the game thread. */
+int pm_shape_pack_load(u8* buf, u32 size, const char* name, u32 base) {
+    u32 k = 0, nrel = 0, r;
+    int ok;
+    pm_pack_lock();
+    ok = pk_fill(name) && pk_v.size == size;
+    if (ok) nrel = pm_pack_rd32(pk_v.nds + 12);
+    pm_pack_unlock();
+    while (ok && k < size) {
+        const u32 c = size - k < 0x40000u ? size - k : 0x40000u;
+        pm_pack_lock();
+        ok = pk_fill(name) && pk_v.size == size;
+        if (ok) memcpy(buf + k, pk_v.nds + 16u + 4u * nrel + k, c);
+        pm_pack_unlock();
+        k += c;
+        pm_audio_pump();
+    }
+    if (!ok) return 0;
+    pm_pack_lock();
+    ok = pk_fill(name) && pk_v.size == size;
+    for (k = 0; ok && k < nrel; k++) {
+        r = pm_pack_rd32(pk_v.nds + 16u + 4u * k);
+        if (size < 4u || r > size - 4u) { ok = 0; break; }
+        pm_pack_wr32(buf + r, pm_pack_rd32(buf + r) + base);
+    }
+    pm_pack_unlock();
+    return ok;
+}
+/* SDPACK1: the map pack of name read into pk_buf (the prefetch thread; the readers take it from there). 1 when it is held. */
+int pm_shape_pack_fetch(const char* name) {
+    int ok;
+    pm_pack_lock();
+    ok = pk_fill(name);
+    pm_pack_unlock();
+    return ok;
+}
+/* SEAMHOST: the T-point table of the shape (the seam part of the pack, format in nd_shape_conv.c write_seam): returns 0 with the table loaded (list addr + the shape base), else -1 with nothing kept. */
+static int seam_parse(NdSeamTab* t, const u8* s, u32 slen, u32 nds_size) {
+    u32 k, n, rem;
+    const u8* p;
+    unsigned* st[12] = { &t->tp_all, &t->tp_id, &t->tp_int, &t->tp_mtx, &t->skip_ref, &t->ntri, &t->nvert, &t->nbedge, &t->nl_cls[0], &t->nl_cls[1], &t->nl_cls[2], &t->far };
+    if (slen < 72u || memcmp(s, "NDSM", 4) != 0) return -1;
+    if (seam_le32(s + 4) != 1 || seam_le32(s + 8) != nds_size || seam_le32(s + 12) != 0) return -1;
+    t->nlist = seam_le32(s + 16);
+    t->ntp = seam_le32(s + 20);
+    if (t->nlist > 0x10000u || t->ntp > 0x100000u) return -1;
+    for (k = 0; k < 12; k++) *st[k] = seam_le32(s + 24 + k * 4);
+    p = s + 72u; rem = slen - 72u;
     if (t->nlist) {
-        t->list = (NdSeamList*)malloc(t->nlist * sizeof(NdSeamList));
-        if (!t->list || fread(t->list, sizeof(NdSeamList), t->nlist, f) != t->nlist) goto bad;
+        n = t->nlist * (u32)sizeof(NdSeamList);
+        if (rem < n) return -1;
+        t->list = (NdSeamList*)malloc(n);
+        if (!t->list) return -1;
+        memcpy(t->list, p, n);
+        p += n; rem -= n;
         for (k = 0; k < t->nlist; k++) t->list[k].addr += (u32)(uintptr_t)gMapShapeData;
     }
     if (t->ntp) {
-        t->tp = (NdTp*)malloc(t->ntp * sizeof(NdTp));
-        if (!t->tp || fread(t->tp, sizeof(NdTp), t->ntp, f) != t->ntp) goto bad;
+        n = t->ntp * (u32)sizeof(NdTp);
+        if (rem < n) return -1;
+        t->tp = (NdTp*)malloc(n);
+        if (!t->tp) return -1;
+        memcpy(t->tp, p, n);
     }
-    fclose(f);
     return 0;
-bad:
-    fclose(f);
-    nd_seam_free(t);
-    return -1;
+}
+__attribute__((cold, noinline)) static int seam_load(NdSeamTab* t) {
+    int r = -1;
+    memset(t, 0, sizeof *t);
+    pm_pack_lock();
+    if (pk_fill(pm_shape_name)) r = seam_parse(t, pk_v.seam, pk_v.seam_len, pk_v.size);
+    pm_pack_unlock();
+    if (r) nd_seam_free(t);
+    return r;
 }
 __attribute__((cold, noinline)) static const NdSeamTab* seam_get(void) {
     if (seam_gen == pm_dlc_gen) return seam_ok ? &seam_tab : NULL;
@@ -200,64 +264,51 @@ __attribute__((cold, noinline)) static void seam_reset(void) { nd_seam_free(&sea
  * the pool full case); a list the compiler refuses has a refusal section (ngrp 0xffff, the code in byte 0). The device compiles no list. The host test mapconv.sh checks
  * every section against the compiler (the dlcchk compare moved there). */
 typedef struct { u32 list, var, off, size; } DlcPreIdx;
-static FILE* dlcp_f;
-static u8* dlcp_buf; /* DLCRD: the whole .dlc; dlcp_f reads it (fmemopen) */
+static const u8* dlcp_f;   /* non-NULL while open: the .dlc part of dlcp_buf (the whole pack buffer, moved from pk_buf by dlcp_open) */
+static u32 dlcp_flen;      /* its size */
+static const u8* dlcp_p;   /* the read cursor of dlcp_load (dlc_seek, dlc_rd) */
+static u32 dlcp_rem;
+static u8* dlcp_buf;
 static DlcPreIdx* dlcp_idx;
 static unsigned dlcp_n, dlcp_gen;
 static u32 dlcp_nds; /* shape size of the open .dlc */
 unsigned nd_dlcp_pre, nd_dlcp_rt, nd_dlcp_full; /* lists since the last dlcpre line: loaded from the file, without a section (a fault: nd_dlcp_rt), without pool room (groups only) */
-__attribute__((cold, noinline)) static void dlcp_close(void) {
-    if (dlcp_f) fclose(dlcp_f);
+__attribute__((cold, noinline)) static void dlcp_release(void) {
     free(dlcp_idx); free(dlcp_buf);
-    dlcp_f = NULL; dlcp_idx = NULL; dlcp_buf = NULL; dlcp_n = 0; dlcp_gen = 0;
+    dlcp_f = NULL; dlcp_flen = 0; dlcp_p = NULL; dlcp_rem = 0; dlcp_idx = NULL; dlcp_buf = NULL; dlcp_n = 0;
 }
+__attribute__((cold, noinline)) static void dlcp_close(void) { dlcp_release(); dlcp_gen = 0; }
+/* the read cursor of dlcp_load: a seek to off in the .dlc part and reads in order (the FILE calls of the old reader) */
+static int dlc_seek(u32 off) { if (!dlcp_f || off > dlcp_flen) return 0; dlcp_p = dlcp_f + off; dlcp_rem = dlcp_flen - off; return 1; }
+static int dlc_rd(void* d, u32 n) { if (n > dlcp_rem) return 0; memcpy(d, dlcp_p, n); dlcp_p += n; dlcp_rem -= n; return 1; }
 __attribute__((cold, noinline)) static int dlcp_open(void) {
-    char path[64];
-    u8 hdr[16];
-    FILE* f;
-    u32 nds_size;
+    int ok = 0;
     if (dlcp_gen == pm_dlc_gen) return dlcp_f != NULL;
     dlcp_close();
     dlcp_gen = pm_dlc_gen;
-    snprintf(path, sizeof path, "%s/%s.nds", pm_shape_dir, pm_shape_name);
-    f = pm_pf_fopen(path, "rb"); /* MTX2 */
-    if (!f) return 0;
-    if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "NDSH", 4) != 0) { fclose(f); return 0; }
-    nds_size = seam_le32(hdr + 8);
-    fclose(f);
-    snprintf(path, sizeof path, "%s/%s.dlc", pm_shape_dir, pm_shape_name);
-    f = pm_pf_fopen(path, "rb"); /* MTX2 */
-    if (!f) return 0;
-    setvbuf(f, NULL, _IOFBF, 0x10000); /* DLCRD: a few FS reads (pm_map.c:67) */
-    if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "NDDC", 4) != 0 || seam_le32(hdr + 4) != 3 || seam_le32(hdr + 8) != nds_size) goto bad;
-    dlcp_nds = nds_size;
-    dlcp_n = seam_le32(hdr + 12);
-    if (dlcp_n > 0x10000u) goto bad;
+    pm_pack_lock();
+    if (pk_fill(pm_shape_name)) { /* one pack read per map change: the buffer moves to the lists of this map */
+        dlcp_buf = pk_buf; pk_buf = NULL; pk_len = 0; pk_name[0] = 0;
+        dlcp_nds = pk_v.size;
+        dlcp_f = pk_v.dlc; dlcp_flen = pk_v.dlc_len; /* the same block as dlcp_buf */
+        ok = 1;
+    }
+    pm_pack_unlock();
+    if (!ok) return 0;
+    if (dlcp_flen < 16u || memcmp(dlcp_f, "NDDC", 4) != 0 || seam_le32(dlcp_f + 4) != 3 || seam_le32(dlcp_f + 8) != dlcp_nds) { dlcp_release(); return 0; }
+    dlcp_n = seam_le32(dlcp_f + 12);
+    if (dlcp_n > 0x10000u || (dlcp_n && 16u + (dlcp_n + 1u) * 8u > dlcp_flen)) { dlcp_release(); return 0; }
     if (dlcp_n) { /* dlcp_n + 1 entries of key (list | variant) and offset: the size of a section is the next offset minus its own */
-        u8* b = (u8*)malloc((dlcp_n + 1u) * 8u);
-        if (!b) goto bad;
-        if (fread(b, 8, dlcp_n + 1u, f) != dlcp_n + 1u) { free(b); goto bad; }
+        const u8* b = dlcp_f + 16;
+        u32 k;
         dlcp_idx = (DlcPreIdx*)malloc(dlcp_n * sizeof(DlcPreIdx));
-        if (!dlcp_idx) { free(b); goto bad; }
-        for (u32 k = 0; k < dlcp_n; k++) {
+        if (!dlcp_idx) { dlcp_release(); return 0; }
+        for (k = 0; k < dlcp_n; k++) {
             const u32 key = seam_le32(b + 8 * k);
             dlcp_idx[k].list = key & ~7u; dlcp_idx[k].var = key & 7u; dlcp_idx[k].off = seam_le32(b + 8 * k + 4); dlcp_idx[k].size = seam_le32(b + 8 * k + 12) - dlcp_idx[k].off;
         }
-        const u32 end = seam_le32(b + 8u * dlcp_n + 4u); /* DLCRD: the end offset of the last section */
-        free(b);
-        dlcp_buf = (u8*)malloc(end ? end : 1u);
-        if (!dlcp_buf || fseek(f, 0, SEEK_SET) != 0 || fread(dlcp_buf, 1, end, f) != end) goto bad;
-        fclose(f);
-        f = fmemopen(dlcp_buf, end ? end : 1u, "rb"); /* the list reads below stay fseek and fread, now in memory */
-        if (!f) { free(dlcp_buf); free(dlcp_idx); dlcp_buf = NULL; dlcp_idx = NULL; dlcp_n = 0; return 0; }
     }
-    dlcp_f = f;
     return 1;
-bad:
-    fclose(f);
-    free(dlcp_buf); free(dlcp_idx); dlcp_buf = NULL; dlcp_idx = NULL;
-    dlcp_n = 0;
-    return 0;
 }
 /* MAPLAG (b): the file part of the static list build of a new shape file: the T-point table (seam_get) and the .dlc file (dlcp_open).
  * decode_yay0 (pm_map.c) calls it in the load step on the logic thread (core 1 on the O3DS; inline in the serial mode), after pm_walk_drain:
@@ -288,7 +339,7 @@ __attribute__((cold, noinline)) static int dlcp_load(NdObj* o, u32 loff, unsigne
         if (c->list < loff || (c->list == loff && c->var < var)) lo = m + 1; else hi = m;
     }
     if (lo < dlcp_n && dlcp_idx[lo].list == loff && dlcp_idx[lo].var == var) x = &dlcp_idx[lo];
-    if (!x || fseek(dlcp_f, (long)x->off, SEEK_SET) != 0 || fread(h, 1, 24, dlcp_f) != 24) return 0;
+    if (!x || !dlc_seek(x->off) || !dlc_rd(h, 24)) return 0;
     ngrp = h[10] | (h[11] << 8); ngop = h[12] | (h[13] << 8); nrun = h[14] | (h[15] << 8); nlit = h[16] | (h[17] << 8);
     if (ngrp == 0xffffu) { /* a refusal section */
         if (x->size != 24u || !h[0]) return 0;
@@ -299,7 +350,7 @@ __attribute__((cold, noinline)) static int dlcp_load(NdObj* o, u32 loff, unsigne
     bsz = ngrp * 20u + ngop * 10u;
     b = (u8*)malloc(bsz + 1u);
     rn = (u8*)malloc(nrun * 4u + 1u);
-    if (!b || !rn || (bsz && fread(b, 1, bsz, dlcp_f) != bsz) || (nrun && fread(rn, 4, nrun, dlcp_f) != nrun)) goto none;
+    if (!b || !rn || (bsz && !dlc_rd(b, bsz)) || (nrun && !dlc_rd(rn, 4 * nrun))) goto none;
     for (k = 0; k < ngrp; k++) { const u8* q = b + 20u * k; nvtx += q[12]; nidx += 3u * (q[13] | (q[14] << 8)); }
     av = nvtx + (h[22] | (h[23] << 8)); ai = nidx + 3u * (h[20] | (h[21] << 8));
     if (nlit > nvtx || nrun > nvtx || 24u + bsz + nrun * 4u + nlit * 14u + (nidx * 7u + 7u) / 8u != x->size) goto none;
@@ -322,7 +373,7 @@ __attribute__((cold, noinline)) static int dlcp_load(NdObj* o, u32 loff, unsigne
         if ((w >> 8) == 0xffffffu) {
             for (u32 t = 0; t < cnt; t++) {
                 u8* d = o->vtx + 16u * (nv + t);
-                if (fread(d, 1, 6, dlcp_f) != 6 || fread(d + 8, 1, 8, dlcp_f) != 8) goto fault;
+                if (!dlc_rd(d, 6) || !dlc_rd(d + 8, 8)) goto fault;
                 d[6] = d[7] = 0;
             }
         } else {
@@ -354,7 +405,7 @@ __attribute__((cold, noinline)) static int dlcp_load(NdObj* o, u32 loff, unsigne
     if (nidx && !nopool) { /* the indices: 7 bit fields relative to the group's first vertex */
         const u32 pb = (nidx * 7u + 7u) / 8u;
         u8* ib = (u8*)malloc(pb + 1u);
-        if (!ib || fread(ib, 1, pb, dlcp_f) != pb) { free(ib); goto fault; }
+        if (!ib || !dlc_rd(ib, pb)) { free(ib); goto fault; }
         for (k = 0; k < ngrp; k++) {
             const NdGrp* g = &o->grp[k];
             const u32 n3 = 3u * g->ntri;

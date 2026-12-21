@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """push_data_test.py: host test of push_data.py with a fake devlink (push_data_stub.py). No ROM, no console, no build of the converter.
-Seeds: PC data folder with shape (2 files) and arr (1 file), manifest rom 0244636c, item 0 fmt 1, item 1 fmt 1.
+Seeds: PC data folder with shape (2 files) and arr (1 file), manifest rom 0244636c, item 0 fmt 2, item 1 fmt 1.
 Cases: all current (no put); console manifest missing (every item, manifest last); stale arr alone (shape skipped, manifest last);
 ROM FNV differs (every item); a put refused (manifest not sent). Exit 0 when all pass, 1 on a fail.
 Seeded fault: sh 3ds/tools/push_data_test.sh runs a copy of push_data.py without the manifest put, which must fail."""
@@ -29,7 +29,7 @@ def seed_pc(out):
     for n in ("a.nds", "b.nds"):
         open(os.path.join(out, "shape", n), "wb").write(b"shape-" + n.encode())
     open(os.path.join(out, "arr", "c.bin"), "wb").write(b"arr-bytes")
-    open(os.path.join(out, "manifest.txt"), "w", newline="\n").write("rom 0x0244636c\nitem 0 1\nitem 1 1\n")
+    open(os.path.join(out, "manifest.txt"), "w", newline="\n").write("rom 0x0244636c\nitem 0 2\nitem 1 1\n")
 
 
 def console(path, text):
@@ -56,7 +56,7 @@ def run_case(name, console_text, fail_put="", fnv_console=None):
 
 def main():
     os.makedirs(W, exist_ok=True)
-    cur = "rom 0x0244636c\nitem 0 1\nitem 1 1\n"
+    cur = "rom 0x0244636c\nitem 0 2\nitem 1 1\n"
 
     r, puts, out = run_case("all_current", cur)
     check(r.returncode == 0 and puts == [], "all current: no put (rc %d puts %s)" % (r.returncode, puts))
@@ -68,14 +68,14 @@ def main():
           "missing manifest: 4 item puts then manifest last (%s)" % puts)
     check(all("--dest data/" in p for p in puts[:3]), "missing manifest: item puts go to data/<item>")
 
-    r, puts, out = run_case("stale_arr", "rom 0x0244636c\nitem 0 1\nitem 1 9\n")
+    r, puts, out = run_case("stale_arr", "rom 0x0244636c\nitem 0 2\nitem 1 9\n")
     check(r.returncode == 0, "stale arr: rc %d" % r.returncode)
     check(not any("--dest data/shape" in p for p in puts), "stale arr: shape skipped (%s)" % puts)
     check(len(puts) == 2 and "--dest data/arr" in puts[0] and "manifest.txt" in puts[-1] and puts[-1].endswith("--dest data"),
           "stale arr: arr alone then manifest last (%s)" % puts)
     check("pushed arr" in out and "current shape" in out, "stale arr: lines")
 
-    r, puts, out = run_case("rom_differs", "rom 0x00000001\nitem 0 1\nitem 1 1\n")
+    r, puts, out = run_case("rom_differs", "rom 0x00000001\nitem 0 2\nitem 1 1\n")
     check(r.returncode == 0 and any("--dest data/shape" in p for p in puts) and any("--dest data/arr" in p for p in puts),
           "rom differs: every item pushed (%s)" % puts)
 

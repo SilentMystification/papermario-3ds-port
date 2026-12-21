@@ -20,6 +20,7 @@ typedef struct NdShapeConvStats {
     void (*progress)(void* ctx, unsigned done, unsigned total); /* after each map, from the worker that did it; may be NULL. Called from several threads: must be thread safe */
     void (*item)(void* ctx, const char* name, unsigned weight, unsigned conv_ms, unsigned write_ms); /* after each map, same rules; may be NULL */
     void (*start)(void* ctx, const char* name); /* before each map, same rules; may be NULL */
+    const char* parts_dir;                                       /* SDPACK1: NULL, or a folder that also gets <name>.nds, .seam, .dlc (the parts of the pack; host test) */
     const char* bin_dir;                                         /* NULL: read the ROM. Else the folder of <name>.bin (host test: assets/us/mapfs/geom) */
     unsigned workers;                                            /* 0 or 1: serial. Up to 4 with thr */
     const NdShapeThr* thr;

@@ -64,22 +64,22 @@ static void pf_maps(void) {
     if (__atomic_exchange_n(&pf_claim, 1, __ATOMIC_ACQ_REL)) return;
     pf_run_slots();
 }
-#define PFF_N 3 /* MTX2: the .nds header (16 B), the .seam, the .dlc of one shape */
-static char pff_path[PFF_N][96]; static unsigned char* pff_buf[PFF_N]; static unsigned pff_len[PFF_N]; static volatile int pff_busy; static LightEvent pff_done; /* MTX2 */
+/* MTX2 / SDPACK1: the map pack read of a shape, posted at the fade start (pm_map.c) and at the battle start. The worker reads the pack of pff_name
+ * (pm_shape_pack_fetch: one read, the buffer is kept for the readers of nd_shape.c under pm_pack_lock). The game thread waits for it only for the lag count. */
+static char pff_name[24]; static volatile int pff_busy; static LightEvent pff_done; /* MTX2 */
+static LightLock pk_mtx; /* SDPACK1: guards the map pack buffer of nd_shape.c (pk_fill) */
+void pm_pack_lock(void) { LightLock_Lock(&pk_mtx); }
+void pm_pack_unlock(void) { LightLock_Unlock(&pk_mtx); }
+int pm_shape_pack_fetch(const char* name); /* nd_shape.c */
 static void pff_run(void) { if (!__atomic_load_n(&pff_busy, __ATOMIC_ACQUIRE)) return; /* worker: MTX2 */
-    for (int i = 0; i < PFF_N; i++) { FILE* f = fopen(pff_path[i], "rb"); long n = -1; if (f && fseek(f, 0, SEEK_END) == 0) n = ftell(f); if (i == 0 && n > 16) n = 16;
-        if (f && n > 0 && fseek(f, 0, SEEK_SET) == 0 && (pff_buf[i] = malloc((size_t)n)) && fread(pff_buf[i], 1, (size_t)n, f) == (size_t)n) pff_len[i] = (unsigned)n;
-        else { free(pff_buf[i]); pff_buf[i] = NULL; pff_len[i] = 0; } if (f) fclose(f); }
+    pm_shape_pack_fetch(pff_name);
     __atomic_store_n(&pff_busy, 0, __ATOMIC_RELEASE); LightEvent_Signal(&pff_done); }
 extern unsigned pm_lag_pf_t; /* LAGLOG: pm_map.c, ticks of the prefetch waits of one map change */
 static void pff_wait(void) { if (!__atomic_load_n(&pff_busy, __ATOMIC_ACQUIRE)) return; const unsigned t0 = pm_ticks(); while (__atomic_load_n(&pff_busy, __ATOMIC_ACQUIRE)) { LightEvent_WaitTimeout(&pff_done, 16000000LL); pm_audio_pump(); /* AUHITCH */ } pm_lag_pf_t += pm_ticks() - t0; }
-void pm_prefetch_files_release(void) { pff_wait(); for (int i = 0; i < PFF_N; i++) { free(pff_buf[i]); pff_buf[i] = NULL; pff_len[i] = 0; pff_path[i][0] = 0; } }
-static int pf_start(void); void pm_prefetch_files(const char* shape) { static const char* const ext[PFF_N] = { "nds", "seam", "dlc" }; pm_prefetch_files_release(); if (!pf_start()) return;
-    for (int i = 0; i < PFF_N; i++) snprintf(pff_path[i], sizeof pff_path[i], "%s/%s.%s", pm_shape_dir, shape, ext[i]);
+void pm_prefetch_files_release(void) { pff_wait(); } /* MTX2: the pack stays in nd_shape.c (its readers own it); this waits for the posted read */
+static int pf_start(void); void pm_prefetch_files(const char* shape) { pff_wait(); if (!pf_start()) return;
+    snprintf(pff_name, sizeof pff_name, "%s", shape);
     LightEvent_Clear(&pff_done); __atomic_store_n(&pff_busy, 1, __ATOMIC_RELEASE); LightEvent_Signal(&pf_go); }
-FILE* pm_pf_fopen(const char* path, const char* mode) { /* a posted path from memory (waits for the job), else the file */
-    for (int i = 0; i < PFF_N; i++) if (pff_path[i][0] && strcmp(path, pff_path[i]) == 0) { pff_wait(); if (pff_buf[i]) { pm_xf.pff_n++; return fmemopen(pff_buf[i], pff_len[i], mode); } break; }
-    return fopen(path, mode); }
 static void bs_maps(void); /* BTLSTG: the battle staging job (below) */
 /* BUDGET6: neighbour hits for the map cache (pm_mapcache.c). The game thread posts up to PM_NB_N ROM sources of the exits of the
  * map it loaded; this thread decodes them (pm_yay0_raw, the same bytes as the game's yay0_decode) into heap buffers; the game thread
