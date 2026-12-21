@@ -23,6 +23,7 @@ if [ -n "$g" ] && [ "$g" = "$h" ]; then echo "kit at gitlink $h"; exit 0; fi
 echo "kit stale: gitlink ${g:-none} checkout ${h:-none}"; exit 1
 STUB
 export WT_GC="$pt_T/wt_gc_stub.sh" POSTMERGE_BG="$pt_T/pm_stub.sh" BASE_ADOPT="true"
+export PM_FG_BUILD="true" PM_FG_C0="echo c0gate calls 0 interp 0 state 0" PM_FG_HOST="true" PM_FG_TESTS="true" # merge gate stubs
 
 # route_wt <seed 0|1> <tag>: wt_new.sh of a row from main whose gitlink moved (the kit folder is at the old commit)
 route_wt() {
