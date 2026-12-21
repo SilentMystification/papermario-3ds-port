@@ -831,6 +831,7 @@ static void sc_worker(void* arg) {
         if (__atomic_load_n(&sh->fault, __ATOMIC_ACQUIRE)) break;
         i = __atomic_fetch_add(&sh->next, 1u, __ATOMIC_ACQ_REL);
         if (i >= sh->n) break;
+        if (st->start) st->start(st->ctx, sh->items[i].name);
         sc_map(cw, sh->items[i].name, sh->bin_dir, sh->out_dir);
         d = __atomic_add_fetch(&sh->done, 1u, __ATOMIC_ACQ_REL);
         if (st->item) st->item(st->ctx, sh->items[i].name, sh->items[i].weight, cw->conv_ms, cw->write_ms);
@@ -924,7 +925,7 @@ int nd_shape_conv_run(const char* rom_path, const char* out_dir, NdShapeConvStat
     if (nw > n && n > 0) nw = n;
     if (st->plan) st->plan(st->ctx, n, total_w);
     m->on = 0;
-    if (nw == 1) {
+    if (!st->thr || !st->thr->spawn) {
         args[0].sh = &sh;
         args[0].id = 0;
         sc_worker(&args[0]);

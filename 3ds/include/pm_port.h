@@ -218,6 +218,7 @@ void pm_rom_drop_stat(void);
 void pm_heaphi_line(unsigned frame); /* MEM-B: pm_heaphi.c */
 void pm_fatal_screen(const char* msg);
 void pm_gpu_bottom_text(const char* text); /* ASSETS S8: setup progress text on the bottom screen */
+void pm_gpu_top_text(const char* text); /* SETUP2: the setup progress text on the top screen (the bottom console mechanism); used by the setup only */
 void pm_crash_install(void* stack, unsigned size);
 void pm_stack_register(int id, const char* name, unsigned size);
 unsigned pm_stack_used(int id, unsigned* size);

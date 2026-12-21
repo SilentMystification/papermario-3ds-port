@@ -41,6 +41,15 @@ int main(void) {
     CHECK(strcmp(t, "1:02:05") == 0);
     pm_fmt_hms(t, sizeof t, 0u);
     CHECK(strcmp(t, "0:00") == 0);
+    /* the worker rule: N3DS and O3DS with the core 1 limit: 2 workers when the free memory minus 12 MB holds 2 x 10 MB */
+    CHECK(pm_setup_pick_workers(1, 0, 64ull << 20) == 2u);
+    CHECK(pm_setup_pick_workers(1, 0, 12ull << 20) == 1u);
+    CHECK(pm_setup_pick_workers(0, 1, 64ull << 20) == 2u);
+    CHECK(pm_setup_pick_workers(0, 1, 48ull << 20) == 2u);
+    CHECK(pm_setup_pick_workers(0, 1, 31ull << 20) == 1u);
+    CHECK(pm_setup_pick_workers(0, 1, 32ull << 20) == 2u);
+    CHECK(pm_setup_pick_workers(0, 0, 64ull << 20) == 1u);
+    CHECK(pm_setup_pick_workers(1, 1, 20ull << 20) == 1u);
     if (fails) return 1;
     printf("shapebar ok\n");
     return 0;

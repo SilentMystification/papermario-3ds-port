@@ -11,4 +11,9 @@ void pm_bar_text(char* out, unsigned n, unsigned cells, unsigned permille);
 /* "m:ss" below an hour, "h:mm:ss" from it. out holds at least 12 bytes. */
 void pm_fmt_hms(char* out, unsigned n, unsigned secs);
 
+/* The worker count of the first-time setup (PARCONV rule): N3DS and O3DS with the core 1 limit set (cpu_ok) may use 2 workers
+ * (N3DS cores 0 and 2, O3DS cores 0 and 1), when the free application memory minus a 12 MB reserve holds 2 workers of 10 MB each.
+ * Otherwise 1. free_bytes: the application region size minus its used bytes at the setup start. */
+unsigned pm_setup_pick_workers(int n3ds, int cpu_ok, unsigned long long free_bytes);
+
 #endif

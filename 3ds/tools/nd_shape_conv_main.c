@@ -2,7 +2,7 @@
  *
  * Usage: nd_shape_conv <asset_base> <out_dir> [bin|rom] [workers]
  *   default: reads <asset_base>/ver/us/baserom.z64
- *   bin: reads <asset_base>/assets/us/mapfs/geom/*_shape.bin instead of the ROM
+ *   bin: reads <asset_base>/assets/us/mapfs/geom/<name>_shape.bin instead of the ROM
  *   workers: 1..4 threads (PARCONV, the pthreads of this file; default 1). The output bytes do not depend on it.
  * Prints "shapeconv maps N bytes B reloc R nop P dlc sections S bytes D" and "dlc lists ..." on stdout; the timing line goes to stderr. */
 #include <stdio.h>

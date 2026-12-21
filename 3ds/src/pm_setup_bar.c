@@ -36,3 +36,14 @@ void pm_fmt_hms(char* out, unsigned n, unsigned secs) {
     if (h) snprintf(out, n, "%u:%02u:%02u", h, m, s);
     else snprintf(out, n, "%u:%02u", m, s);
 }
+
+#define PM_SETUP_RESERVE (12ull << 20)  /* bytes kept free for the game after the setup */
+#define PM_SETUP_WORKER (10ull << 20)   /* the budget of one converter worker (the measured peak is far below it) */
+
+unsigned pm_setup_pick_workers(int n3ds, int cpu_ok, unsigned long long free_bytes) {
+    unsigned long long spare;
+    if (!n3ds && !cpu_ok) return 1;
+    if (free_bytes < PM_SETUP_RESERVE) return 1;
+    spare = free_bytes - PM_SETUP_RESERVE;
+    return spare >= 2ull * PM_SETUP_WORKER ? 2u : 1u;
+}

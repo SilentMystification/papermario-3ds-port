@@ -3687,6 +3687,24 @@ void pm_gpu_bottom_text(const char* text) {
     pm_con_unlock();
 }
 
+/* SETUP2: setup progress text on the top screen, the same console mechanism as pm_gpu_bottom_text (the top console is made here,
+ * once). Used by the first-time setup only (pm_setup.c). */
+static PrintConsole top_con;
+void pm_gpu_top_text(const char* text) {
+    pm_con_lock();
+    if (!top_con.consoleInitialised) {
+        pm_gfx_init();
+        consoleInit(GFX_TOP, &top_con);
+    } else {
+        consoleSelect(&top_con);
+        consoleSetWindow(&top_con, 0, 0, 50, 30);
+    }
+    consoleClear();
+    printf("%s", text);
+    fflush(stdout);
+    pm_con_unlock();
+}
+
 /* Fatal boot problem (no ROM, wrong ROM): show it on the bottom screen and wait for START. Used before the GPU is up. */
 void pm_fatal_screen(const char* msg) {
     pm_log_e("FATAL: %s", msg);
