@@ -305,10 +305,26 @@ void pm_cheat_set(int k, int on) {
 }
 extern f32 GravityParamsStartJump[], GravityParamsStartFall[]; /* src/world/actions.c */
 #define MOON_RISE (GravityParamsStartJump[0] * 0.5f) /* MOON3: the rise velocity of a hold or a tap push, half the jump start */
+/* SONGSCAN: debug only (switch songscan). Every 4 game steps the next song of the table is logged (its sample list) and played. Last: the done line. */
+void pm_song_samples_log(int song);
+s32 au_song_count(void);
+s32 bgm_set_song(s32 playerIndex, s32 songID, s32 variation, s32 fadeOutTime, s16 volume);
+static void song_scan_tick(void) {
+    static int i = -1, t;
+    if (!pm_debug_has("songscan")) return;
+    if (++t < 4) return;
+    t = 0;
+    s32 n = au_song_count();
+    if (++i > n) return;
+    if (i == n) { pm_log_w("songscan: done %d songs", (int)n); return; }
+    pm_song_samples_log(i);
+    bgm_set_song(0, i, 0, 0, 127);
+}
 void pm_cheat_tick(void) {
     PlayerStatus* ps = &gPlayerStatus;
     PlayerData* p = &gPlayerData;
     cheat_init();
+    song_scan_tick();
     static PmSpd spd;
     if (demo_on()) { spd.on = 0; return; } /* MOVETEST: the demo scene made its own player status, so no speed is restored into it */
     if (rec_pending && get_game_mode() == GAME_MODE_WORLD) { rec_pending = 0; pm_cheatrec_apply(); }
