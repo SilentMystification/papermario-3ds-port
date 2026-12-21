@@ -873,6 +873,7 @@ static void sc_worker(void* arg) {
     cw->on = 0;
     if (cw->rom) fclose(cw->rom);
     cw->rom = NULL;
+    if (st->worker_end) st->worker_end(st->ctx, a->id, cw->maps);
 }
 
 /* nd_shape_conv_run: the library entry (ASSETS S5). rom_path: the ROM file, read at the asset offsets only. st->bin_dir (not NULL): the

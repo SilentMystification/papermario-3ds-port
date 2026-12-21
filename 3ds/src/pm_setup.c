@@ -29,6 +29,7 @@ static char pm_setup_id[8] = "?";  /* the ROM id (game code and region, header b
 
 unsigned pm_uptime_ms(void);      /* pm_main.c: ms since the first call */
 extern volatile int pm_cpu_state; /* pm_log.c: 0 when the core 1 limit call succeeded (core 1 threads are allowed) */
+unsigned pm_heap_free_kb(void);   /* pm_mem.c: the malloc heap free KB (what the game can allocate) */
 
 /* PARCONV: the setup progress. Workers add with atomics; the name of the last started map is copied under a spin flag (once per map).
  * Read by the calling thread (tick): the top screen. */
@@ -44,6 +45,12 @@ typedef struct PmSetupProg {
 } PmSetupProg;
 static PmSetupProg sp;
 static char pm_setup_step[16] = "shapes";
+
+/* The worker threads: the core of each worker (set at spawn, read in its log lines) and the entry data of each (kept until the join). */
+#define PM_SETUP_MAXW 4u
+static int pm_setup_core[PM_SETUP_MAXW];
+typedef struct PmSetupWk { void (*fn)(void*); void* arg; unsigned idx; } PmSetupWk;
+static PmSetupWk pm_setup_wk[PM_SETUP_MAXW];
 
 static void pm_setup_lock(void) { while (__atomic_test_and_set(&sp.lock, __ATOMIC_ACQUIRE)) { } }
 static void pm_setup_unlock(void) { __atomic_clear(&sp.lock, __ATOMIC_RELEASE); }
@@ -79,7 +86,13 @@ static void pm_setup_plan(void* ctx, unsigned items, unsigned weight) {
     (void)ctx;
     __atomic_store_n(&sp.maps_total, items, __ATOMIC_RELEASE);
     __atomic_store_n(&sp.w_total, weight, __ATOMIC_RELEASE);
-    pm_log_w("setup: %u maps, %u bytes, workers %u", items, weight, sp.workers);
+    pm_log_w("setup: %u maps, %u bytes", items, weight);
+}
+
+/* The worker count that started (sp.workers counts the spawned threads, not the pick). */
+static void pm_setup_wend(void* ctx, unsigned id, unsigned maps) {
+    (void)ctx;
+    pm_log_w("setup: worker %u done on core %d, maps %u", id, pm_setup_core[id], maps);
 }
 
 static void pm_setup_start(void* ctx, const char* name) {
@@ -103,10 +116,27 @@ static void pm_setup_prog(void* ctx, unsigned done, unsigned total) {
     __atomic_store_n(&sp.maps_done, done, __ATOMIC_RELEASE);
 }
 
-/* The worker threads: pm_thread.c (the port's thread layer). Worker 0 on core 0; worker 1 on core 2 (N3DS) or core 1 (O3DS, after the core 1 limit). */
+/* The worker threads: pm_thread.c (the port's thread layer). Worker 0 on core 0; worker 1 on core 2 (N3DS) or core 1 (O3DS, after the core 1
+ * limit); worker 2 (N3DS, after the core 1 limit) on core 1. The pick (pm_setup_pick_workers) never gives more workers than these cores.
+ * Each worker logs its core when it starts; sp.workers counts the threads that were created. */
+static void pm_setup_entry(void* p) {
+    PmSetupWk* w = (PmSetupWk*)p;
+    pm_log_w("setup: worker %u started on core %d", w->idx, pm_setup_core[w->idx]);
+    w->fn(w->arg);
+}
+
 static void* pm_setup_spawn(void (*fn)(void*), void* arg, unsigned idx) {
-    int core = idx == 0 ? 0 : (sp.n3ds ? 2 : 1);
-    return (void*)pm_thread_create((ThreadFunc)fn, arg, 96 * 1024, 0x30, core, "setup");
+    int core;
+    Thread t;
+    if (idx >= PM_SETUP_MAXW) return NULL;
+    core = idx == 0 ? 0 : (idx == 1 && sp.n3ds ? 2 : 1);
+    pm_setup_core[idx] = core;
+    pm_setup_wk[idx].fn = fn;
+    pm_setup_wk[idx].arg = arg;
+    pm_setup_wk[idx].idx = idx;
+    t = pm_thread_create(pm_setup_entry, &pm_setup_wk[idx], 96 * 1024, 0x30, core, "setup");
+    if (t) __atomic_add_fetch(&sp.workers, 1u, __ATOMIC_ACQ_REL);
+    return (void*)t;
 }
 
 static void pm_setup_join(void* h) {
@@ -142,12 +172,14 @@ int pm_setup_shapes(const char* rom_path, unsigned workers) {
     st.start = pm_setup_start;
     st.item = pm_setup_item;
     st.progress = pm_setup_prog;
+    st.worker_end = pm_setup_wend;
     st.workers = workers;
     st.thr = &thr;
-    sp.workers = workers;
+    sp.workers = 0; /* counted by pm_setup_spawn */
     t0 = pm_uptime_ms();
     rc = nd_shape_conv_run(rom_path, PM_SHAPE_DATA_DIR, &st);
-    pm_log_w("setup: total convert %u ms write %u ms, wall %u ms, workers %u, result %d", st.conv_ms, st.write_ms, pm_uptime_ms() - t0, workers, rc);
+    pm_log_w("setup: total convert %u ms write %u ms, wall %u ms, workers picked %u started %u, result %d", st.conv_ms, st.write_ms,
+             pm_uptime_ms() - t0, workers, sp.workers, rc);
     return rc;
 }
 
@@ -231,16 +263,15 @@ int pm_shape_boot_run(const char* rom_path, int lite) {
         {
             char text[160];
             bool n3 = false;
-            u64 region, used;
+            unsigned long long heap;
             unsigned w;
             APT_CheckNew3DS(&n3);
-            region = osGetMemRegionSize(MEMREGION_APPLICATION);
-            used = osGetMemRegionUsed(MEMREGION_APPLICATION);
-            w = pm_setup_pick_workers(n3 ? 1 : 0, pm_cpu_state == 0, region - used);
+            heap = (unsigned long long)pm_heap_free_kb() << 10; /* the malloc heap free: the memory the converter can take */
+            w = pm_setup_pick_workers(n3 ? 1 : 0, pm_cpu_state == 0, heap);
             sp.n3ds = n3 ? 1 : 0;
             sp.t0 = pm_uptime_ms();
-            pm_log_w("setup: workers %u (N3DS %d, core 1 limit %s, app region %u MB, used %u MB)", w, sp.n3ds,
-                     pm_cpu_state == 0 ? "set" : "not set", (unsigned)(region >> 20), (unsigned)(used >> 20));
+            pm_log_w("setup: workers picked %u (N3DS %d, core 1 limit %s, heap free %u KB)", w, sp.n3ds,
+                     pm_cpu_state == 0 ? "set" : "not set", (unsigned)(heap >> 10));
             snprintf(text, sizeof text, "First-time setup\n\nROM id %s\n\nThe game starts when the setup is done.\n", pm_setup_id);
             pm_gpu_bottom_text(text);
             pm_setup_draw();
