@@ -37,3 +37,5 @@ wt_gc.sh | script | commit fcb1cd571d | wt_gc.sh: remove the build3ds disk use o
 wt_sync.sh | script | commit 9595c15e9a | wt_sync.sh [--files / <from>]: the two bench-tool files (3ds/logs/test_budget.csv, 3ds/logs/perf/runs.jsonl) a | 3ds/tests/wt_sync_test.sh
 nd_host_test.sh | script | commit 7168a79355 | nd_host_test.sh: native draw host tests (plan_native_system 9.4, gate G1). Runs the 32-bit tests in docker pm3 | 3ds/tests/pipeline/kit.sh
 pipe_doctor.sh | script | PIPETEST | PIPETEST pipe_doctor: the pipeline invariants of the main folder (any folder of the repo). Prints one line per | 3ds/tests/pipeline/doctor.sh
+c0gate.py | script | MERGEGATE | merge gate c0 check of the merged tree (merge_row.sh gate c0, c0gate.py: calls 0 interp 0 state 0) | 3ds/tests/mergerow/run.sh
+region_key.sh | script | REGIONKEY | region key of build.sh (region_key.sh, regionkey.sh host unit) | 3ds/tests/host.d/regionkey.sh

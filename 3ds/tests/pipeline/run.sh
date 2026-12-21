@@ -150,6 +150,13 @@ scope_row rowTOOL 3ds/tools/scope_one.sh
 [ -f "$M/build3ds/out/merge_fg_tests_rowTOOL.txt" ] || die "tools merge did not run the tests stage"
 ok
 
+stage revs
+# two main commits with different kit gitlinks: CA (before kit B), CB (kit B on main)
+CA=$(pt_git -C "$M" rev-parse HEAD)
+CB=$(pt_kit_commit "$M" kitB) || die "fixture: kit commit B on main"
+CB=$(pt_git -C "$M" rev-parse HEAD)
+ok
+
 stage cache
 GCS="$pt_T/gencache_run.sh"
 if [ "$seed" = stale ]; then

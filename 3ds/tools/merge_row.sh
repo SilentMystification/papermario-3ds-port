@@ -107,6 +107,8 @@ gate() { # <stage> <command>
         echo "merge_row: refused: gate $1 failed (output $out/merge_fg_$1_$row.txt); main unchanged" >&2; exit 11; }
     eval "g_$1=$(( $(date +%s) - s ))"
 }
+# the daily audit (pm.d/audit.sh) turns the gate cache off after a FAIL; the merge still lands or is refused by its own gate
+[ -f "$out/gate_nocache" ] && export PM_CACHE=off
 gate build "${PM_FG_BUILD:-sh 3ds/build.sh}"
 s=$(date +%s)
 sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
