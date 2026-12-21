@@ -6,21 +6,30 @@ static int rc_slot_of(const RomCache* c, uint32_t base) {
     return -1;
 }
 
-/* Victim: an empty slot, else the least recently used unpinned slot. -1 when every slot is pinned. */
-static int rc_victim(const RomCache* c) {
-    int best = -1;
+static int rc_is_prot(const RomCache* c, uint32_t base) {
+    for (uint32_t i = 0; i < c->nprot; i++) if (c->prot[i] == base) return 1;
+    return 0;
+}
+
+/* Victim: an empty slot, else the least recently used unpinned slot. A warm (warm != 0) never takes a protected slot. -1 when none. */
+static int rc_victim(const RomCache* c, int warm) {
+    int best = -1, best_prot = -1;
     for (uint32_t i = 0; i < c->nslots; i++) {
         if (c->tag[i] == RC_EMPTY) return (int)i;
         if (c->pin[i]) continue;
+        if (rc_is_prot(c, c->tag[i])) {
+            if (!warm && (best_prot < 0 || c->lru[i] < c->lru[best_prot])) best_prot = (int)i;
+            continue;
+        }
         if (best < 0 || c->lru[i] < c->lru[best]) best = (int)i;
     }
-    return best;
+    return best >= 0 ? best : best_prot; /* a demand read may take a protected slot when nothing else is free */
 }
 
-static int rc_load(RomCache* c, uint32_t base, int* out_slot) {
+static int rc_load_mode(RomCache* c, uint32_t base, int* out_slot, int warm) {
     int s = rc_slot_of(c, base);
     if (s >= 0) { *out_slot = s; return 0; }
-    s = rc_victim(c);
+    s = rc_victim(c, warm);
     if (s < 0) return -1;
     uint32_t n = c->slot_bytes;
     if (base + n > c->rom_size) n = c->rom_size - base;
@@ -34,12 +43,43 @@ static int rc_load(RomCache* c, uint32_t base, int* out_slot) {
     return 0;
 }
 
+static int rc_load(RomCache* c, uint32_t base, int* out_slot) { return rc_load_mode(c, base, out_slot, 0); }
+
+int rc_protect(RomCache* c, uint32_t addr, uint32_t len) {
+    uint32_t base, end;
+    if (!c || !len || addr >= c->rom_size) return -1;
+    end = addr + len;
+    if (end > c->rom_size || end < addr) end = c->rom_size;
+    for (base = addr & ~(c->slot_bytes - 1u); base < end; base += c->slot_bytes) {
+        if (rc_is_prot(c, base)) continue;
+        if (c->nprot >= RC_MAX) return -1;
+        c->prot[c->nprot++] = base;
+    }
+    return 0;
+}
+
+void rc_protect_clear(RomCache* c) {
+    if (c) c->nprot = 0;
+}
+
+int rc_warm(RomCache* c, uint32_t addr, uint32_t len) {
+    uint32_t base, end;
+    int s;
+    if (!c || !len || addr >= c->rom_size) return -1;
+    end = addr + len;
+    if (end > c->rom_size || end < addr) end = c->rom_size;
+    for (base = addr & ~(c->slot_bytes - 1u); base < end; base += c->slot_bytes) {
+        if (rc_load_mode(c, base, &s, 1) != 0) return -1;
+    }
+    return 0;
+}
+
 int rc_init(RomCache* c, uint8_t* mem, uint32_t slot_bytes, uint32_t nslots, uint32_t rom_size, RcReadFn rd, void* ctx) {
     uint32_t shift = 0;
     if (!c || !mem || !rd || nslots == 0u || nslots > RC_MAX || slot_bytes == 0u || (slot_bytes & (slot_bytes - 1u))) return -1;
     while ((1u << shift) != slot_bytes) shift++;
     c->mem = mem; c->slot_bytes = slot_bytes; c->slot_shift = shift; c->nslots = nslots; c->rom_size = rom_size;
-    c->rd = rd; c->ctx = ctx; c->clock = 0; c->hits = 0; c->misses = 0; c->read_bytes = 0;
+    c->rd = rd; c->ctx = ctx; c->clock = 0; c->hits = 0; c->misses = 0; c->read_bytes = 0; c->nprot = 0;
     for (uint32_t i = 0; i < RC_MAX; i++) { c->tag[i] = RC_EMPTY; c->lru[i] = 0; c->pin[i] = 0; }
     return 0;
 }

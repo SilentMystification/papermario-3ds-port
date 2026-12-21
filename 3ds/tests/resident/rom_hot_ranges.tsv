@@ -71,7 +71,8 @@
 0x01937920	72	audio_prg	engine.c au_load_PRG: PRG file 218
 0x019425C0	1664	audio_init	engine.c au_load_INIT: initHeader; engine.c au_load_INIT: bkFileList; engine.c au_load_INIT: songList; engine.c au_load_INIT: extraFileList (mseq)
 0x01E40020	28952	asset_table	pm_map.c find_asset: map asset table (ASSET_TABLE)
+0x027D2FFA	82328	ui_title	asset table entry title_bg (compLen); asset table entry title_data (compLen)
 0x027E7192	97424	asset_party	asset table entry party_kurio (compLen); asset table entry party_kameki (compLen); asset table entry party_pinki (compLen); asset table entry party_pareta (compLen); asset table entry party_resa (compLen); asset table entry party_akari (compLen); asset table entry party_opuku (compLen); asset table entry party_pokopi (compLen)
-# total hot bytes 553844 (merged), per class: asset_party 97424, asset_table 28952, audio_bk 87328, audio_init 1664, audio_per 880, audio_prg 72, audio_sbn 1952, audio_sef 20532, ui_icon 315040
+# total hot bytes 636172 (merged), per class: asset_party 97424, asset_table 28952, audio_bk 87328, audio_init 1664, audio_per 880, audio_prg 72, audio_sbn 1952, audio_sef 20532, ui_icon 315040, ui_title 82328
 # BK banks in the init list: 64, CR boot bytes 87328; party entries 8, bytes 97424
 # ranges not in the keep table: 0 (0 needed)
