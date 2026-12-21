@@ -5,11 +5,11 @@
 #   sh 3ds/tests/pipeline/run.sh seed <name>   the real run with one seeded fault; it must fail at the named stage
 #   sh 3ds/tests/pipeline/run.sh all      the real run, then every seed (each must fail at its stage)
 # Seeds added for past failures: stale (gc_ok accepts an entry without the hash check: cache), otherkit (the kit blobs of the key come
-# from the kit folder, not the gitlink commit: key). Kit only in a worktree store = nofetch (merge).
+# from the kit folder, not the gitlink commit: key). Kit only in a worktree store (merge).
 # Stages: wt (wt_new.sh row, commit, kit commit in the worktree), dirty (merge_row refuses a dirty main, rc 2), lostkit
 # (merge_row refuses a row whose kit gitlink is in no store, rc 9), merge (merge_row merges; main's kit = the row kit).
-# Seeds: dirty (stage merge), brokenfixture (a gate that skips the fixture check accepts a broken row), nofetch (merge: the kit
-# commit is not fetched into main), stale, otherkit (see below).
+# Seeds: dirty (stage merge), brokenfixture (a gate that skips the fixture check accepts a broken row), nokitmain (lostkit),
+# stale, otherkit (see below). The fetch seed (nofetch) went with the fetch step of merge_row.sh (PIPE4).
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -18,7 +18,7 @@ mode=${1:-real}
 if [ "$mode" = all ]; then
     rc=0
     sh "$self" || rc=1
-    for s in dirty:merge brokenfixture:brokenfixture nofetch:merge nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
+    for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
         n=${s%%:*}; st=${s#*:}
         out=$(sh "$self" seed "$n" 2>&1); r=$?
         if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
@@ -31,7 +31,7 @@ if [ "$mode" = all ]; then
     exit $rc
 fi
 seed=""
-if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|nofetch|stale|otherkit|wtgc|setE|norc|nopre>}; fi
+if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|stale|otherkit|wtgc|setE|norc|nopre>}; fi
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
 
 CUR=setup
