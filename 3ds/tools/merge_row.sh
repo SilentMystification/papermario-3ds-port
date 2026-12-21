@@ -7,6 +7,7 @@
 # runs commit failed); 6 branch kept (not merged, or still checked out); 7 merged, but the post-merge check was not queued;
 # 8 refused: the post-merge check of main failed (build3ds/out/postmerge_FAIL.txt, POSTASYNC).
 # 9 refused: a submodule commit the row sets is not in main's module store (KITGUARD: fetched first when the row has it).
+# 10 merged, but a kit folder of main is not at the gitlink of the merged HEAD (PIPETEST: step 4b updates it).
 # WT_GC: a wt_gc.sh replacement read by the host test (run as: sh "$WT_GC" --apply --only <row>).
 # POSTMERGE_BG: a postmerge_bg.sh path read by the host test (run as: sh "$POSTMERGE_BG" --queue <commit>).
 # BASE_ADOPT: a bench.py base --adopt replacement read by the host test (BASEREUSE; run as: <cmd> <row> --commit <c> --parent <p>).
@@ -75,7 +76,7 @@ esac
 # into main's store as branch row-<row>. Refused (exit 9) while the commit is still missing.
 base=$(git merge-base main "$row" 2>/dev/null) || base=
 if [ -n "$base" ]; then
-    git diff --raw "$base" "$row" | awk -F'\t' '{ split($1, a, " "); if (a[2] == "160000" && a[4] !~ /^0+$/) print a[4] "\t" $2 }' > "$tmpd/subs"
+    git diff --raw --no-abbrev "$base" "$row" | awk -F'\t' '{ split($1, a, " "); if (a[2] == "160000" && a[4] !~ /^0+$/) print a[4] "\t" $2 }' > "$tmpd/subs"
 else
     : > "$tmpd/subs"
 fi
@@ -131,6 +132,16 @@ if ! git merge --no-ff -F "$msg" "$row" > "$tmpd/merge" 2>&1; then
     fi
 fi
 mhash=$(git rev-parse --short HEAD)
+
+# PIPETEST: the kit folder of main is the gitlink of the merged HEAD (git merge does not move a submodule checkout). Its commit is
+# in main's store (step 2b). Refused after the merge: exit 10 (merged, the kit folder is not at its gitlink).
+kitrc=0
+while IFS='	' read -r ksha kpath; do
+    [ -n "$ksha" ] || continue
+    if ! git -C "$top" -c protocol.file.allow=always submodule update -q -- "$kpath" >/dev/null 2>&1 || [ "$(git -C "$top/$kpath" rev-parse HEAD 2>/dev/null)" != "$ksha" ]; then
+        echo "merge_row: kit $kpath of main is not at its gitlink $ksha after the merge" >&2; kitrc=10
+    fi
+done < "$tmpd/subs"
 
 # 5. runs.jsonl: lines of the row worktree copy whose run_id main does not have, appended in file order. POSTASYNC: also the
 # lines of the post-merge checks (build3ds/out/postmerge_runs.jsonl, taken by one rename; a file still open stays for the next merge)
@@ -203,4 +214,5 @@ if [ "$pmrc" -ne 0 ]; then
     echo "merge_row: merged, but the post-merge check was not queued: run sh 3ds/tools/postmerge_bg.sh --queue" >&2
     exit 7
 fi
+if [ "$kitrc" -ne 0 ]; then exit 10; fi
 exit 0
