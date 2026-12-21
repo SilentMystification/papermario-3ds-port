@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # PIPETEST cache rules (ws_PIPETEST items 5, 6; rule in docs/handoff/build_pipeline.md "Cache entries"): gencache.sh on a temp store.
 # Stale entries are a miss and are removed: content differs from out.sha1, no key.txt (half written), a key text of another
 # (older) tool version. GC: a busy entry is kept, the newest GENCACHE_KEEP are kept, a dead temp folder is removed, three

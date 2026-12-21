@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do case "$1" in
     *) echo "bad arg $1"; exit 2;; esac; shift 2; done
 APP=org.azahar_emu.Azahar
 ROW=${PM_ROW:-adhoc}; MAX=${PM_BUDGET:-8}; [ "$ROW" = adhoc ] && MAX=12
-B=3ds/logs/test_budget.csv; mkdir -p 3ds/logs; touch $B
+B=$(sh 3ds/tools/store_path.sh test_budget.csv); touch "$B" # PIPE4 B: build3ds/store of the main folder
 . 3ds/tools/az_slot.sh
 . 3ds/tools/cpu_pool.sh
 AZ_INST=""; PID=""

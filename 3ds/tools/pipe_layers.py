@@ -13,7 +13,7 @@ import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-NAMES = ["HOSTSEL", "BASEREUSE", "POSTASYNC", "CPUPOOL", "DISKGC", "MAINBIN", "WTSYNC", "PCLOAD", "ROOTOWN",
+NAMES = ["HOSTSEL", "BASEREUSE", "POSTASYNC", "CPUPOOL", "DISKGC", "MAINBIN", "PCLOAD", "ROOTOWN",
          "TOOLDET", "PIPETEST", "KITGUARD", "MERGEQ", "CPUPRIO"]
 CALLERS = ["3ds/build.sh", "3ds/tools/merge_row.sh"]
 KINDS = {"layer", "cache", "audit", "pool", "script"}

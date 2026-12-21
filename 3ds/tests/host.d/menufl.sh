@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # MENUFL: a menu redraw after the grey does not send the colour target to the top screen (pm_gpu.c pm_gpu_menu_present_w).
 chk() { awk '/^static void pm_gpu_menu_present_w\(void\) \{/{f=1} f&&/C3D_FrameBegin/{print (s?"ok":"late"); exit} f&&/if \(menu_grey_top\) \{ gfxFlushBuffers\(\); return; \}/{s=1}' "$1"; }
 mkdir -p build3ds/out/menufl_seed; grep -v "if (menu_grey_top) { gfxFlushBuffers(); return; }" 3ds/src/pm_gpu.c > build3ds/out/menufl_seed/pm_gpu.c

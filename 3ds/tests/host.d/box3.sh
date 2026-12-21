@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # BOX3: instance 0 of imgfx is shared. Every imgfx_appendGfx_component(0, ...) draw must follow an imgfx_update(0, IMGFX_CLEAR, ...)
 # (the reset of flags, meshType and renderType; a draw with no reset takes the coverage flag 0x400 of the last user).
 # Sites: item_entity.c (coin sparkle), pulse_stone.c, entity_model.c (two draws). 4 draws in all.

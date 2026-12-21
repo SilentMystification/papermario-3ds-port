@@ -1,4 +1,5 @@
 # CONSOLEQ1: consoleq.py parses a recorded queue log. Good sample: the until line, the last logstat and PG0 values.
+# HOSTTIER: fast
 # Seeded fault: the same log without the until line must exit non-zero with until=0. Files: 3ds/tools/consoleq.py, 3ds/tests/consoleq_sample.log.
 set -u
 C=3ds/tools/consoleq.py

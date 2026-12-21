@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # PMOVE: the device gfx table (nd_gfx_tab.c of gen_gfx_tab.sh) has a moved particle list as &ndd_<name> (the v1 table key). Prints the count n of the
 # device key lines. The seeded fault (one extra key line in a copy) must count 1 more than the real file.
 n=$(grep -c "(const uint32_t\*)&ndd_" /tmp/gconv/nd_gfx_tab.c)

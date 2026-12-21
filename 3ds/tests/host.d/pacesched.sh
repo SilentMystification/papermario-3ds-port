@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # PACESCHED: pm_pace.h (R2d) gives the step count of every PAL speed combo over 600 panel vblanks without drift, and gap 2 for 60/30 (the US schedule).
 T=$(mktemp -d) || exit 1
 cat > $T/t.c <<'CEOF'
@@ -31,6 +32,6 @@ int main(void) {
     return ok ? 0 : 1;
 }
 CEOF
-gcc -Wall -Wextra -I 3ds/include -o $T/t $T/t.c || { echo "pacesched FAIL: compile"; exit 1; }
+sh 3ds/tools/hostlink.sh -Wall -Wextra -I 3ds/include -o $T/t $T/t.c || { echo "pacesched FAIL: compile"; exit 1; }
 $T/t || { echo "pacesched FAIL"; exit 1; }
 rm -rf "$T"

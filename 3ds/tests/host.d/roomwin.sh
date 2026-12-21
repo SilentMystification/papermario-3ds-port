@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # WINDOWS: pm_roomwin.c helpers. The seed (-DRW_SEED) keeps the glass alpha in frame_only: the test must fail.
 T=/tmp
 cat > $T/roomwin_t.c <<'EOT'
@@ -25,8 +26,8 @@ int main(void) {
     printf("roomwin ok\n"); return 0;
 }
 EOT
-gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/roomwin $T/roomwin_t.c 3ds/src/pm_roomwin.c && /tmp/roomwin || exit 1
-gcc -m32 -Wall -Wextra -Werror -I 3ds/include -DRW_SEED -o /tmp/roomwin_seed $T/roomwin_t.c 3ds/src/pm_roomwin.c
+sh 3ds/tools/hostlink.sh -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/roomwin $T/roomwin_t.c 3ds/src/pm_roomwin.c && /tmp/roomwin || exit 1
+sh 3ds/tools/hostlink.sh -m32 -Wall -Wextra -Werror -I 3ds/include -DRW_SEED -o /tmp/roomwin_seed $T/roomwin_t.c 3ds/src/pm_roomwin.c
 if /tmp/roomwin_seed > /dev/null; then echo "roomwin FAIL: the seeded fault passed"; exit 1; fi; echo "roomwin seed ok"
 # WINDOWS4: room mode off leaves the recorded state of the old path. Rows: flags, context, bgtex. Room mode is off for every row but (2, 0, bgtex != 0);
 # for those rows pm_roomwin_on is 0, the palette helper with no glass (index -1) returns the palette as stored (frame only) and no glass entry (glass only), and
@@ -53,6 +54,6 @@ int main(void) {
     printf("roomwin off ok rows %d\n", rows); return 0;
 }
 EOT
-gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o $T/roomwin_off $T/roomwin_off.c 3ds/src/pm_roomwin.c && $T/roomwin_off || exit 1
-gcc -m32 -Wall -Wextra -Werror -I 3ds/include -DRW_SEED_OFF -o $T/roomwin_off_seed $T/roomwin_off.c 3ds/src/pm_roomwin.c
+sh 3ds/tools/hostlink.sh -m32 -Wall -Wextra -Werror -I 3ds/include -o $T/roomwin_off $T/roomwin_off.c 3ds/src/pm_roomwin.c && $T/roomwin_off || exit 1
+sh 3ds/tools/hostlink.sh -m32 -Wall -Wextra -Werror -I 3ds/include -DRW_SEED_OFF -o $T/roomwin_off_seed $T/roomwin_off.c 3ds/src/pm_roomwin.c
 if $T/roomwin_off_seed > /dev/null; then echo "roomwin off FAIL: the seeded fault passed"; exit 1; fi; echo "roomwin off seed ok"

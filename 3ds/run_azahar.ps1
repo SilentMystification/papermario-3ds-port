@@ -27,7 +27,7 @@ scene, needs warp, story or preset in -Debug), exit status 0 when it appears and
 AZT-1 slots: a run takes one of N (env PM_AZ_SLOTS, default 2) private portable Azahar copies in build3ds/azslots/slot<k> (user folder
 next to azahar.exe: config, nand, sdmc, logs stay in the slot, the user's install and %APPDATA% are only read). Waits only when all slots are busy.
 -Slot <k> picks a slot. Outputs of the run (last_log.txt, shots, last_unmapped.txt) go to <build folder>/slot<k>/; last_log.txt is also copied to the
-build folder (last writer wins). The end line in 3ds/logs/test_budget.csv starts with "slot<k>:".
+build folder (last writer wins). The end line in build3ds/store/test_budget.csv of the main folder starts with "slot<k>:".
 Every run writes build3ds/last_unmapped.txt: each distinct (PC, address) with a count, or nothing. For an interactive prompt use 3ds/gdb.sh.
 #>
 param(
@@ -68,8 +68,10 @@ $out = "$repo\build3ds"
 $x3dsx = "pm_3ds.3dsx"
 if ($env:PM_LANE) { $out = "$repo\build3ds\lane-$env:PM_LANE"; $x3dsx = "pm_3ds_$($env:PM_LANE).3dsx" }
 
-# Test budget (3ds/logs/test_budget.csv): columns time,row,sha256,args,kind,rc,result. kind = start (counted), base-start (base run, never counted) or end.
-$budgetFile = "$repo\3ds\logs\test_budget.csv"
+# Test budget (build3ds/store/test_budget.csv of the main folder): columns time,row,sha256,args,kind,rc,result. kind = start (counted), base-start (base run, never counted) or end.
+$mainRoot = Split-Path -Parent (git -C $repo rev-parse --path-format=absolute --git-common-dir)  # PIPE4 B: the central store
+$budgetDir = Join-Path $mainRoot "build3ds\store"; New-Item -ItemType Directory -Force $budgetDir | Out-Null
+$budgetFile = Join-Path $budgetDir "test_budget.csv"
 if ($ResetBudget) {
     if (Test-Path $budgetFile) { $rowsLeft = @(Get-Content $budgetFile | Where-Object { $_.Split(",")[1] -ne $ResetBudget }); Set-Content $budgetFile $rowsLeft }
     Write-Output "Budget of row $ResetBudget reset."; exit 0

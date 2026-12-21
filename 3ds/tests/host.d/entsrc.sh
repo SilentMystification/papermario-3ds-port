@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # ENTSRC: gen_ntab_entries.py reads an extra file with a namespace (N(x) -> <NS>_x) and resolves ENTITY_ADDR(e, Gfx*, x); entapply.py
 # takes a site in any src/ directory. Seeded faults: ENTITY_ADDR renamed in a copy of gen_ntab_entries.py, src/effects only in a copy
 # of entapply.py. Each must change the output. Prints one line; exit 1 on a fail.

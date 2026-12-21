@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # TOOLDET11: a run log with a "shot stale" line is a tool fault. bench.py shot_stale_seqs finds the seqs, retry_needed retries a
 # tool:stale run once (its run identity is log_path and ts: every run of a row writes one shot folder), and a clean run is accepted.
 # SEEDED: the old rule (the shot folder decides the new run) does not retry a new run in the same folder; the test must fail on it.

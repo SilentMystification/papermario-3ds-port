@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # MOVETEST: movement determinism on the real game code (3ds/tests/movetest/mt_sim.c). Each property has a seeded fault that must break it.
 D=/tmp/movetest; rm -rf $D; mkdir -p $D
 fail() { echo "movetest FAIL $1"; exit 1; }
@@ -61,7 +62,7 @@ seed cheat 3ds/src/pm_dbg_game.c 's/if (demo_on()) { spd.on = 0; return; }//'
 MT_CHEATS=1 $D/cheat/b/mt_sim trace 0 1 0 0 270 > $D/cheat_s 2> $D/cheat_s.err
 cmp -s $D/native $D/cheat_s && fail "seed cheat: a cheat in the demo was not seen"
 # a skipped draw. Draw code calls the random number generator, so the demo loop skips no draw.
-gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o $D/fskip 3ds/tests/movetest/mt_fskip.c && $D/fskip || fail fskip
+sh 3ds/tools/hostlink.sh -m32 -Wall -Wextra -Werror -I 3ds/include -o $D/fskip 3ds/tests/movetest/mt_fskip.c && $D/fskip || fail fskip
 grep -q 'pm_fs1_allowed(pm_demo_state())) {' 3ds/src/pm_main.c || fail "pm_main.c FS1 does not ask pm_fs1_allowed"
 # the other logic reads of a screen position use the N64 view
 [ "$(grep -c 'pm_get_logic_screen_coords(' src/battle/camera.c)" = 2 ] && [ "$(grep -c 'pm_get_logic_screen_coords(' src/battle/partner/parakarry.c)" = 2 ] &&
@@ -74,10 +75,10 @@ grep -q 'pm_fs1_allowed(pm_demo_state())) {' 3ds/src/pm_main.c || fail "pm_main.
   done
   printf 'void mt_swap_hit_file(u8* hit, u32 size) { swap_hit_file(hit, size); }\n'; } > $D/hitswap.c
 HF="-m32 -w -O1 -msse2 -mfpmath=sse -ffp-contract=off -ffunction-sections -fdata-sections -fsigned-char -fno-strict-aliasing -fwrapv -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -DVERSION=us -D_MIPS_SZLONG=32 -Dnullptr=NULL -I 3ds/include -I 3ds/stub_include -I 3ds/tools/gbi_inc -I include -I src -I assets/us -I ver/us/build/include"
-gcc $HF -Wl,--gc-sections -o $D/mt_hit 3ds/tests/movetest/mt_hit.c $D/hitswap.c src/collision.c -lm || fail "hit build"
+sh 3ds/tools/hostlink.sh $HF -Wl,--gc-sections -o $D/mt_hit 3ds/tests/movetest/mt_hit.c $D/hitswap.c src/collision.c -lm || fail "hit build"
 $D/mt_hit assets/us/mapfs/geom/*_hit.bin || fail "hit data"
 sed '/swap_u16s(hit + vertOff, numVerts \* 3);/d' $D/hitswap.c > $D/hitswap_s.c
 cmp -s $D/hitswap.c $D/hitswap_s.c && fail "seed hit changed nothing"
-gcc $HF -Wl,--gc-sections -o $D/mt_hit_s 3ds/tests/movetest/mt_hit.c $D/hitswap_s.c src/collision.c -lm || fail "seed hit build"
+sh 3ds/tools/hostlink.sh $HF -Wl,--gc-sections -o $D/mt_hit_s 3ds/tests/movetest/mt_hit.c $D/hitswap_s.c src/collision.c -lm || fail "seed hit build"
 $D/mt_hit_s assets/us/mapfs/geom/mac_00_hit.bin > $D/hit_s.txt && fail "seed hit: unswapped vertices were not seen"
 echo "movetest ok: 270 steps equal over runs, 3 display modes, 2 boot seeds, pad noise; 18 N64 scene seeds; 12 demo scripts; freeze grid $(wc -l < $D/freeze0) points equal; cheats off in the demo; 5 seeded faults seen"

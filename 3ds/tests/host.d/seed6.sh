@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # SEED6: draw_image_with_clipping (src/draw_img_util.c) takes its clip as s32. A negative clip x (the Widescreen talk bubble, clip -20)
 # must draw the strips. The function is extracted from src/draw_img_util.c (the real code). Prints `seed6 ok`.
 # Seeded fault: the extracted copy with the clip params back to u16 must not draw (checked here; it must print FAIL).
@@ -73,8 +74,8 @@ EOT
 sed 's/s32 clipX, s32 clipY,/u16 clipX, u16 clipY,/; s/s32 clipWidth, s32 clipHeight) {/u16 clipWidth, u16 clipHeight) {/' $N/new.c > $N/seed.c
 grep -q "u16 clipX, u16 clipY," $N/seed.c || { echo "seed6 FAIL seed copy"; exit 1; }
 grep -q "^s32 draw_image_with_clipping(IMG_PTR raster, u32 width" $N/new.c || { echo "seed6 FAIL extract"; exit 1; }
-gcc -m32 -w -o $N/t $N/new.c || { echo "seed6 FAIL build"; exit 1; }
-gcc -m32 -w -o $N/ts $N/seed.c || { echo "seed6 FAIL build seed"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -o $N/t $N/new.c || { echo "seed6 FAIL build"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -o $N/ts $N/seed.c || { echo "seed6 FAIL build seed"; exit 1; }
 $N/t || exit 1
 $N/ts >/dev/null && { echo "seed6 seed not caught"; exit 1; }
 exit 0

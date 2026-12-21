@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # BLANKET: INCLUDE_IMG(.., N(x)) names NAMESPACE_x (IMGNS_RULE), and a twin also scans its first-line include when that is not its device source (TOPSCAN_RULE, dro_02/npc_merlee.c). Fixture in /tmp/blanket. Seeded faults: each rule off must drop its symbol.
 R=$(pwd); W=/tmp/blanket; rm -rf $W && mkdir -p $W/t $W/3ds/tools/gfxin/t $W/o $W/f
 printf '#define NAMESPACE tb\n' > $W/t/tb.h

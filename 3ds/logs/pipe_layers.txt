@@ -5,7 +5,6 @@ POSTASYNC | audit | POSTASYNC | daily audit of newest main (pm.d/audit.sh), repo
 CPUPOOL | pool | PCLOAD | core token pool for builds and host tests (cpu_pool.sh) | 3ds/tests/host.d/cpupool.sh
 DISKGC | layer | DISKGC | disk guard and worktree GC before a build (disk_guard.sh, wt_gc.sh) | 3ds/tests/diskguard/run.sh
 MAINBIN | layer | MAINBIN | main binary for benches (bench.py) | NOTEST
-WTSYNC | layer | commit 9595c15e9a | bench-tool files committed to main before a merge (wt_sync.sh) | 3ds/tests/wt_sync_test.sh
 ROOTOWN | layer | ROOTOWN | root-owned file repair after docker runs (fix_owner.sh) | 3ds/tests/host.d/dockeruser.sh
 TOOLDET | layer | TOOLDET | tool determinism and gencache cachecheck log rule (nd_host_test.sh) | 3ds/tests/host.d/tooldet.sh
 PIPETEST | layer | PIPETEST | pipeline end-to-end test fixtures (run.sh all) | 3ds/tests/pipeline/run.sh
@@ -34,8 +33,7 @@ texkey_bake.py | script | TEXKEY2 | texkey_bake.py | NOTEST
 bench.py | script | commit eb959be037 | The O3DS XL at .131 was the console until 2026-11-05. Its runs keep this device string (never rewritten). | 3ds/tests/pipeline/kit.sh
 merge_row.sh | script | commit ff3f9b01c4 | merge_row.sh <row> <message-file>: merge the finished row branch <row> into main, append its new runs.jsonl li | 3ds/tests/pipeline/kit.sh
 wt_gc.sh | script | commit fcb1cd571d | wt_gc.sh: remove the build3ds disk use of finished work. | 3ds/tests/pipeline/kit.sh
-wt_sync.sh | script | commit 9595c15e9a | wt_sync.sh [--files / <from>]: the two bench-tool files (3ds/logs/test_budget.csv, 3ds/logs/perf/runs.jsonl) a | 3ds/tests/wt_sync_test.sh
 nd_host_test.sh | script | commit 7168a79355 | nd_host_test.sh: native draw host tests (plan_native_system 9.4, gate G1). Runs the 32-bit tests in docker pm3 | 3ds/tests/pipeline/kit.sh
 pipe_doctor.sh | script | PIPETEST | PIPETEST pipe_doctor: the pipeline invariants of the main folder (any folder of the repo). Prints one line per | 3ds/tests/pipeline/doctor.sh
-c0gate.py | script | MERGEGATE | merge gate c0 check of the merged tree (merge_row.sh gate c0, c0gate.py: calls 0 interp 0 state 0) | 3ds/tests/mergerow/run.sh
-region_key.sh | script | REGIONKEY | region key of build.sh (region_key.sh, regionkey.sh host unit) | 3ds/tests/host.d/regionkey.sh
+c0gate.py | script | PIPE4 | c0gate of the merged ELF (merge_row.sh gate: 0 0 0) | 3ds/tests/mergerow/run.sh
+region_key.sh | script | REGIONKEY | region key of the build (called by build.sh) | 3ds/tests/host.d/regionkey.sh

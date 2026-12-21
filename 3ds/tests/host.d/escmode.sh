@@ -1,7 +1,8 @@
 #!/bin/sh
+# HOSTTIER: fast
 # ESCRESTART: host test of pm_escmode.h (START+SELECT modes). The dev build (PM_DEVKIT) has 4 modes, default Restart game; the release build has 3 modes, default Homebrew Menu.
-gcc -m32 -Wall -Wextra -DPM_DEVKIT=1 -I 3ds/include -o /tmp/escmode_dev 3ds/tools/pm_escmode_test.c || exit 1
-gcc -m32 -Wall -Wextra -I 3ds/include -o /tmp/escmode_rel 3ds/tools/pm_escmode_test.c || exit 1
+sh 3ds/tools/hostlink.sh -m32 -Wall -Wextra -DPM_DEVKIT=1 -I 3ds/include -o /tmp/escmode_dev 3ds/tools/pm_escmode_test.c || exit 1
+sh 3ds/tools/hostlink.sh -m32 -Wall -Wextra -I 3ds/include -o /tmp/escmode_rel 3ds/tools/pm_escmode_test.c || exit 1
 got=$(/tmp/escmode_dev)
 want='count 4 default 3
 next 1 3 3 1

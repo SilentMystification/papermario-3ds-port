@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # NREC2B: a core 0 decision (nd_direct_bind) writes sl_const, sl_env, sl_cc as nd_comb_apply does. Prints `nrec2b ok 1`.
 # Seeded fault: the sl_const write in nd_direct_bind removed must fail check B.
 L2='        sl_const = o->cc_on; sl_env = o->env_on; if (o->cc_on) sl_cc = o->cc; /* NREC2B: as nd_comb_apply */'

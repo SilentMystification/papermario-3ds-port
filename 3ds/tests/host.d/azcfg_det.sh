@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # TOOLDET4 E1a: azcfg_det.sh (3ds/tools) sets async_fs_operations=false and deterministic_async_operations=false for a run.
 # The pinned qt-config.ini gives exit 0 and the 4 lines. A copy without the async_fs_operations lines gives exit 8 (seeded fault).
 # run_azahar.sh must call it.

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # FLAMESIZE, replay rule: the stereo replay and the 60 FPS key copy run the off-screen passes of a frame again, so no off-screen slot may
 # keep its pixels into the next frame (pm_gpu.c: every slot is freed at the frame begin and cleared at its first use). The flame is a
 # record of the stream (nd_flame.c), one step per frame however often the stream is walked: flamesize.sh.

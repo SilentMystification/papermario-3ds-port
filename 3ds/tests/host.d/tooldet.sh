@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # TOOLDET: T3 grep (nd_host_test.sh) and the T2 cap loop condition (run_azahar.sh).
 chk() { fail=0; grep -q "CACHECHECK FAIL" "$1" && { echo "FAIL: a CACHECHECK FAIL line" >> "$1"; fail=1; }; echo $fail; }
 printf 'ok\nCACHECHECK FAIL x\n' > /tmp/tooldet_bad.log

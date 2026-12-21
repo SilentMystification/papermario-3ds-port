@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # FPSROWS: the Game speed and Display speed option rows (R2d). Ids from pm_fps_opt.h are below RW_MAP (100), not one of the ids the
 # pm_options.c enum sets (0..14 and the 100+ ranges), and distinct. The cycle functions flip 25|30 and 50|60 and refuse the other values.
 T=$(mktemp -d) || exit 1
@@ -15,7 +16,7 @@ int main(void) {
     return ok ? 0 : 1;
 }
 CEOF
-gcc -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "fpsrows FAIL: compile"; exit 1; }
+sh 3ds/tools/hostlink.sh -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "fpsrows FAIL: compile"; exit 1; }
 $T/t || { echo "fpsrows FAIL"; exit 1; }
 # the enum in pm_options.c takes the header values
 grep -q "RW_GFPS = PM_RW_GFPS, RW_DFPS = PM_RW_DFPS" 3ds/src/pm_options.c || { echo "fpsrows FAIL: enum"; exit 1; }

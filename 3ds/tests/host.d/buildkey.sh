@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # BUILDO: seeded faults of the key phase (3ds/tools/build_key.py, inc_scan.py, asset_ids.py stat cache).
 # 1 build_key.rk_get finds an entry that the shell (gencache.sh gc_put, readkey.sh rk_full) stored: same key text; a changed
 #   read id misses; a changed id of an unread file hits; a changed stored byte misses and removes the entry; PM_CACHE=check misses.

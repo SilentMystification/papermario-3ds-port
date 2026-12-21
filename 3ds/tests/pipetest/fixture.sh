@@ -16,12 +16,11 @@ pt_kit_repo() {
 }
 
 # pt_main <dir> <kitsrc>: a main repo with the kit as submodule libs/ctr-devkit (gitlink commit = kitsrc HEAD), the
-# tools the tests run copied into 3ds/tools, a wt_sync stub (merge_row step 1). Prints the main HEAD.
+# tools the tests run copied into 3ds/tools. Prints the main HEAD.
 pt_main() {
     mkdir -p "$1" && pt_git -C "$1" init -q -b main || return 1
     mkdir -p "$1/3ds/tools" "$1/3ds/logs/perf" "$1/docs/handoff" || return 1
     fx_copy_tools "$pt_root" "$1" || return 1
-    printf '#!/bin/sh\nexit 0\n' > "$1/3ds/tools/wt_sync.sh"
     printf 'x\n' > "$1/README.txt"
     printf 'build3ds/\n' > "$1/.gitignore"
     pt_git -C "$1" add -A && pt_git -C "$1" commit -q -m "main base" || return 1
@@ -37,6 +36,18 @@ pt_kit_commit() {
     pt_git -C "$1/libs/ctr-devkit" add kit.txt && pt_git -C "$1/libs/ctr-devkit" commit -q -m "kit $2" || return 1
     k=$(pt_git -C "$1/libs/ctr-devkit" rev-parse HEAD) || return 1
     pt_git -C "$1" add libs/ctr-devkit && pt_git -C "$1" commit -q -m "gitlink $2" || return 1
+    echo "$k"
+}
+
+# pt_kit_land <main> <text>: a kit commit that lands on the kit main first (PIPE4 C): made in the main folder's kit store on
+# branch main, then the kit folder goes back to its gitlink, so main is unchanged. Prints the new kit commit.
+pt_kit_land() {
+    base=$(pt_git -C "$1/libs/ctr-devkit" rev-parse HEAD) || return 1
+    pt_git -C "$1/libs/ctr-devkit" checkout -q main || return 1
+    printf '%s\n' "$2" > "$1/libs/ctr-devkit/kit.txt" || return 1
+    pt_git -C "$1/libs/ctr-devkit" add kit.txt && pt_git -C "$1/libs/ctr-devkit" commit -q -m "kit $2" || return 1
+    k=$(pt_git -C "$1/libs/ctr-devkit" rev-parse HEAD) || return 1
+    pt_git -C "$1/libs/ctr-devkit" checkout -q --detach "$base" || return 1
     echo "$k"
 }
 

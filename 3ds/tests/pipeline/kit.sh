@@ -42,14 +42,16 @@ from pathlib import Path; bench.kit_checkout('$C1', Path('$pt_T/bkd$2'), repo=Pa
     [ "$(cat "$pt_T/bkd$2/libs/ctr-devkit/kit.txt" 2>/dev/null)" = v1 ]
 }
 
-# route_mr <seed 0|1> <tag>: a row sets a new kit commit in its own worktree; merge_row.sh merges it; main's kit = gitlink
+# route_mr <seed 0|1> <tag>: the kit commit lands on the kit main first, then a row sets the gitlink to it (PIPE4 C);
+# merge_row.sh merges it; main's kit = gitlink
 route_mr() {
     M="$pt_T/mr$2"; pt_kit_repo "$pt_T/kr_mr$2" v1 >/dev/null && pt_main "$M" "$pt_T/kr_mr$2" >/dev/null || return 1
     (cd "$M" && sh 3ds/tools/wt_new.sh rowm > "$pt_T/o_wtm$2" 2>&1) || return 1
-    pt_kit_commit "$M/build3ds/wt/rowm" v3 >/dev/null || return 1
+    KM=$(pt_kit_land "$M" v3) || return 1
+    pt_git -C "$M/build3ds/wt/rowm" update-index --cacheinfo "160000,$KM,libs/ctr-devkit" && pt_git -C "$M/build3ds/wt/rowm" commit -q -m "rowm: kit v3" || return 1
     [ "$1" = 1 ] && sed -i 's/submodule update -q -- "\$kpath"/submodule status -- "$kpath"/' "$M/3ds/tools/merge_row.sh"
     (cd "$M" && sh 3ds/tools/merge_row.sh rowm > "$pt_T/o_mr$2" 2>&1) || return 1
-    [ "$(pt_kit_head "$M")" = "$(pt_gitlink "$M")" ] && [ -n "$(pt_gitlink "$M")" ]
+    [ "$(pt_kit_head "$M")" = "$(pt_gitlink "$M")" ] && [ -n "$(pt_gitlink "$M")" ] && [ "$(pt_kit_head "$M")" = "$KM" ]
 }
 
 # real tools must pass; the seeded copy must fail (seed = 1 is the skipped kit step)

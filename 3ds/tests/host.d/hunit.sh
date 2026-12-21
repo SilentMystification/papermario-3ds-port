@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # HUNIT: host test of the value calls (nd_val.c) and the matrix calls (nd_xf.c) against the macros they replace (3ds/tools/nd_val_test.c).
 # Prints "hunit ok 7/7" or "hunit FAIL <shape>". First a seeded fault (env records ND_FS_PRIM) must fail at env; then the real link must pass.
 FP="-msse2 -mfpmath=sse -ffp-contract=off"
@@ -8,8 +9,8 @@ LIBS="3ds/src/nd_xf.c 3ds/src/nd_rec.c 3ds/src/nd_snap_in.c 3ds/tools/nd_gx_host
 # NSTREAM3: the env record is an O form now (nd_at.h NDVAL_ENV), so the seed is a copy of nd_at.h in a first include dir.
 mkdir -p /tmp/hunit_seed_inc
 sed 's/ND_FS_ENV, 0u/ND_FS_PRIM, 0u/' 3ds/include/nd_at.h > /tmp/hunit_seed_inc/nd_at.h
-gcc -I /tmp/hunit_seed_inc $FL $FP -o /tmp/hunit_seed 3ds/tools/nd_val_test.c 3ds/src/nd_val.c $LIBS || exit 1
+sh 3ds/tools/hostlink.sh -I /tmp/hunit_seed_inc $FL $FP -o /tmp/hunit_seed 3ds/tools/nd_val_test.c 3ds/src/nd_val.c $LIBS || exit 1
 got=$(/tmp/hunit_seed)
 if [ "$got" != "hunit FAIL env" ]; then echo "hunit seed FAIL: got [$got], want [hunit FAIL env]"; exit 1; fi
-gcc $FL $FP -o /tmp/hunit 3ds/tools/nd_val_test.c 3ds/src/nd_val.c $LIBS || exit 1
+sh 3ds/tools/hostlink.sh $FL $FP -o /tmp/hunit 3ds/tools/nd_val_test.c 3ds/src/nd_val.c $LIBS || exit 1
 /tmp/hunit || exit 1

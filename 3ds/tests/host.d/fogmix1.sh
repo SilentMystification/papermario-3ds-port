@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # FOGMIX1: the fog factor of a model draw follows the record's mix kind 2, not a walker global. Prints `fogmix ok 3`.
 # Runtime (3ds/tools/nd_fogmix_test.c, nd_gv_params of nd_model.c): switch 1 gives the fog factor, switch 0 and zc not ok give none.
 # Text: the switch is set by the caller from the record (nd_model_set.c gc.fogmix = c0->r_mix == 2, pm_gpu.c spr_mix == 2), read by
@@ -32,7 +33,7 @@ EOF
 # seeded runtime fault: nd_gv_params takes the fog factor without the switch
 sed 's/if (in->fogmix && in->fog) {/if (in->fog) {/' 3ds/src/nd_model.c > $N/seedR_model.c
 cmp -s $N/seedR_model.c 3ds/src/nd_model.c && { echo "fogmix1 FAIL seed R not made"; exit 1; }
-build() { gcc $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_fogmix_test.c "$2" $LIBS $N/weak.c; }
+build() { sh 3ds/tools/hostlink.sh $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_fogmix_test.c "$2" $LIBS $N/weak.c; }
 build $N/t 3ds/src/nd_model.c || { echo "fogmix1 FAIL build"; exit 1; }
 got=$($N/t 2>&1) || { echo "$got"; echo "fogmix1 FAIL"; exit 1; }
 case "$got" in *"fogmix ok 3"*) ;; *) echo "$got"; echo "fogmix1 FAIL"; exit 1;; esac

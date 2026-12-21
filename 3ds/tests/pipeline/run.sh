@@ -18,7 +18,7 @@ mode=${1:-real}
 if [ "$mode" = all ]; then
     rc=0
     sh "$self" || rc=1
-    for s in dirty:merge brokenfixture:brokenfixture nofetch:merge stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
+    for s in dirty:merge brokenfixture:brokenfixture nofetch:merge nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
         n=${s%%:*}; st=${s#*:}
         out=$(sh "$self" seed "$n" 2>&1); r=$?
         if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
@@ -62,8 +62,9 @@ stage wt
 W="$M/build3ds/wt/rowA"
 [ "$(pt_kit_head "$W")" = "$(pt_gitlink "$M")" ] && [ -n "$(pt_gitlink "$M")" ] || die "kit of the new worktree is not the gitlink of main"
 printf 'row A\n' > "$W/rowA.txt" && pt_git -C "$W" add rowA.txt && pt_git -C "$W" commit -q -m "row A" || die "commit in the worktree"
-KA=$(pt_kit_commit "$W" kitA) || die "kit commit inside the worktree"
+KA=$(pt_kit_land "$M" kitA) || die "kit commit on the kit main"
 [ -n "$KA" ] || die "kit commit has no id"
+pt_git -C "$W" update-index --cacheinfo "160000,$KA,libs/ctr-devkit" && pt_git -C "$W" commit -q -m "row A: kit gitlink" || die "row A gitlink"
 ok
 
 stage dirty
@@ -78,15 +79,26 @@ ok
 stage lostkit
 (cd "$M" && pt_git checkout -q -b rowL && pt_git update-index --cacheinfo 160000,0123456789012345678901234567890123456789,libs/ctr-devkit \
     && pt_git commit -q -m "row L: kit commit in no store" && pt_git checkout -q main) || die "fixture: row L"
+case "$seed" in
+    nokitmain) sed -i '/merge-base --is-ancestor/,/exit 9; }/d' "$M/3ds/tools/merge_row.sh" && pt_git -C "$M" commit -q -am "seed nokitmain" || die "fixture: seed nokitmain" ;;
+esac
 (cd "$M" && sh 3ds/tools/merge_row.sh rowL > "$pt_T/mlost.txt" 2>&1); r=$?
 [ "$r" = 9 ] || die "merge_row of a lost kit commit: rc $r, want 9 (output $pt_T/mlost.txt)"
 pt_git -C "$M" branch -D rowL >/dev/null 2>&1
+# PIPE4 C: a kit commit in the store that is not on the kit main is refused too (rc 9, one message)
+KK=$(pt_git -C "$M/libs/ctr-devkit" rev-parse HEAD) || die "fixture: kit head"
+pt_git -C "$M/libs/ctr-devkit" checkout -q --detach && printf 'off main\n' > "$M/libs/ctr-devkit/off.txt" && pt_git -C "$M/libs/ctr-devkit" add off.txt && pt_git -C "$M/libs/ctr-devkit" commit -q -m "off main" || die "fixture: off-main kit commit"
+KN=$(pt_git -C "$M/libs/ctr-devkit" rev-parse HEAD)
+pt_git -C "$M/libs/ctr-devkit" checkout -q --detach "$KK" || die "fixture: kit back to the gitlink"
+(cd "$M" && pt_git checkout -q -b rowN && pt_git update-index --cacheinfo "160000,$KN,libs/ctr-devkit" && pt_git commit -q -m "row N: kit off main" && pt_git checkout -q main) || die "fixture: row N"
+(cd "$M" && sh 3ds/tools/merge_row.sh rowN > "$pt_T/moff.txt" 2>&1); r=$?
+[ "$r" = 9 ] && grep -q "not on the kit main" "$pt_T/moff.txt" || die "merge_row of a kit commit off the kit main: rc $r, want 9 (output $pt_T/moff.txt)"
+pt_git -C "$M" branch -D rowN >/dev/null 2>&1
 ok
 
 stage merge
 case "$seed" in
     dirty) : > "$M/dirty.txt" ;;
-    nofetch) sed -i '/fetch -q "\$wgd"/d' "$M/3ds/tools/merge_row.sh" && pt_git -C "$M" commit -q -am "seed nofetch" || die "fixture: seed nofetch" ;;
 esac
 (cd "$M" && sh 3ds/tools/merge_row.sh rowA > "$pt_T/merge.txt" 2>&1); r=$?
 [ "$r" = 0 ] || die "merge_row rowA rc $r (output $pt_T/merge.txt)"

@@ -1,8 +1,9 @@
 # GENKEY: seeded self-test of the read trace (3ds/tools/readtrace.c). Each reader kind that a traced generator or host test uses
+# HOSTTIER: fast
 # must log the file it read: sh (script and "."), cat, sed, awk, grep, tar, python (open, import, os.walk + open), gcc (cc1 header,
 # as .incbin), a 32-bit program (fopen). A file that no step reads must not be logged. A miss here would give a key without an input.
 T=/tmp/readtrace; rm -rf $T; mkdir -p $T/r/sub $T/so
-cc_so() { gcc $1 -O2 -shared -fPIC -o $2 3ds/tools/readtrace.c -ldl || { echo "readtrace FAIL: shim compile ($1)"; exit 1; }; }
+cc_so() { sh 3ds/tools/hostlink.sh $1 -O2 -shared -fPIC -o $2 3ds/tools/readtrace.c -ldl || { echo "readtrace FAIL: shim compile ($1)"; exit 1; }; }
 cc_so -m64 $T/so/rt64.so; cc_so -m32 $T/so/rt32.so
 for p in x86_64 i386 i486 i586 i686; do mkdir -p $T/so/$p; done
 cp $T/so/rt64.so $T/so/x86_64/rt.so; for p in i386 i486 i586 i686; do cp $T/so/rt32.so $T/so/$p/rt.so; done
@@ -12,7 +13,7 @@ printf '#include "hdr.h"\nint v = HDR;\n' > $T/r/sub/c1.c
 printf '.section .rodata\n.incbin "sub/inc.txt"\n' > $T/r/a1.s
 printf '. sub/s2.txt 2>/dev/null; true\n' > $T/r/sub/s1.sh
 printf '#include <stdio.h>\nint main(int c, char** v) { FILE* f = fopen(v[1], "r"); return f ? 0 : 1; }\n' > $T/fo.c
-gcc -m32 -o $T/fo32 $T/fo.c || { echo "readtrace FAIL: 32-bit test program"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -o $T/fo32 $T/fo.c || { echo "readtrace FAIL: 32-bit test program"; exit 1; }
 (
     cd $T/r || exit 1
     export RT_LOG=$T/log.txt RT_ROOT=$T/r/ LD_PRELOAD="$T/so/\$PLATFORM/rt.so"

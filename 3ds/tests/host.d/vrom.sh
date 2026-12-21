@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # FXVROM: a vertex load past its array end splits in ROM order (nd_gfx_conv.c ROM_SPLIT). D_09002CE8_3C0688 (snowman_doll.c: a 30-vertex
 # load on the 9-vertex D_090015E0_3BEF80) has a v2 table. Seeded fault: the converter built with -DROM_SPLIT=0 on the same objects
 # (/tmp/gconv of nd_host_test.sh) reports the list unsup again. Prints `vrom ok` or fails.

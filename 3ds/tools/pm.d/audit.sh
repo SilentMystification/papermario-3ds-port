@@ -4,7 +4,7 @@
 #   sh 3ds/tools/pm.d/audit.sh --status   print the result line
 #   sh 3ds/tools/pm.d/audit.sh --nocache  exit 0 when the merge gate must run without cache (the last audit failed), else 1
 # Steps (every step runs, a failed step does not stop the others):
-#   host  every host unit, slow tier (PM_HOSTSEL=all nd_host_test.sh)
+#   host  every host unit, the slow tier too (sh 3ds/tools/nd_host_test.sh --all)
 #   pipe  the pipeline tests (sh 3ds/tests/pipeline/run.sh all)
 #   kit   kitguard (sh 3ds/tests/kitguard/run.sh)
 # Output in build3ds/out of the main folder: audit.txt (ONE line: "audit <day> <commit> PASS" or "audit <day> <commit> FAIL <steps>"),
@@ -38,7 +38,7 @@ if [ -z "${AUDIT_COMMIT:-}" ]; then
     else rm -rf "$W"; git -C "$MAIN" worktree prune; git -C "$MAIN" worktree add -q --detach "$W" "$c" || exit 2; fi
     git -C "$W" -c protocol.file.allow=always submodule update -q --init libs/ctr-devkit >/dev/null 2>&1
     touch "$W/.wt_keep"
-    : "${AUDIT_CMD_HOST:=cd '$W' && PM_ROW=AUDIT PM_LANE=audit PM_HOSTSEL=all $LOW sh 3ds/tools/nd_host_test.sh}"
+    : "${AUDIT_CMD_HOST:=cd '$W' && PM_ROW=AUDIT PM_LANE=audit $LOW sh 3ds/tools/nd_host_test.sh --all}"
     : "${AUDIT_CMD_PIPE:=cd '$W' && PM_ROW=AUDIT PM_LANE=audit $LOW sh 3ds/tests/pipeline/run.sh all}"
     : "${AUDIT_CMD_KIT:=cd '$W' && PM_ROW=AUDIT PM_LANE=audit $LOW sh 3ds/tests/kitguard/run.sh}"
 fi

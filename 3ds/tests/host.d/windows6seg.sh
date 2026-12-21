@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # WINDOWS6 (seg): nd_seg_render with the render signature skip (nd_snap.c) leaves the GPU state, sr_sig, sr_ok and fogmix_on equal to the old path
 # (the same body with no skip: nd_render_state, nd_snap_mix, nd_render_apply) after every call. The harness includes a copy of nd_snap.c, links
 # nd_set.c, nd_tmpl.c and nd_snap_in.c, and records the effective GPU state of the pm_gpu setter stubs. Sequence: pane, room, shroud (mix), each

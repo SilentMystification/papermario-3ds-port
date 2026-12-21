@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # TOOLDET3: shot_lost (3ds/include/pm_shotchk.h) tells a lost DMA copy from a landed one. The buffer holds 0x5A before the copy.
 # Cases: all 0x5A gives 1 (lost); all 0x5A with byte 37 = 0x00 gives 0 (landed); all 0x00 gives 0.
 # Prints `shotchk ok` only when the real header passes the 3 cases and the seeded fault (SHOTCHK_FAULT, tests byte 0 only)
@@ -21,10 +22,10 @@ int main(void) {
     return 0;
 }
 EOT
-gcc -m32 -w -I3ds/include -o $N/t $N/t.c || { echo "shotchk FAIL build"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -I3ds/include -o $N/t $N/t.c || { echo "shotchk FAIL build"; exit 1; }
 res=$($N/t) || { echo "shotchk FAIL run"; exit 1; }
 [ "$res" = "1 0 0" ] || { echo "shotchk FAIL cases ($res)"; fail=1; }
-gcc -m32 -w -DSHOTCHK_FAULT -I3ds/include -o $N/tf $N/t.c || { echo "shotchk FAIL build fault"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -DSHOTCHK_FAULT -I3ds/include -o $N/tf $N/t.c || { echo "shotchk FAIL build fault"; exit 1; }
 resf=$($N/tf) || { echo "shotchk FAIL run fault"; exit 1; }
 [ "$resf" != "1 0 0" ] || { echo "shotchk seed not caught"; fail=1; }
 # dump_shot: the DMA copy, and no direct TextureCopy
@@ -44,10 +45,10 @@ int main(void) {
     return 0;
 }
 EOT
-gcc -m32 -w -I3ds/include -o $N/t4 $N/t4.c || { echo "shotchk FAIL build t4"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -I3ds/include -o $N/t4 $N/t4.c || { echo "shotchk FAIL build t4"; exit 1; }
 res4=$($N/t4) || { echo "shotchk FAIL run t4"; exit 1; }
 [ "$res4" = "1 1" ] || { echo "shotchk FAIL case 4 ($res4)"; fail=1; }
-gcc -m32 -w -DSHOTCHK_FAULT2 -I3ds/include -o $N/t4f $N/t4.c || { echo "shotchk FAIL build t4 fault"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -DSHOTCHK_FAULT2 -I3ds/include -o $N/t4f $N/t4.c || { echo "shotchk FAIL build t4 fault"; exit 1; }
 res4f=$($N/t4f) || { echo "shotchk FAIL run t4 fault"; exit 1; }
 [ "$res4f" != "1 1" ] || { echo "shotchk seed FAULT2 not caught"; fail=1; }
 # case 5 (TOOLDET7): shot_zero gives 1 for an all-zero buffer, 0 for one byte 0x01 at the last place; SHOTCHK_FAULT3 tests byte 0 only.
@@ -61,10 +62,10 @@ int main(void) {
     return 0;
 }
 EOT
-gcc -m32 -w -I3ds/include -o $N/t5 $N/t5.c || { echo "shotchk FAIL build t5"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -I3ds/include -o $N/t5 $N/t5.c || { echo "shotchk FAIL build t5"; exit 1; }
 res5=$($N/t5) || { echo "shotchk FAIL run t5"; exit 1; }
 [ "$res5" = "1 0" ] || { echo "shotchk FAIL case 5 ($res5)"; fail=1; }
-gcc -m32 -w -DSHOTCHK_FAULT3 -I3ds/include -o $N/t5f $N/t5.c || { echo "shotchk FAIL build t5 fault"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -DSHOTCHK_FAULT3 -I3ds/include -o $N/t5f $N/t5.c || { echo "shotchk FAIL build t5 fault"; exit 1; }
 res5f=$($N/t5f) || { echo "shotchk FAIL run t5 fault"; exit 1; }
 [ "$res5f" != "1 0" ] || { echo "shotchk seed FAULT3 not caught"; fail=1; }
 # case 6 (TOOLDET7): bench.py frozen() returns a zero text for a `zero 1 ... draws 87` line, None for `zero 0`.
@@ -115,10 +116,10 @@ int main(void) {
     return 0;
 }
 EOT
-gcc -m32 -w -I3ds/include -o $N/t8 $N/t8.c || { echo "shotchk FAIL build t8"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -I3ds/include -o $N/t8 $N/t8.c || { echo "shotchk FAIL build t8"; exit 1; }
 res8=$($N/t8) || { echo "shotchk FAIL run t8"; exit 1; }
 [ "$res8" = "1 0 0 0" ] || { echo "shotchk FAIL case 8 ($res8)"; fail=1; }
-gcc -m32 -w -DSHOTCHK_FAULT5 -I3ds/include -o $N/t8f $N/t8.c || { echo "shotchk FAIL build t8 fault"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -DSHOTCHK_FAULT5 -I3ds/include -o $N/t8f $N/t8.c || { echo "shotchk FAIL build t8 fault"; exit 1; }
 res8f=$($N/t8f) || { echo "shotchk FAIL run t8 fault"; exit 1; }
 [ "$res8f" != "1 0 0 0" ] || { echo "shotchk seed FAULT5 not caught"; fail=1; }
 [ "$fail" = 0 ] || exit 1

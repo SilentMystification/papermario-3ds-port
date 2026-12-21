@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # AUDIT: 3ds/tools/pm.d/audit.sh on stub steps (seams AUDIT_CMD_*). Cases: pass; a seeded host fault writes FAIL, the gate_nocache flag and
 # exit 0 (a failed audit never blocks); a later pass clears both; the same day skips; --now runs.
 # Prints "audit ok".

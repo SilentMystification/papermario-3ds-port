@@ -14,6 +14,10 @@
 # the Windows temp folder), so no host-side step may write a fixed /tmp path. Parallel runs (PM_LANE) do not share /tmp.
 [ -n "$PM_PCWRAP" ] || { . "$(dirname "$0")/cpu_pool.sh"; pc_wrap "$0" "$@"; } # PCWRAP: low priority (cpu_pool.sh)
 cd "$(dirname "$0")/../.." || exit 2
+# TIER (PIPE5): the merge gate runs the FAST units (`# HOSTTIER: fast`, line 2 of each host.d script). --all, or PM_HOSTSEL=all, runs
+# every unit, the SLOW ones too (the daily audit). A host.d script with no HOSTTIER line fails the run (check below).
+ALLTIER=0; { [ "${1:-}" = --all ] || [ "${PM_HOSTSEL:-on}" = all ]; } && ALLTIER=1
+[ "${1:-}" = --all ] && { PM_HOSTSEL=all; export PM_HOSTSEL; }
 # HSRUN: each run has its own out folders (hs_run_, host_run_, hostkey_ and $RUN), so two runs in one worktree do not share them.
 # Folders of older runs (more than 1 day) are removed at the start.
 RUN=$(printf '%s' "${PM_LANE:-${PM_ROW:-run}}" | tr -c 'A-Za-z0-9_' _)_$$
@@ -32,6 +36,7 @@ sh 3ds/tools/game_local.sh fill "$(cd "$(git rev-parse --git-common-dir)/.." && 
 sh 3ds/tools/game_local.sh guard || { echo "FAIL game_local guard"; fail=1; }
 if sh 3ds/tools/game_local.sh guard --seed > /dev/null 2>&1; then echo "FAIL game_local guard: the seeded tracked file passed"; fail=1; fi
 if [ ! -f 3ds/src/nd_core.c ]; then echo "FAIL nd_core missing (3ds/src/nd_core.c, row S1-2)"; fail=1; fi
+for t in 3ds/tests/host.d/*.sh; do grep -q -E '^# HOSTTIER: (fast|slow)$' "$t" || { echo "FAIL host.d unit has no HOSTTIER line (fast or slow): $t"; fail=1; }; done
 # LINRACE: every linear heap call goes through pm_linear_* (3ds/include/pm_linear.h, one lock). A direct call fails the test.
 direct=$(grep -nE '(^|[^_A-Za-z0-9])linear(Alloc|MemAlign|Free|Realloc)[[:space:]]*\(' 3ds/src/*.c 3ds/src/*.h 3ds/include/*.h 2>/dev/null)
 if [ -n "$direct" ]; then echo "FAIL direct linear call (use pm_linear_*):"; echo "$direct"; fail=1; fi
@@ -75,7 +80,7 @@ in_manifest $HOST_IN | grep -v -E "$HOST_GEN" > $OUT/host_in.txt
 cut -f1 $OUT/host_in.txt > $OUT/host_files.txt
 GFX_K0="gfx v3
 img $IMG_ID
-self $SELF
+gen sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw
 assets $AHASH
 rk $(rk_id)"
 RK_PATHS=$OUT/host_files.txt # PIPE3B: the tar list gives the folder name lists and created probes of the read keys, not a K0 line
@@ -107,12 +112,18 @@ stage slot-wait
 TMPLOG=build3ds/out/host_run_$RUN.txt
 # VOLHOST: the tar of the key files, and the asset volume of AHASH (made once when it is missing).
 tar -cf $OUT/host_in.tar -T $OUT/host_files.txt || { echo "FAIL host tar of HOST_IN"; exit 1; }
+# PIPE5: the marker says a container checked this volume (AHASH key) and it exists: a warm run starts no container for the check
+# (the exit 7 check of HOST_AV runs in the container that reads it anyway). av_fault removes the marker with the volume.
+AVM=$MAIN_ROOT/build3ds/assetvol_ok_$AHASH
+if ! { [ -f "$AVM" ] && docker volume inspect "$AVOL" >/dev/null 2>&1; }; then
 case "$(MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -v $AVOL:/a:ro -e K=$AHASH $IMG sh -c '[ "$(cat /a/c/key.txt 2>/dev/null)" = "$K" ] && echo assets-ok; true')" in
     *assets-ok*) ;;
     *) asset_vol_make ;;
 esac
+mkdir -p "$MAIN_ROOT/build3ds" && : > "$AVM"
+fi
 # av_fault <rc>: exit 7 of a container (the asset volume failed its check) removes the volume.
-av_fault() { if [ "$1" = 7 ]; then docker volume rm $AVOL >/dev/null 2>&1 || true; echo "HOST FAULT: the asset volume $AVOL failed its content check and was removed. Run again (the next run makes it new)."; fi; }
+av_fault() { if [ "$1" = 7 ]; then docker volume rm $AVOL >/dev/null 2>&1 || true; rm -f "$AVM"; echo "HOST FAULT: the asset volume $AVOL failed its content check and was removed. Run again (the next run makes it new)."; fi; }
 stage tar-assets
 # gfx table entry (GENKEY): <main>/build3ds/hostgfx/<16 hex of K0>/<16 hex of the full key>/. A hit needs a stored read list whose
 # full key equals key.txt and an outs hash that matches; else the step runs traced under a temp name, then one rename.
@@ -121,7 +132,7 @@ MAINR=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 wpath() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
 GC=$MAINR/build3ds/hostgfx; GK0=$GC/$(printf '%s' "$GFX_K0" | sha1sum | cut -c1-16)
 gfx_ok() { [ -f "$1/key.txt" ] && [ "$(cat "$1/key.txt")" = "$2" ] && [ -f "$1/outs.sha1" ] && [ "$(outs_hash "$1")" = "$(cat "$1/outs.sha1")" ]; }
-GE=
+GE=; GFXMISS=0
 if [ "${PM_CACHE:-on}" != off ]; then # GFXINC: PM_CACHE=off (cold gate) never hits
     for c in "$GK0"/*/; do
         case $c in *.tmp.*) continue ;; esac
@@ -131,19 +142,15 @@ if [ "${PM_CACHE:-on}" != off ]; then # GFXINC: PM_CACHE=off (cold gate) never h
         if gfx_ok "$d" "$fk"; then GE=$d; break; fi
     done
 fi
-if [ -n "$GE" ]; then echo "gfxcache: hit"; else
-    echo "gfxcache: miss, build"
+# PIPE5: a miss does not start a container of its own. gen_gfx_tab runs in the unit container (one docker run for the tier),
+# and gfx_finish makes the entry after it (trace, read list, key, rename).
+if [ -n "$GE" ]; then echo "gfxcache: hit"; GFXMISS=0; else
+    echo "gfxcache: miss, build in the unit container"; GFXMISS=1
     mkdir -p "$GK0"; TMPE=$GK0/.tmp.$$; rm -rf "$TMPE"; mkdir -p "$TMPE/out"
-    # GFXINC: the object cache volume of this host image (3ds/tools/gconv_objcache.py), shared by every worktree and build.sh.
-    grc=0
-    MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$TMPE"):/gcw" \
-        -v "pm3ds-gconvobj-$(printf '%s' "$IMG_ID" | cut -c8-23):/gobj" -e GCONV_OBJ=/gobj -e PM_CACHE="${PM_CACHE:-on}" -w /work pm3ds-host:1 sh -c "
-      set -e; trap \"chown -R $(id -u):$(id -g) /gcw\" EXIT; $HOST_AV; $RK_SO
-      $RK_TRACE sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw
-      cp /tmp/rt/log /gcw/rk.log" < $OUT/host_in.tar || grc=$?
-    [ "$grc" = 0 ] || { av_fault "$grc" >&2; rm -rf "$TMPE"; echo "gen_gfx_tab failed" >&2; exit 1; }
-    [ -s "$TMPE/nd_gfx_tab.c" ] || { rm -rf "$TMPE"; echo "gen_gfx_tab failed: no output" >&2; exit 1; }
-    ( rk_reads "$TMPE/rk.log" $OUT/host_files.txt "$TMPE/reads.txt" 3ds/tools/gen_gfx_tab.sh 3ds/tools/nd_gfx_conv.c 3ds/include/nd_rmdef.h ) || { rm -rf "$TMPE"; echo "FAIL gfx table read trace"; exit 1; }
+fi
+gfx_finish() { # miss: the container wrote $TMPE (gen output, rk.log). Returns 1 on failure.
+    [ -s "$TMPE/nd_gfx_tab.c" ] || { rm -rf "$TMPE"; echo "gen_gfx_tab failed: no output" >&2; return 1; }
+    ( rk_reads "$TMPE/rk.log" $OUT/host_files.txt "$TMPE/reads.txt" 3ds/tools/gen_gfx_tab.sh 3ds/tools/nd_gfx_conv.c 3ds/include/nd_rmdef.h ) || { rm -rf "$TMPE"; echo "FAIL gfx table read trace"; return 1; }
     rm -f "$TMPE/rk.log"
     for lg in ntab_inherit.txt ntab_unsup.txt ntab_tables.txt ntab_entries.txt ntab_pairs.txt gset_ok.txt; do cp "$TMPE/$lg" "$TMPE/out/$lg"; done
     fk=$(rk_full "$GFX_K0" $OUT/host_in.txt "$TMPE/reads.txt")
@@ -151,11 +158,13 @@ if [ -n "$GE" ]; then echo "gfxcache: hit"; else
     printf '%s' "$fk" > "$TMPE/key.txt"; outs_hash "$TMPE" > "$TMPE/outs.sha1"
     rm -rf "$GE"; mv "$TMPE" "$GE"
     ls -dt "$GK0"/*/ 2>/dev/null | grep -v '\.tmp\.' | tail -n +5 | xargs -r rm -rf # 4 read states per K0
-fi
+}
+if [ "$GFXMISS" = 0 ]; then
 cp -f "$GE"/out/* build3ds/out/
 rm -rf $OUT/gfx; cp -r "$GE" $OUT/gfx # HOSTD1: the container mounts this copy; the shared entry may be removed by another run's GC
 # Keep the 16 newest K0 folders (all worktrees) (an entry is 13 MB, FACT oracle 2026-11-16). The entry of this run is made newest first.
 touch "$GE" "$GK0"; ls -dt $GC/*/ 2>/dev/null | tail -n +17 | xargs -r rm -rf
+fi
 stage gfx-table
 # HOSTSEL (3ds/tools/hostsel.py): one result entry per unit (the inline block, each host.d script), keyed by K0 (below) and the
 # content id of every file the unit read (traced, 3ds/tools/readtrace.c). A unit with a hit does not run; its stored output is
@@ -163,7 +172,8 @@ stage gfx-table
 # every unit are text of this script (self) or of the image (img). PM_HOSTSEL=all runs every unit and fails a unit that had a hit but fails now (the daily audit, 3ds/tools/pm.d/audit.sh).
 PY=python; command -v python >/dev/null 2>&1 || PY=python3; command -v py >/dev/null 2>&1 && PY="py -3"
 HS=$MAINR/build3ds/hostsel; HSR=build3ds/out/hs_run_$RUN; rm -rf $HSR; mkdir -p $HSR/hd $HSR/rt
-printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/hostd_unit.sh 3ds/tools/host_prep.sh | sha1sum | cut -c1-40)" "assets $AHASH" "rk $(rk_id)" "gfx $(sha1sum < "$GE/key.txt" | cut -c1-40)" > $HSR/k0.txt
+write_k0() { printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/hostd_unit.sh 3ds/tools/host_prep.sh | sha1sum | cut -c1-40)" "assets $AHASH" "rk $(rk_id)" "gfx $( [ -n "$GE" ] && sha1sum < "$GE/key.txt" | cut -c1-40 || echo pending)" > $HSR/k0.txt; }
+write_k0
 { echo inline; for t in 3ds/tests/host.d/*.sh; do [ -f "$t" ] && echo "$t"; done; } > $HSR/units.txt
 : > $HSR/hits.txt
 if [ "${PM_CACHE:-on}" != off ]; then $PY 3ds/tools/hostsel.py lookup $HS $HSR/k0.txt $OUT/host_in.txt $HSR/units.txt $HSR/hits.txt || { echo "FAIL hostsel lookup"; exit 1; }; fi
@@ -177,6 +187,8 @@ while :; do
     [ -s $HSR/pull.txt ] || break
     cat $HSR/pull.txt >> $HSR/run.txt; LC_ALL=C sort -u -o $HSR/run.txt $HSR/run.txt
 done
+# TIER: the FAST run drops the SLOW units (`# HOSTTIER: slow`). ALLTIER (--all, PM_HOSTSEL=all) keeps them.
+if [ "$ALLTIER" != 1 ]; then grep -l -E '^# HOSTTIER: slow$' 3ds/tests/host.d/*.sh > $HSR/slow.txt 2>/dev/null || : > $HSR/slow.txt; grep -v -x -F -f $HSR/slow.txt $HSR/run.txt > $HSR/run_fast.txt || : > $HSR/run_fast.txt; mv $HSR/run_fast.txt $HSR/run.txt; fi
 HS_INLINE=0; grep -qx inline $HSR/run.txt && HS_INLINE=1
 grep -v -x inline $HSR/run.txt > $HSR/run_hd.txt || true
 echo "hostsel: hit $(grep -c . $HSR/hits.txt) of $(grep -c . $HSR/units.txt) units, run $(grep -c . $HSR/run.txt)$([ "${PM_HOSTSEL:-on}" = all ] && echo ' (PM_HOSTSEL=all: every unit runs)')"
@@ -185,7 +197,10 @@ if [ -s $HSR/run_hd.txt ]; then grep -o -H -E '(/tmp|build3ds/out)/[A-Za-z0-9_./
 stage hostsel
 hrc=0
 cp -f host_times.txt $HSR/times.txt 2>/dev/null || : > $HSR/times.txt
-MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$OUT/gfx"):/gcache:ro" -v "$ROOT/$HSR:/hso" -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=4G $( [ "${PM_CACHE:-on}" = off ] && echo "-e CCACHE_DISABLE=1" ) -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO; [ -x /usr/lib/ccache/gcc ] && export PATH=/usr/lib/ccache:\$PATH"'
+# PIPE5: no unit to run (every selected unit hit its stored result): no container start.
+if [ ! -s $HSR/run.txt ]; then echo "host.d ran 0 of 0" > "$TMPLOG"; echo "container: no unit to run (all selected units hit)" >> "$TMPLOG"; else
+if [ "$GFXMISS" = 1 ]; then GFX_MNT="-v $(wpath "$TMPE"):/gcw -v pm3ds-gconvobj-$(printf '%s' "$IMG_ID" | cut -c8-23):/gobj -e GCSRC=/gcw -e GCONV_OBJ=/gobj -e PM_CACHE=${PM_CACHE:-on}"; GEN_CMD="$RK_TRACE sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw; cp /tmp/rt/log /gcw/rk.log;"; GFX_TRAP=" /gcw"; else GFX_MNT="-v $(wpath "$OUT/gfx"):/gcache:ro"; GEN_CMD=""; GFX_TRAP=""; fi
+MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro $GFX_MNT -v "$ROOT/$HSR:/hso" -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=4G $( [ "${PM_CACHE:-on}" = off ] && echo "-e CCACHE_DISABLE=1" ) -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso$GFX_TRAP\" EXIT; $HOST_AV; $RK_SO; $GEN_CMD [ -x /usr/lib/ccache/gcc ] && export PATH=/usr/lib/ccache:\$PATH"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
   sh /work/3ds/tools/host_prep.sh # PIPE3C: the /tmp inputs of the units (runner key of hostsel.py)
@@ -204,6 +219,8 @@ MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i
   [ "$hdfail" = 0 ] && [ "$(cat /hso/inline.rc 2>/dev/null || echo 0)" = 0 ]
   stage L81
 ' > "$TMPLOG" 2>&1 < $OUT/host_in.tar || hrc=$?
+fi
+if [ "$GFXMISS" = 1 ]; then if [ "$hrc" = 0 ]; then gfx_finish || hrc=1; if [ "$hrc" = 0 ]; then cp -f "$GE"/out/* build3ds/out/; rm -rf $OUT/gfx; cp -r "$GE" $OUT/gfx; touch "$GE" "$GK0"; ls -dt $GC/*/ 2>/dev/null | tail -n +17 | xargs -r rm -rf; write_k0; fi; else rm -rf "$TMPE"; fi; fi
 [ "$hrc" = 0 ] || { av_fault "$hrc" >> "$TMPLOG"; echo "HOST CONTAINER rc $hrc: the units did not all run" >> "$TMPLOG"; fail=1; }
 # TIMES: a full run refreshes the tracked times file (the next full run starts the longest units first).
 [ "${PM_HOSTSEL:-on}" = all ] && grep -a '^HOSTD ' "$TMPLOG" | awk '{print $2, $3}' > host_times.txt
@@ -227,15 +244,16 @@ while IFS="$(printf '\t')" read -r u d; do
     fi
 done < $HSR/hits.txt
 stage hostsel-store
-# CRASHALL part 2: the crash page renders its lines into the RGBA16 buffer (3ds/tools/crash_page_test.c).
-MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER --user "$(id -u):$(id -g)" --memory "${PM_BUILD_MEM:-4g}" -v "$ROOT:/w" -w /w pm3ds-host:1 sh -c 'gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/cp 3ds/tools/crash_page_test.c 3ds/src/pm_crash_page.c && /tmp/cp' >> "$TMPLOG" 2>&1 || fail=1
-stage crash-page
+# CRASHALL part 2 (crash page render) is the host.d unit crashpage.sh (PIPE5: no docker run of its own).
 # PIPETEST: the pipeline tests need git, and the host image has none: they run on the host shell (3ds/tests/pipeline, KITGUARD, MERGEROW).
 stage pipeline-host
+# PIPE5 TIER: these take 345 s (FACT: run.sh all 244 s, kit 57 s, kitguard 29 s, doctor 8 s, fixtools 7 s). They are SLOW: run only with --all (the daily audit).
+if [ "$ALLTIER" = 1 ]; then
 for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3ds/tests/pipeline/doctor.sh" "sh 3ds/tests/pipeline/fixtools.sh" "sh 3ds/tests/kitguard/run.sh"; do
     echo "pipeline-host: $t" >> "$TMPLOG"
     $t >> "$TMPLOG" 2>&1 || { echo "FAIL pipeline-host: $t" >> "$TMPLOG"; fail=1; }
 done
+fi
 # PRELOAD (HOSTSPEED): a unit whose child lost the trace shim ("cannot be preloaded") runs with no read trace, so its stored read list would miss inputs.
 if ! printf "%s\n" "ERROR: ld.so: object x from LD_PRELOAD cannot be preloaded" | grep -q "cannot be preloaded"; then echo "FAIL preload gate selftest" >> "$TMPLOG"; fail=1; fi
 # ROOT CAUSE (HOSTSPEED): ccache stores the stderr of a compile and replays it on every hit. A miss that ran while the shim was

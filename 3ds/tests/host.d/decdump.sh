@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # DECDUMP: decode_dump.py --crash names the pc, lr and stack words of the build #5774 block of crash_a.txt through a2l (a stub stands for arm-none-eabi-addr2line). Seeded fault (DECDUMP_SEED=1): the build # regexp is changed, so the block has no build number and the compare must FAIL.
 D=/tmp/decdump_t
 PY=${PY:-python3}
