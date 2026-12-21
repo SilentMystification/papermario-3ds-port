@@ -39,6 +39,18 @@ pt_kit_commit() {
     echo "$k"
 }
 
+# pt_kit_land <main> <text>: a kit commit that lands on the kit main first (PIPE4 C): made in the main folder's kit store on
+# branch main, then the kit folder goes back to its gitlink, so main is unchanged. Prints the new kit commit.
+pt_kit_land() {
+    base=$(pt_git -C "$1/libs/ctr-devkit" rev-parse HEAD) || return 1
+    pt_git -C "$1/libs/ctr-devkit" checkout -q main || return 1
+    printf '%s\n' "$2" > "$1/libs/ctr-devkit/kit.txt" || return 1
+    pt_git -C "$1/libs/ctr-devkit" add kit.txt && pt_git -C "$1/libs/ctr-devkit" commit -q -m "kit $2" || return 1
+    k=$(pt_git -C "$1/libs/ctr-devkit" rev-parse HEAD) || return 1
+    pt_git -C "$1/libs/ctr-devkit" checkout -q --detach "$base" || return 1
+    echo "$k"
+}
+
 # pt_gitlink <repo> [<commit>]: the kit commit the gitlink of <commit> (default HEAD) names.
 pt_gitlink() { pt_git -C "$1" ls-tree "${2:-HEAD}" libs/ctr-devkit | awk '{print $3}'; }
 

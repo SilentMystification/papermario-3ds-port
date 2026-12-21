@@ -3,7 +3,7 @@
 #   sh 3ds/tools/merge_row.sh <row> [<message-file>]
 # The merge and its gate run in a throwaway worktree of main (build3ds/mg_<row>). main moves (ff-only) only when the gate passes.
 # Exit: 0 merged; 2 refused (main dirty or moved, branch missing, not on main); 3 conflict (files printed, main untouched);
-# 9 refused: a submodule commit the row sets is in no store; 10 merged, but a kit folder of main is not at its gitlink;
+# 9 refused: a gitlink the row sets is not on the kit main; 10 merged, but a kit folder of main is not at its gitlink;
 # 11 refused: a gate stage failed (output: build3ds/out/merge_fg_<stage>_<row>.txt; main untouched).
 # Gate: build, c0gate (0 0 0), host units; pipeline and kitguard too when tools, tests, kit, build.sh or docker changed.
 # PM_FG_BUILD, PM_FG_C0, PM_FG_HOST, PM_FG_TESTS: the four gate commands (tests). WT_GC: a wt_gc.sh replacement (tests).
@@ -36,23 +36,14 @@ if [ -z "$msg" ]; then
     msg="$tmpd/msg"; printf 'Merge %s (ws_%s): %s\n' "$row" "$row" "$(git log -1 --format=%s "refs/heads/$row" | cut -c1-200)" > "$msg"
 fi
 
-# 2. KITGUARD: each submodule gitlink the row sets must be a commit of main's module store. The row worktree holds it
-# (its module store goes away with the worktree): fetch it into main's store as branch row-<row>. Exit 9 while it is missing.
+# 2. KIT (PIPE4 C): a row never carries a kit commit. Each gitlink the row sets must be a commit on the kit main (branch main
+# of the kit in main's store). Otherwise refused, exit 9: the kit change lands on the kit main first.
 base=$(git merge-base main "$row") || base=
 git diff --raw --no-abbrev "$base" "$row" | awk -F'\t' '{ split($1, a, " "); if (a[2] == "160000" && a[4] !~ /^0+$/) print a[4] "\t" $2 }' > "$tmpd/subs"
 while IFS='	' read -r sha spath; do
     [ -n "$sha" ] || continue
-    [ -e "$top/$spath/.git" ] || { echo "merge_row: refused: submodule $spath is not checked out in main (cannot hold $sha)" >&2; exit 9; }
-    if ! git -C "$top/$spath" cat-file -e "$sha^{commit}" 2>/dev/null; then
-        wgd=$(git -C "$top/build3ds/wt/$row/$spath" rev-parse --absolute-git-dir 2>/dev/null) || wgd=
-        if [ -z "$wgd" ] || ! git -C "$wgd" cat-file -e "$sha^{commit}" 2>/dev/null; then
-            echo "merge_row: refused: submodule $spath commit $sha is not in the row worktree or main" >&2; exit 9
-        fi
-        git -C "$wgd" branch -f "row-$row" "$sha" >/dev/null 2>&1 || true
-        git -C "$top/$spath" fetch -q "$wgd" "+refs/heads/row-$row:refs/heads/row-$row" >/dev/null 2>&1 || true
-        git -C "$top/$spath" cat-file -e "$sha^{commit}" 2>/dev/null || {
-            echo "merge_row: refused: submodule $spath commit $sha is not in main's module store after fetch" >&2; exit 9; }
-    fi
+    git -C "$top/$spath" merge-base --is-ancestor "$sha" main 2>/dev/null || {
+        echo "merge_row: refused: kit $spath commit $sha is not on the kit main; land the kit change on the kit main first, then move the gitlink" >&2; exit 9; }
 done < "$tmpd/subs"
 
 # 3. merge in the throwaway worktree of main
@@ -88,7 +79,7 @@ cd "$top" || exit 2
 [ "$(git rev-parse HEAD)" = "$pre" ] || { echo "merge_row: refused: main moved during the gate; nothing landed" >&2; exit 2; }
 git merge --ff-only -q "$(git -C "$gwt" rev-parse HEAD)" > "$tmpd/ff" 2>&1 || { cat "$tmpd/ff" >&2; echo "merge_row: refused: main cannot fast-forward (main folder changed)" >&2; exit 2; }
 
-# 6. KITGUARD/PIPETEST: each kit folder of main is at its gitlink (git merge does not move a submodule checkout). Exit 10.
+# 6. KIT: each kit folder of main is at its gitlink (git merge does not move a submodule checkout). Exit 10.
 kitrc=0
 while IFS='	' read -r ksha kpath; do
     [ -n "$ksha" ] || continue
