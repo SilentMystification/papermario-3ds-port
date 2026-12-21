@@ -33,7 +33,7 @@ typedef struct {
 } Ent;
 static Ent ents[MAXENT];
 static unsigned cache_budget = PM_DSP_CACHE_OLD, cache_used, cache_peak;
-static unsigned c_hit, c_miss, c_evict, c_fail, c_late, dec_us_sum, dec_us_max, dec_n;
+static unsigned c_hit, c_miss, c_evict, c_fail, c_notrdy, c_late, dec_us_sum, dec_us_max, dec_n;
 /* BTLWIPE: decodes since boot (count, us, never reset) and the longest one since pm_dspa_dec_mark, for the xfer3 line (pm_xfer.c). */
 static volatile unsigned xd_n, xd_us, xd_max;
 void pm_dspa_dec_mark(unsigned* n, unsigned* us) { *n = xd_n; *us = xd_us; xd_max = 0; }
@@ -148,8 +148,8 @@ static const char* sample_build(const DspaSample* s, Ent* out, int owner, unsign
     return NULL;
 }
 
-/* STREAM5: a sample whose bytes stream (pm_rom_ptr gives NULL) is decoded from a copy: pm_rom_copy reads the cache (a warm slot is a
- * memcpy) or the SD (a miss: one synchronous read per piece on this thread). The copy is freed after the decode. */
+/* STREAM5: a sample whose bytes stream (pm_rom_ptr gives NULL) is decoded from a copy on the pre-decode thread (owner 0 only, STREAM6): pm_rom_copy reads the cache (a warm slot is a
+ * memcpy) or the SD (a miss: one synchronous read per piece). The copy is freed after the decode. */
 void pm_rom_copy(unsigned addr, void* out, unsigned n);
 static const char* sample_build_any(const DspaSample* s, Ent* out, int owner, unsigned now) {
     if (s->rom) return sample_build(s, out, owner, now);
@@ -214,7 +214,10 @@ static Ent* cache_get(const DspaSample* s) {
     if (pre_head != pre_tail) pre_drain(now);
     for (int i = 0; i < MAXENT; i++)
         if (ents[i].mem && ents[i].key == s->key) { ents[i].stamp_ms = now; c_hit++; return &ents[i]; }
-    if (!s->book || s->bytes < 9) return sample_drop("no book or size", s); /* STREAM5: no ROM pointer is not a drop: the copy path reads it */
+    if (!s->book || s->bytes < 9) return sample_drop("no book or size", s);
+    /* STREAM6: the render thread never reads the SD. A streamed sample (no ROM pointer) is copied by the pre-decode thread only; until
+     * its entry is drained the voice stays silent and the caller retries (dsp_voice.c AU2_START_RETRY frames), no drop. */
+    if (!s->rom) { c_notrdy++; return NULL; }
     c_miss++;
     unsigned long long t0 = svcGetSystemTick();
     Ent d;
