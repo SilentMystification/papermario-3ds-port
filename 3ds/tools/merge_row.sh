@@ -8,8 +8,7 @@
 # for a post-merge check.
 # 9 refused: a submodule commit the row sets is not in main's module store (KITGUARD: fetched first when the row has it).
 # 10 merged, but a kit folder of main is not at the gitlink of the merged HEAD (PIPETEST: step 4b updates it).
-# 11 refused: the merged-tree gate (step 4c) failed; main is reset to the pre-merge commit (PIPE3 S2).
-# 11 refused: the FAST gate (PIPE2: build, c0gate 0 0 0, affected host units) failed; main is reset to the pre-merge HEAD.
+# 11 refused: the merged-tree gate (step 4c: build, c0gate 0 0 0, affected host units, pipeline and kitguard) failed; main is reset to the pre-merge commit (PIPE3 S2).
 # WT_GC: a wt_gc.sh replacement read by the host test (run as: sh "$WT_GC" --apply --only <row>).
 # BASE_ADOPT: a bench.py base --adopt replacement read by the host test (BASEREUSE; run as: <cmd> <row> --commit <c> --parent <p>).
 set -u
