@@ -624,6 +624,7 @@ typedef struct Worker {
     /* 0x00 */ s32 flags;
     /* 0x04 */ void (*update)(void);
     /* 0x08 */ void (*draw)(void);
+    /* 0x0C */ u32 serial; /* FLKRX4: spawn serial (pm_interp_serial), the interp node key of this worker */
 } Worker;
 
 typedef Worker* WorkerList[MAX_WORKERS];
@@ -1306,7 +1307,8 @@ typedef struct MessagePrintState {
 #if !VERSION_JP
     /* 0x554 */ char unk_554[0x4];
 #endif
-} MessagePrintState; // size = 0x558, JP size = 0x514
+    /* FLKRX4 */ u32 serial; /* spawn serial (pm_interp_serial), the interp node key of this printer */
+} MessagePrintState; // size = 0x55C, JP size = 0x518
 
 typedef struct MessageDrawState {
     /* 0x00 */ s32 clipX[2]; // characters beyond this pos get skipped

@@ -1312,6 +1312,7 @@ void msg_copy_to_print_buffer(MessagePrintState* printer, s32 arg1, s32 arg2) {
 void initialize_printer(MessagePrintState* printer, s32 arg1, s32 arg2) {
     s32 i;
 
+    printer->serial = pm_interp_serial(); /* FLKRX4: a reused printer slot is a new interp node */
     printer->printBufferSize = ARRAY_COUNT(printer->printBuffer);
     printer->printBuffer[0] = MSG_CHAR_PRINT_END;
     printer->printDelayTime = 1;
@@ -2154,7 +2155,7 @@ void msg_update_rewind_arrow(s32 printerIndex) {
         }
     }
 
-    FI_OPEN("msg_star", (uintptr_t)printer);
+    FI_OPEN("msg_star", printer->serial); /* FLKRX4: the printer serial, not its slot address */
     guTranslateF(sp18, printer->rewindArrowPos.x + 12, -(printer->rewindArrowPos.y + 12), 0);
     if (angle != 0.0) {
         guRotateF(sp58, angle, 0, 0, 1.0f);

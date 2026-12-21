@@ -26,7 +26,7 @@ void flower_trail_update_part_transform(FlowerFXData* effect) {
     guMtxCatF(tempMtx, transformMtx, transformMtx);
     guTranslateF(tempMtx, effect->pos.x, effect->pos.y, effect->pos.z);
     guMtxCatF(transformMtx, tempMtx, transformMtx);
-    FI_OPEN("flower_part", (uintptr_t)effect);
+    FI_OPEN("flower_part", effect->serial); /* FLKRX4: the part serial, not its address */
     guMtxF2L(transformMtx, &effect->transformMtx);
     FI_CLOSE();
 }
@@ -75,6 +75,7 @@ void flower_trail_main(s32 triggeredByNpc, f32 posX, f32 posY, f32 posZ, f32 ang
     mem_clear(part, numParts * sizeof(*part));
 
     for (i = 0; i < numParts; i++, part++) {
+        part->serial = pm_interp_serial(); /* FLKRX4 */
         part->alive = true;
         part->triggeredByNpc = triggeredByNpc;
         part->unk_7C = 0.0f;
