@@ -45,7 +45,8 @@ route_pm() {
     echo "$C1" > "$M/build3ds/out/postmerge_q/001.job"; echo "$C2" > "$M/build3ds/out/postmerge_q/002.job"
     (cd "$M" && POST_MERGE="$pt_T/post_kit.sh" sh 3ds/tools/postmerge_bg.sh --run > "$pt_T/o_pm$2" 2>&1)
     s1=$(pt_git -C "$M" rev-parse --short "$C1"); s2=$(pt_git -C "$M" rev-parse --short "$C2")
-    grep -q "rc 0 " "$M/build3ds/out/post_merge_$s1.done" && grep -q "rc 0 " "$M/build3ds/out/post_merge_$s2.done" || return 1
+    # QCOLLAPSE: the older queued job 001 is dropped (pm_queue_collapse.sh), so only the newest job 002 runs
+    [ ! -e "$M/build3ds/out/postmerge_q/001.job" ] && grep -q "rc 0 " "$M/build3ds/out/post_merge_$s2.done" || return 1
     [ "$(pt_kit_head "$M/build3ds/wt/postmerge")" = "$(pt_gitlink "$M" "$C2")" ]
 }
 
