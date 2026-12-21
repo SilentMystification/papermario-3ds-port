@@ -183,7 +183,7 @@ ok
 stage wtgc
 # wt_gc.sh (real, copied into the fixture): an unmerged row (commit not in main) is kept although its .wt_keep is there; a merged
 # row is removed. The tool's dry run does not change the folder; --apply does.
-cp "$ROOT/3ds/tools/wt_gc.sh" "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" add 3ds/tools/wt_gc.sh && pt_git -C "$M" commit -q -m "wt_gc fixture" || die "fixture: wt_gc"
+[ -f "$M/3ds/tools/wt_gc.sh" ] || die "fixture: wt_gc (pt_main copies every tracked tool, FIXTOOLS)"
 if [ "$seed" = wtgc ]; then
     sed -i 's/if \[ "\$b" != DETACHED \] \&\& ! git merge-base/if false \&\& ! git merge-base/' "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" commit -q -am "seed wtgc" || die "fixture: seed wtgc"
 fi

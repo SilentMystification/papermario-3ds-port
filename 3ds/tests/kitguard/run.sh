@@ -10,6 +10,8 @@
 # Prints "kitguard: N/4 PASS"; exit 0 only when all pass.
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
+# FASTGATE: the merge gate (merge_row.sh step 4c) is stubbed in this fixture (its merges run the stubs, not the real build and tests)
+export PM_FG_BUILD="true" PM_FG_C0="echo c0gate calls 0 interp 0 state 0" PM_FG_HOST="true" PM_FG_TESTS="true"
 SCRIPT="${MERGE_ROW:-$ROOT/3ds/tools/merge_row.sh}"
 WTNEW="$ROOT/3ds/tools/wt_new.sh"
 T=$(mktemp -d) || exit 2
@@ -44,6 +46,7 @@ mkrepo() {
     git init -q -b main && git config user.email t@t && git config user.name t && git config core.autocrlf false
     git config protocol.file.allow always
     mkdir -p docs/handoff 3ds/logs/perf 3ds/tools
+    . "$ROOT/3ds/tests/lib/fixture_tools.sh" && fx_copy_tools "$ROOT" "$d" || exit 2 # FIXTOOLS: every tracked tool; the stubs below replace two
     echo "row X" > docs/handoff/row_X.md
     printf '#!/bin/sh\nexit 0\n' > 3ds/tools/wt_sync.sh
     printf '#!/bin/sh\nexit 0\n' > 3ds/tools/game_local.sh
