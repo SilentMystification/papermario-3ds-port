@@ -20,9 +20,9 @@ diff -r $sp/o1 $sp/o2 > /dev/null || { echo "shapepool FAIL: 2 workers differ fr
 diff -r $sp/o1 $sp/o4 > /dev/null || { echo "shapepool FAIL: 4 workers differ from the serial run"; exit 1; }
 # killed run: copy of the serial output with one file cut and a stray .tmp file, then a 4 worker run over it
 cp -r $sp/o1/. $sp/k/
-first=$(ls $sp/k/*.nds | head -1)
+first=$(ls $sp/k/*.pk | head -1)
 head -c 100 "$first" > "$first.cut" && mv "$first.cut" "$first"
-echo junk > $sp/k/zz_killed_shape.nds.tmp
+echo junk > $sp/k/zz_killed_shape.pk.tmp
 $sp/conv /work $sp/k bin 4 > $sp/logk.txt || { cat $sp/logk.txt; echo "shapepool FAIL: rerun over a killed run"; exit 1; }
 diff -r -x '*.tmp' $sp/o1 $sp/k > /dev/null || { echo "shapepool FAIL: the rerun differs from the serial run"; exit 1; }
 echo "shapepool ok $n files"

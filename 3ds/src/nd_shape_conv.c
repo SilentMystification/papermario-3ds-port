@@ -26,6 +26,7 @@
 #include <dirent.h>
 #include <setjmp.h>
 #include "nd_shape_conv.h"
+#include "pm_shape_pack.h" /* SDPACK1 */
 
 #define SHAPE_BASE 0x80210000u
 #define ASSET_TABLE 0x1E40020u
@@ -53,6 +54,7 @@ struct NdScW {
     u8* tab;                        /* the asset table bytes (run only) */
     u32 tab_len;
     char (*names)[17];              /* bin mode: the shape names (run only) */
+    const char* parts_dir;          /* SDPACK1: the three parts as files too (host test; NULL: none) */
     u32 dlc_secs, dlc_bytes;        /* S7MAP: sections and bytes written to the .dlc files */
     u32 dlc_lists, dlc_refused, dlc_missing, dlc_fullbad, dlc_maxb, dlc_maxl; /* MAPCONV census: lists of the seam tables, refusal sections, lists without a section, env2 compiles that differ from the section, largest .dlc, largest seam table */
     u32 n_nop;                      /* list words G_NOOP, RDPHALF_1/2, SETZIMG: typed as ND_NOP_A */
@@ -472,6 +474,8 @@ static void put_file(NdScW* cw, const char* dir, const char* name, const char* e
     if (rename(tmpn, fin) != 0) die_w(cw, "rename failed ", fin);
 }
 
+/* SDPACK1: the parts of one map pack (pm_shape_pack.h): the seam and dlc buffers of write_seam and write_dlc, owned by the caller. */
+typedef struct PackOut { u8* seam; u32 seam_len; u8* dlc; u32 dlc_len; } PackOut;
 /* S7MAP: the compiled static lists of this shape, built here by nd_dlc_compile (the code the console ran at the first draw of each list)
  * with the seam table of write_seam: one result per (list, variant). Variant 1 compiles with the T points of the list, variant 0 without. A list
  * with no points has variant 0 only, a list with points of class 0 or 1 has variant 1 only (the run-time use_tp rule of nd_shape.c nd_sg_build),
@@ -542,7 +546,7 @@ static u32 vk_run(NdScW* cw, const u8* buf, u32 size, const u8* v, u32 n, u32* o
     }
     return best;
 }
-static void write_dlc(NdScW* cw, const NdSeamTab* t, const u8* buf, u32 size, u32 base, const char* dir, const char* name) {
+static void write_dlc(NdScW* cw, const NdSeamTab* t, const u8* buf, u32 size, u32 base, PackOut* po) {
     uint32_t* words = cw->words; /* PARCONV: the worker's op words (a file-scope array would be shared) */
     DlcIdx* ix = (DlcIdx*)malloc((t->nlist * 2u + 1u) * sizeof(DlcIdx));
     u8** secs = (u8**)malloc((t->nlist * 2u + 1u) * sizeof(u8*));
@@ -687,8 +691,7 @@ static void write_dlc(NdScW* cw, const NdSeamTab* t, const u8* buf, u32 size, u3
         w32(fb + 16u + nsec * 8u, 0xffffffffu);
         w32(fb + 16u + nsec * 8u + 4u, pos);
         for (k = 0; k < nsec; k++) { memcpy(fb + ix[k].off, secs[k], ix[k].size); free(secs[k]); }
-        put_file(cw, dir, name, ".dlc", fb, pos);
-        free(fb);
+        po->dlc = fb; po->dlc_len = pos; /* SDPACK1: the part of the map pack */
         foff = pos;
     }
     cw->dlc_secs += nsec; cw->dlc_bytes += foff;
@@ -696,7 +699,7 @@ static void write_dlc(NdScW* cw, const NdSeamTab* t, const u8* buf, u32 size, u3
     if (t->nlist > cw->dlc_maxl) cw->dlc_maxl = t->nlist;
     free(ix); free(secs);
 }
-static void write_seam(const ShapeFix* s, const char* dir, const char* name) {
+static void write_seam(const ShapeFix* s, PackOut* po) {
     u8* tmp;
     NdSeamTab t;
     u32 base, k, stat[12];
@@ -712,7 +715,7 @@ static void write_seam(const ShapeFix* s, const char* dir, const char* name) {
     }
     memset(&t, 0, sizeof t);
     r = nd_seam_build(&t, tmp, s->size);
-    if (r == 0) write_dlc(s->cw, &t, tmp, s->size, base, dir, name);
+    if (r == 0) write_dlc(s->cw, &t, tmp, s->size, base, po);
     stat[0] = t.tp_all; stat[1] = t.tp_id; stat[2] = t.tp_int; stat[3] = t.tp_mtx; stat[4] = t.skip_ref;
     stat[5] = t.ntri; stat[6] = t.nvert; stat[7] = t.nbedge; stat[8] = t.nl_cls[0]; stat[9] = t.nl_cls[1];
     stat[10] = t.nl_cls[2]; stat[11] = t.far;
@@ -738,8 +741,7 @@ static void write_seam(const ShapeFix* s, const char* dir, const char* name) {
             q += sizeof e;
         }
         if (t.ntp) memcpy(q, t.tp, t.ntp * sizeof(NdTp));
-        put_file(s->cw, dir, name, ".seam", fb, len);
-        free(fb);
+        po->seam = fb; po->seam_len = len; /* SDPACK1: the part of the map pack */
     }
     nd_seam_free(&t);
     free(tmp);
@@ -751,6 +753,24 @@ static int ends_with_shape(const char* name) {
     return n > 6 && strncmp(name + n - 6, "_shape", 6) == 0;
 }
 
+/* SDPACK1: the map pack bytes (pm_shape_pack.h): header page, then the nds, seam and dlc parts, each on a 4 KB boundary (zero bytes between). */
+static u8* pack_build(const u8* nds, u32 nds_len, const PackOut* po, u32 size, u32* out_len) {
+    const u32 nds_off = PM_PACK_HDR, seam_off = pm_pack_align(nds_off + nds_len), dlc_off = pm_pack_align(seam_off + po->seam_len);
+    const u32 total = dlc_off + po->dlc_len;
+    u8* b = (u8*)calloc(1, total);
+    if (!b) return NULL;
+    memcpy(b, "NDPK", 4);
+    pm_pack_wr32(b + 4, PM_PACK_VERSION);
+    pm_pack_wr32(b + 8, nds_off); pm_pack_wr32(b + 12, nds_len);
+    pm_pack_wr32(b + 16, seam_off); pm_pack_wr32(b + 20, po->seam_len);
+    pm_pack_wr32(b + 24, dlc_off); pm_pack_wr32(b + 28, po->dlc_len);
+    pm_pack_wr32(b + 32, total); pm_pack_wr32(b + 36, size);
+    memcpy(b + nds_off, nds, nds_len);
+    if (po->seam_len) memcpy(b + seam_off, po->seam, po->seam_len);
+    if (po->dlc_len) memcpy(b + dlc_off, po->dlc, po->dlc_len);
+    *out_len = total;
+    return b;
+}
 /* PARCONV: one map. Converts <name> and writes <out_dir>/<name>.nds, .seam, .dlc. bin_dir: NULL reads the ROM. */
 static void sc_map(NdScW* cw, const char* name, const char* bin_dir, const char* out_dir) {
     ShapeFix s;
@@ -761,8 +781,12 @@ static void sc_map(NdScW* cw, const char* name, const char* bin_dir, const char*
     convert_one(cw->rom, cw->rom_len, cw->tab, cw->tab_len, name, &s, bin_dir);
     t1 = cw->ms ? cw->ms() : 0;
     {
-        u8* buf = malloc(16u + s.n_reloc * 4u + s.size);
-        u32 k;
+        /* SDPACK1: the nds part, the seam and dlc parts, then one pack file (pm_shape_pack.h). parts_dir (host test only): the three parts as files */
+        const u32 nlen = 16u + s.n_reloc * 4u + s.size;
+        u8* buf = malloc(nlen);
+        u32 k, plen = 0;
+        PackOut po;
+        u8* pk;
         if (!buf) die_w(cw, "out of memory (nds file)", name);
         memcpy(buf, "NDSH", 4);
         w32(buf + 4, 2);
@@ -770,10 +794,18 @@ static void sc_map(NdScW* cw, const char* name, const char* bin_dir, const char*
         w32(buf + 12, s.n_reloc);
         for (k = 0; k < s.n_reloc; k++) w32(buf + 16u + k * 4u, s.reloc[k]);
         memcpy(buf + 16u + s.n_reloc * 4u, s.buf, s.size);
-        put_file(cw, out_dir, name, ".nds", buf, 16u + s.n_reloc * 4u + s.size);
-        free(buf);
+        memset(&po, 0, sizeof po);
+        write_seam(&s, &po);
+        pk = pack_build(buf, nlen, &po, s.size, &plen);
+        if (!pk) die_w(cw, "out of memory (pack)", name);
+        put_file(cw, out_dir, name, ".pk", pk, plen);
+        if (cw->parts_dir) {
+            put_file(cw, cw->parts_dir, name, ".nds", buf, nlen);
+            put_file(cw, cw->parts_dir, name, ".seam", po.seam, po.seam_len);
+            put_file(cw, cw->parts_dir, name, ".dlc", po.dlc, po.dlc_len);
+        }
+        free(pk); free(po.seam); free(po.dlc); free(buf);
     }
-    write_seam(&s, out_dir, name);
     t2 = cw->ms ? cw->ms() : 0;
     cw->conv_ms += t1 - t0;
     cw->write_ms += t2 - t1;
@@ -816,6 +848,7 @@ static void sc_worker(void* arg) {
     cw->scr = (NdDlcScratch*)malloc(sizeof *cw->scr);
     cw->words = (uint32_t*)malloc(2u * (ND_DLC_MAXOPS + 1u) * sizeof(uint32_t));
     cw->ms = st->thr ? st->thr->ms : NULL;
+    cw->parts_dir = st->parts_dir;
     cw->tab = sh->tab;
     cw->tab_len = sh->tab_len;
     cw->rom_len = sh->rom_len;

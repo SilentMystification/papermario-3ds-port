@@ -1,6 +1,7 @@
 /* nd_shape_conv_main.c: host command line of the shape converter (ASSETS S5: the converter itself is the library 3ds/src/nd_shape_conv.c).
  *
- * Usage: nd_shape_conv <asset_base> <out_dir> [bin|rom] [workers]
+ * Usage: nd_shape_conv <asset_base> <out_dir> [bin|rom] [workers] [parts_dir]
+ * parts_dir (SDPACK1, host test): also writes <name>.nds, .seam, .dlc there (the parts of each pack).
  *   default: reads <asset_base>/ver/us/baserom.z64
  *   bin: reads <asset_base>/assets/us/mapfs/geom/<name>_shape.bin instead of the ROM
  *   workers: 1..4 threads (PARCONV, the pthreads of this file; default 1). The output bytes do not depend on it.
@@ -58,7 +59,7 @@ int main(int argc, char** argv) {
     NdShapeThr thr;
     const int bin = argc >= 4 && strcmp(argv[3], "bin") == 0;
     const unsigned workers = argc >= 5 ? (unsigned)atoi(argv[4]) : 1u;
-    if (argc < 3 || argc > 5 || (argc >= 4 && !bin && strcmp(argv[3], "rom") != 0) || workers < 1u || workers > 4u) {
+    if (argc < 3 || argc > 6 || (argc >= 4 && !bin && strcmp(argv[3], "rom") != 0) || workers < 1u || workers > 4u) {
         fprintf(stderr, "usage: nd_shape_conv <asset_base> <out_dir> [bin|rom] [workers 1..4]\n  bin: read <asset_base>/assets/us/mapfs/geom/*_shape.bin instead of the ROM\n");
         return 2;
     }
@@ -74,6 +75,7 @@ int main(int argc, char** argv) {
         st.bin_dir = geom;
     }
     st.workers = workers;
+    st.parts_dir = argc >= 6 ? argv[5] : NULL;
     st.thr = &thr;
     if (nd_shape_conv_run(rom, argv[2], &st) != 0) return 1;
     printf("shapeconv maps %u bytes %u reloc %u nop %u dlc sections %u bytes %u\n", st.maps, st.bytes, st.reloc, st.nop, st.dlc_secs, st.dlc_bytes);

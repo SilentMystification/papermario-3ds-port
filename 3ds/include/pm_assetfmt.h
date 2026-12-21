@@ -26,7 +26,7 @@ enum {
 
 /* Current format number of each item. Never 0 (0 in a manifest means no item line). */
 static inline int pm_assetfmt_cur(int item) {
-    static const unsigned char fmt[PM_ASSET_ITEMS] = { 1, 1, 1, 1, 1, 1, 1 };
+    static const unsigned char fmt[PM_ASSET_ITEMS] = { 2, 1, 1, 1, 1, 1, 1 }; /* SDPACK1: shape 2 = the map pack (<name>.pk) */
     if (item < 0 || item >= PM_ASSET_ITEMS) return 0;
     return fmt[item];
 }

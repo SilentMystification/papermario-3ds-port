@@ -191,46 +191,8 @@ static int shape_load_romfs(u8* buf, u32 size, const char* name, u32 base) {
     pm_lag_shape_t += pm_ticks() - t0;
     return ok;
 }
-static int shape_load_raw(u8* buf, u32 size, const char* name, u32 base) { /* SDREAD: one read of the reloc list, one forward pass over the data, no seek back */
-    char path[64];
-    u8 hdr[16];
-    u32 dsize, n_reloc, k;
-    u32* rl = NULL;
-    FILE* f;
-    snprintf(path, sizeof path, "%s/%s.nds", pm_shape_dir, name);
-    f = fopen(path, "rb");
-    if (!f) return 0;
-    setvbuf(f, NULL, _IOFBF, 0x10000); /* MAPROMFS: the header and the list come from this buffer */
-    if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "NDSH", 4) != 0) goto bad;
-    if (hdr[4] != 2 || hdr[5] || hdr[6] || hdr[7]) goto bad; /* HC4f3: version 2, typed list words */
-    dsize = (u32)hdr[8] | ((u32)hdr[9] << 8) | ((u32)hdr[10] << 16) | ((u32)hdr[11] << 24);
-    n_reloc = (u32)hdr[12] | ((u32)hdr[13] << 8) | ((u32)hdr[14] << 16) | ((u32)hdr[15] << 24);
-    if (dsize != size) goto bad;
-    if (n_reloc) { rl = malloc((size_t)n_reloc * 4u); if (!rl) goto bad; }
-    if (n_reloc && fread(rl, 4, n_reloc, f) != n_reloc) goto bad; /* the file position is now at the data */
-    for (k = 0; k < size; ) { /* AUHITCH: in parts of 256 KB (above the 64 KB buffer: a direct read), with the audio ticks between them */
-        const u32 c = size - k < 0x40000u ? size - k : 0x40000u;
-        if (fread(buf + k, 1, c, f) != c) goto bad;
-        k += c;
-        pm_audio_pump();
-    }
-    fclose(f);
-    f = NULL;
-    for (k = 0; k < n_reloc; k++) {
-        const u32 r = rl[k];
-        u32 v;
-        if (r > size - 4) goto bad;
-        memcpy(&v, buf + r, 4);
-        v += base;
-        memcpy(buf + r, &v, 4);
-    }
-    free(rl);
-    return 1;
-bad:
-    if (f) fclose(f);
-    free(rl);
-    return 0;
-}
+int pm_shape_pack_load(u8* buf, u32 size, const char* name, u32 base); /* nd_shape.c */
+static int shape_load_raw(u8* buf, u32 size, const char* name, u32 base) { return pm_shape_pack_load(buf, size, name, base); } /* SDPACK1: the shape is the nds part of the map pack, one read per map change (nd_shape.c) */
 int pm_shape_load_nds(unsigned char* buf, unsigned size, const char* name) { return shape_load_romfs(buf, size, name, (u32)(unsigned long)pm_shape_buf); } /* MAPROMFS: the prefetch thread loads into a side buffer, relocated for pm_shape_buf */
 
 static int yay0_decode_raw(const u8* src, u32 src_len, u8* dst, u32 dst_len) {
