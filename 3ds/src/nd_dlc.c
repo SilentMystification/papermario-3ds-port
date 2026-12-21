@@ -9,8 +9,11 @@
 #include "nd_op.h"
 #include "nd_fs.h"
 typedef struct { NdGrp g; } Tmp;
-static NdGrp tg[ND_DLC_MAXGRP];
-static uint32_t tgop[ND_DLC_MAXGOP][2];
+static NdDlcScratch nd_dlc_static_scr; /* the runtime scratch (env->scr NULL) */
+/* PARCONV: the env callbacks, the context form first when set */
+static const void* env_vtx(const NdDlcEnv* env, uint32_t w1, unsigned n) { return env->vtx_c ? env->vtx_c(env->ctx, w1, n) : env_vtx(env, w1, n); }
+static uint8_t* env_valloc(const NdDlcEnv* env, unsigned n, unsigned* first) { return env->valloc_c ? env->valloc_c(env->ctx, n, first) : env->valloc(n, first); }
+static uint16_t* env_ialloc(const NdDlcEnv* env, unsigned n) { return env->ialloc_c ? env->ialloc_c(env->ctx, n) : env->ialloc(n); }
 
 void nd_dlc_free(NdObj* o) {
     free(o->grp); free(o->gop); free(o->gat);
@@ -71,6 +74,9 @@ int nd_dlc_compile(NdObj* o, const uint32_t* l, const NdDlcEnv* env) {
     unsigned char live[64];
     int tsv = -1, in = 0;
     NdGrp* g = NULL;
+    NdDlcScratch* scr = env->scr ? env->scr : &nd_dlc_static_scr;
+    NdGrp* tg = scr->tg;
+    uint32_t (*tgop)[2] = scr->tgop;
     memset(o, 0, sizeof *o);
     memset(live, 2, sizeof live);
     /* pass 1: cut into groups (dlc_compile) */
@@ -81,7 +87,7 @@ int nd_dlc_compile(NdObj* o, const uint32_t* l, const NdDlcEnv* env) {
         switch (op) {
         case ND_FS_VTX: {
             unsigned n = (w0 >> 12) & 0xFF, v0n = (w0 >> 1) & 0x7F, v0 = v0n >= n ? v0n - n : 0;
-            const int16_t* src = (const int16_t*)env->vtx(w1, n);
+            const int16_t* src = (const int16_t*)env_vtx(env, w1, n);
             if (!src || n == 0 || n > 64 || v0 >= 64) return NDR_VTX;
             if (v0 + n > 64) n = 64 - v0;
             if (!in || (v0 == 0 && tsv == 1)) {
@@ -134,10 +140,10 @@ int nd_dlc_compile(NdObj* o, const uint32_t* l, const NdDlcEnv* env) {
     o->grp = ng ? (NdGrp*)malloc(ng * sizeof(NdGrp)) : NULL;
     o->gop = ngop ? (uint32_t(*)[2])malloc(ngop * 8) : NULL;
     o->gat = ngop ? (uint16_t*)malloc(ngop * 2) : NULL;
-    if (env->valloc && env->ialloc) { /* the pools: the static vertex area and the static index area */
+    if ((env->valloc || env->valloc_c) && (env->ialloc || env->ialloc_c)) { /* the pools: the static vertex area and the static index area */
         o->pooled = 1;
-        o->vtx = vtx_total ? env->valloc(vtx_total, &o->vfirst) : NULL;
-        o->idx = tri_total ? env->ialloc(tri_total * 3u) : NULL;
+        o->vtx = vtx_total ? env_valloc(env, vtx_total, &o->vfirst) : NULL;
+        o->idx = tri_total ? env_ialloc(env, tri_total * 3u) : NULL;
     } else {
         o->vtx = vtx_total ? (uint8_t*)malloc(vtx_total * 16u) : NULL;
         o->idx = tri_total ? (uint16_t*)malloc(tri_total * 6u) : NULL;
@@ -165,7 +171,7 @@ int nd_dlc_compile(NdObj* o, const uint32_t* l, const NdDlcEnv* env) {
             switch ((w0 >> 24)) {
             case ND_FS_VTX: {
                 unsigned n = (w0 >> 12) & 0xFF, v0n = (w0 >> 1) & 0x7F, v0 = v0n >= n ? v0n - n : 0;
-                const uint8_t* src = (const uint8_t*)env->vtx(w1, n);
+                const uint8_t* src = (const uint8_t*)env_vtx(env, w1, n);
                 if (v0 + n > 64) n = 64 - v0;
                 memcpy(o->vtx + 16u * (nv + gnv), src, 16u * n);
                 for (unsigned t = 0; t < n; t++) {
