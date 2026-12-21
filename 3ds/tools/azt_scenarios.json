@@ -8113,6 +8113,27 @@
       "reason": "Log and file only. Stereo: both eyes of the frame are in one file, so the draw count is the sum of both eyes."
     },
     {
+      "name": "mapcache_return",
+      "status": "unverified",
+      "subject": "BUDGET8: Toad Town (mac_01) to kmr_02 to kmr_04 and back to kmr_02 and mac_01, by padscript goto (real map changes, no scan). The mapcache line of each load (hits, misses, held, budget) shows the second visit of a map: the store serves its hit (hits above 0).",
+      "proves": "map cache: a return load of a held map takes its hit from the store (mapcache hits above 0), and no prefetch take serves a held hit.",
+      "debug": "warp=mac_01:0 pos=0:0:200 story=ch0_toad_town padscript=wait60,goto_kmr_02:0,wait60,goto_kmr_04:0,wait60,goto_kmr_02:0,wait60,goto_mac_01:0,wait60 loglevel=debug",
+      "extra": [],
+      "until": "warp: scene f600 ",
+      "cap": 25,
+      "deadline": 20,
+      "first_marker": "warp: mac_01 entry 0",
+      "expects": "warp",
+      "needs_picture": false,
+      "expected_events": [
+        {
+          "name": "map",
+          "regex": "mapcache: hits"
+        }
+      ],
+      "reason": "BUDGET8 second-visit gate: four goto map changes, cap 25 s. until is the scene line at f600 (first match); the last mapcache line is the mac_01 return."
+    },
+    {
       "name": "warpq_door",
       "status": "unverified",
       "subject": "WARPQ: Toad Town (mac_01) walks through a map change (padscript goto_kmr_02, game mode 5 CHANGE_MAP). In game mode 5 the warp of the Select menu is requested (modewarp=5:kmr_04:0). The base build refuses it (warp: not possible in game mode 5). The fixed build queues it and runs it in the world, so the shot shows kmr_04 with no menu.",
