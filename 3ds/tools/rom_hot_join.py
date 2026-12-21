@@ -14,7 +14,9 @@ Hot classes (FACT, code read of src/audio/core/engine.c au_engine_init and au_lo
   asset_table    the map asset table (header bytes at +0x10, 28-byte entries), read by find_asset on every map load  pm_map.c find_asset
   asset_party    the 8 party_* asset entries (compLen bytes each)              name prefix party (OPEN: not read-proven as hot)
 Not in the ROM (not counted): common logic (static code in the 3dsx image, census (6) world logic).
-OPEN: UI, icon, msg, pause, title assets: the ROM location is not in splat.yaml or the asset table; not joined.
+UI (UIJOIN1): logos (dir logos, splat.yaml:1494, inside ui_icon), charset glyphs and palettes (splat.yaml:1024-1025) are placed.
+  msg, filemenu, pause, level_up, inspect_icon: ROM offsets in romfill_tab.c, but the bytes are outside the keep table
+  (pm_rom_drop), so they are listed as not placed (rom.pak fill blob). title_bg/title_data come from the asset table.
 Also checked: each merged range against the keep table (3ds/src/rom_remap.h): a hot byte in a dropped range is an error.
 
 Usage: python3 3ds/tools/rom_hot_join.py [--rom ver/us/baserom.z64] [--keep 3ds/src/rom_remap.h] [--out 3ds/tests/resident/rom_hot_ranges.tsv]
@@ -123,7 +125,60 @@ def build(rom):
             rng.append((ASSET_TABLE + be32(e + 0x10), be32(e + 0x14), "ui_title", "asset table entry %s (compLen)" % name))
     # UI icons: the splat segment pm_icons (splat.yaml:1493), its end is the next segment (splat.yaml:1501)
     rng.append((0x1CC310, 0x2191B0 - 0x1CC310, "ui_icon", "splat.yaml:1493 pm_icons (end: splat.yaml:1501)"))
+    # logos (splat.yaml:1494 dir logos, start 0x1FE1B0; logo_n64 28672 + logo_is 57344 + logo_nintendo 24576 = 0x1B000,
+    # end title/bg_1 at 0x2191B0). Inside the ui_icon range above: merged, no new bytes.
+    rng.append((0x1FE1B0, 0x2191B0 - 0x1FE1B0, "ui_logos", "splat.yaml:1494 dir logos (0x1FE1B0..0x2191B0)"))
+    # charset (splat.yaml:1016-1025): pm_charset standard, 166 glyphs 16x16 ci4 (0xA6 * 128 = 0x5300) from 0x10F1B0.
+    # rom_remap.h keep: 0x10F1B0 + 0x5100 kept; 0x1142B0..0x1144B0 is in pm_rom_drop ("charset(code)"), not placed.
+    rng.append((0x10F1B0, 0x5100, "ui_charset", "splat.yaml:1024 pm_charset standard (glyphs 0x10F1B0..0x1142B0; keep rom_remap.h)"))
+    # palettes (splat.yaml:1025 pm_charset_palettes standard, size 0x50 at 0x1144B0)
+    rng.append((0x1144B0, 0x50, "ui_charset", "splat.yaml:1025 pm_charset_palettes standard (0x50)"))
     return rng, bk_n, bk_total, party_n, party_bytes
+
+
+# UI assets from the romfill table (3ds/src/romfill_tab.c, generated from splat.yaml by romfill_gen.py: ROM offset, size).
+# Their ROM bytes are not in the keep table (pm_rom_drop), so they cannot be a ROM-address hot range. The lite rom.pak
+# holds them after the packed image (romfill_gen.py: the fill blob), and pm_romfill.c copies every row into its static
+# array at boot. Listed as not placed, with the byte count from the table.
+UNPLACED_UI = [
+    ("msg", r"^ui_msg_"),
+    ("filemenu (ui_images_filemenu_pause: ui_pause_, ui_files_)", r"^(ui_pause_|ui_files_)"),
+    ("pause (pause_)", r"^pause_"),
+    ("level_up", r"^level_up_"),
+    ("inspect_icon", r"^inspect_icon"),
+]
+
+
+def romfill_rows(path):
+    """(name, ROM offset, size) of each row of romfill_tab.c."""
+    rows = []
+    for ln in open(path, encoding="utf-8", errors="replace"):
+        m = re.match(r'\s*\{\s*"([^"]+)",\s*(0x[0-9A-Fa-f]+)U?,\s*(\d+)U?,\s*(\d+),\s*(\d+)U?\s*\}', ln)
+        if m:
+            rows.append((m.group(1), int(m.group(2), 16), int(m.group(3))))
+    return rows
+
+
+def inside_keep(keep, s, n):
+    cur, e = s, s + n
+    while cur < e:
+        hit = [k for k in keep if k[0] <= cur < k[0] + k[1]]
+        if not hit:
+            return False
+        cur = min(e, hit[0][0] + hit[0][1])
+    return True
+
+
+def unplaced_lines(rows, keep):
+    out = []
+    for label, pat in UNPLACED_UI:
+        sel = [r for r in rows if re.search(pat, r[0])]
+        nb = sum(r[2] for r in sel)
+        nout = sum(1 for r in sel if not inside_keep(keep, r[1], r[2]))
+        out.append("# not placed: %s, %d rows, %d bytes (ROM 0x%08X..0x%08X); %d rows outside the keep table. "
+                   "Bytes live in the rom.pak fill blob (romfill_tab.c), copied to static arrays at boot (pm_romfill.c)" % (
+                       label, len(sel), nb, min(r[1] for r in sel), max(r[1] + r[2] for r in sel), nout))
+    return out
 
 
 def merge(rng):
@@ -161,6 +216,7 @@ def main(argv):
     ap.add_argument("--out", default="3ds/tests/resident/rom_hot_ranges.tsv")
     ap.add_argument("--c", default="", help="also write the C table (3ds/src/rom_hot.h)")
     ap.add_argument("--map-out", default="3ds/tests/resident/rom_map_ranges.tsv", help="per-map shape and hit ranges")
+    ap.add_argument("--romfill", default="3ds/src/romfill_tab.c", help="UI asset rows (ROM offset, size) for the not-placed list")
     a = ap.parse_args(argv)
     rom = open(a.rom, "rb").read()
     rng, bk_n, bk_total, party_n, party_bytes = build(rom)
@@ -187,6 +243,7 @@ def main(argv):
             cur = min(e, hit[0][0] + hit[0][1])
     lines.append("# total hot bytes %d (merged), per class: %s" % (total, ", ".join("%s %d" % kv for kv in sorted(per_cls.items()))))
     lines.append("# BK banks in the init list: %d, CR boot bytes %d; party entries %d, bytes %d" % (bk_n, bk_total, party_n, party_bytes))
+    lines += unplaced_lines(romfill_rows(a.romfill), keep)
     lines.append("# ranges not in the keep table: %d (0 needed)" % missing)
     open(a.out, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     mr = map_ranges(rom)

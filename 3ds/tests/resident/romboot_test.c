@@ -4,7 +4,7 @@
  * Inputs, the boot numbers of the emulator run that stopped with "FATAL: Not enough memory for the hot ROM data" (STREAM8 lane):
  *   mem boot: heap 62164 KB, leave 3458 KB, cap 58706 KB, rom_need 25747 KB (= PM_ROM_PACKED, the sum of pm_rom_keep).
  * The other heaps of the device builds: N3DS 90760 KB, O3DS 64 MB (CIA) 29320 KB, O3DS 48 MB (3dsx) 12936 KB.
- * Pieces: 32 KB (the SD floor) and 256 KB (the cap, STREAM1). Hot set: rom_hot.h (636172 B in 73 ranges).
+ * Pieces: 32 KB (the SD floor) and 256 KB (the cap, STREAM1). Hot set: rom_hot.h (656988 B in 75 ranges).
  *
  * Checks per case: the plan (rs_plan) gives the expected streamed flag and alloc <= cap; rs_build with rs_cap does not refuse (ns >= 0);
  * every hot range is its own segment with its exact start and length; hot_used equals the hot total; used <= alloc; ns <= rs_cap.
@@ -99,7 +99,7 @@ int main(void) {
         free(keep); free(segs);
     }
     CHECK(keep_total() == PM_ROM_PACKED, "the keep table sums to %u, PM_ROM_PACKED is %u", keep_total(), (unsigned)PM_ROM_PACKED);
-    CHECK(hot_total() == 636172u, "the hot total is %u, the join says 636172", hot_total());
+    CHECK(hot_total() == 656988u, "the hot total is %u, the join says 656988", hot_total());
     printf("%s\n", fails ? "romboot FAILED" : "romboot ok");
     return fails ? 1 : 0;
 }
