@@ -77,8 +77,8 @@ GFX_K0="gfx v3
 img $IMG_ID
 self $SELF
 assets $AHASH
-rk $(rk_id)
-paths $(rk_pathsum $OUT/host_files.txt)"
+rk $(rk_id)"
+RK_PATHS=$OUT/host_files.txt # PIPE3B: the tar list gives the folder name lists and created probes of the read keys, not a K0 line
 TEST_KEY=$( { echo "host v3"; cat $OUT/host_in.txt; echo "assets $AHASH"; echo "$IMG_ID $SELF gfx v3 $(rk_id)"; } | sha1sum | cut -d' ' -f1)
 stage keys
 # SELFTEST: one changed byte of one input changes its key line (in_manifest of an untracked file; a stale entry can never match).
