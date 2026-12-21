@@ -4,17 +4,13 @@
 #   sh 3ds/tests/pipeline/run.sh          the real run: stages below, each prints "stage <name>: ok"
 #   sh 3ds/tests/pipeline/run.sh seed <name>   the real run with one seeded fault; it must fail at the named stage
 #   sh 3ds/tests/pipeline/run.sh all      the real run, then every seed (each must fail at its stage)
-# Seeds added for the six past failures: sharedtmp (the postmerge worktree at a fixed shared /tmp folder: runner),
-# stale (gc_ok accepts an entry without the hash check: cache), otherkit (the kit blobs of the key come from the kit folder,
-# not the gitlink commit: key). Kit commit not on the kit main = nokitmain (lostkit).
+# Seeds added for past failures: stale (gc_ok accepts an entry without the hash check: cache), otherkit (the kit blobs of the key come
+# from the kit folder, not the gitlink commit: key). Kit only in a worktree store (merge).
 # Stages: wt (wt_new.sh row, commit, kit commit in the worktree), dirty (merge_row refuses a dirty main, rc 2), lostkit
-# (merge_row refuses a row whose kit gitlink is in no store, rc 9), merge (merge_row merges; main's kit = the row kit),
-# failfile (merge_row merges although postmerge_FAIL.txt exists), runner (postmerge_bg.sh --run: a fresh-worktree job,
-# then a reused-worktree job after the gitlink moved; post_merge.sh steps 1-4 on the pm_smoke seams).
-# Seeds: dirty (stage merge), brokenfixture (a gate that skips the fixture check accepts a broken row), nokitmain (lostkit: the kit-main check is removed), kitskip (runner: the
-# reused worktree keeps its old kit), smokefail (runner: a smoke step fails), sharedtmp, stale, otherkit (see below).
+# (merge_row refuses a row whose kit gitlink is in no store, rc 9), merge (merge_row merges; main's kit = the row kit).
+# Seeds: dirty (stage merge), brokenfixture (a gate that skips the fixture check accepts a broken row), nokitmain (lostkit),
+# stale, otherkit (see below). The fetch seed (nofetch) went with the fetch step of merge_row.sh (PIPE4).
 set -u
-export PM_SMOKE_E2E=0 # the smoke of post_merge.sh runs this e2e in a real tree; here it would nest (the fixture has no run.sh)
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
 self="$ROOT/3ds/tests/pipeline/run.sh"
@@ -22,7 +18,7 @@ mode=${1:-real}
 if [ "$mode" = all ]; then
     rc=0
     sh "$self" || rc=1
-    for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
+    for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
         n=${s%%:*}; st=${s#*:}
         out=$(sh "$self" seed "$n" 2>&1); r=$?
         if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
@@ -35,7 +31,7 @@ if [ "$mode" = all ]; then
     exit $rc
 fi
 seed=""
-if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|nokitmain|kitskip|smokefail>}; fi
+if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|stale|otherkit|wtgc|setE|norc|nopre>}; fi
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
 
 CUR=setup
@@ -43,12 +39,8 @@ stage() { CUR=$1; }
 ok() { echo "stage $CUR: ok"; }
 die() { echo "PIPELINE FAIL stage $CUR: $*"; exit 1; }
 
-# the stub of the step seams (post_merge.sh steps 1-4) and of the merge's side jobs
 # FASTGATE: the merge gate (merge_row.sh step 4c) runs stubs here: build, c0gate (all 0), host units
 export PM_FG_BUILD="true" PM_FG_C0="echo c0gate calls 0 interp 0 state 0" PM_FG_HOST="true" PM_FG_TESTS="true"
-export PM_STEP_GEN="sh 3ds/tools/pm_smoke.sh gen" PM_STEP_PREBUILD="sh 3ds/tools/pm_smoke.sh prebuild" \
-       PM_STEP_CHECK="sh 3ds/tools/pm_smoke.sh check" PM_STEP_HOST="sh 3ds/tools/pm_smoke.sh host"
-[ "$seed" = smokefail ] && export PM_SMOKE_FAIL=gen
 export PIPE_DOCTOR_FREE_KB=99999999 # the disk rule is tested in doctor.sh; the fixture folder is small
 cat > "$pt_T/wt_gc_stub.sh" <<'STUB'
 #!/bin/sh
@@ -57,17 +49,7 @@ row=$3
 if [ -d "build3ds/wt/$row" ]; then git worktree remove --force "build3ds/wt/$row"; fi
 exit 0
 STUB
-printf '#!/bin/sh\nexit 0\n' > "$pt_T/pm_queue_stub.sh"
-# POST_MERGE of the runner: the kit check (the kit of the worktree is the gitlink of the commit), then the real post_merge.sh
-cat > "$pt_T/post_kit.sh" <<'STUB'
-#!/bin/sh
-g=$(git ls-tree "$1" libs/ctr-devkit | awk '{print $3}'); h=$(git -C libs/ctr-devkit rev-parse HEAD 2>/dev/null)
-[ -n "$g" ] && [ "$g" = "$h" ] || { echo "kit stale: gitlink ${g:-none} checkout ${h:-none}"; exit 1; }
-exec sh 3ds/tools/post_merge.sh "$@"
-STUB
-export WT_GC="$pt_T/wt_gc_stub.sh" POSTMERGE_BG="$pt_T/pm_queue_stub.sh" BASE_ADOPT="true"
-
-rm -rf /tmp/pipetest_shared_postmerge
+export WT_GC="$pt_T/wt_gc_stub.sh" BASE_ADOPT="true"
 stage setup
 pt_kit_repo "$pt_T/kitsrc" kit1 >/dev/null || die "fixture: kit repo"
 M="$pt_T/main"
@@ -180,39 +162,11 @@ scope_row rowTOOL 3ds/tools/scope_one.sh
 [ -f "$M/build3ds/out/merge_fg_tests_rowTOOL.txt" ] || die "tools merge did not run the tests stage"
 ok
 
-stage failfile
-# PIPE3 S1: a postmerge_FAIL.txt in main does not refuse a merge
-printf 'seeded for failfile\n' > "$M/build3ds/out/postmerge_FAIL.txt"
-(cd "$M" && sh 3ds/tools/wt_new.sh rowB > "$pt_T/wtB.txt" 2>&1) || die "wt_new.sh rowB rc $?: $(tr '\n' ' ' < "$pt_T/wtB.txt" | cut -c1-400)"
-printf 'row B\n' > "$M/build3ds/wt/rowB/rowB.txt" && pt_git -C "$M/build3ds/wt/rowB" add rowB.txt && pt_git -C "$M/build3ds/wt/rowB" commit -q -m "row B" || die "commit row B"
-(cd "$M" && sh 3ds/tools/merge_row.sh rowB > "$pt_T/mfail.txt" 2>&1); r=$?
-[ "$r" = 0 ] || die "merge_row with a FAIL file in main: rc $r, want 0 (output $pt_T/mfail.txt)"
-rm -f "$M/build3ds/out/postmerge_FAIL.txt"
-ok
-
-stage runner
-case "$seed" in
-    sharedtmp) sed -i 's|W=build3ds/wt/postmerge|W=/tmp/pipetest_shared_postmerge|' "$M/3ds/tools/postmerge_bg.sh" && pt_git -C "$M" commit -q -am "seed sharedtmp" || die "fixture: seed sharedtmp" ;;
-    kitskip) sed -i 's/git -C "\$K" checkout -q -f --detach "\$ksha" || return 20/true/' "$M/3ds/tools/postmerge_bg.sh" && pt_git -C "$M" commit -q -am "seed kitskip" || die "fixture: seed kitskip" ;;
-esac
+stage revs
+# two main commits with different kit gitlinks: CA (before kit B), CB (kit B on main)
 CA=$(pt_git -C "$M" rev-parse HEAD)
 CB=$(pt_kit_commit "$M" kitB) || die "fixture: kit commit B on main"
 CB=$(pt_git -C "$M" rev-parse HEAD)
-rm -rf "$M/build3ds/wt/postmerge"
-mkdir -p "$M/build3ds/out/postmerge_q" || die "fixture: queue"
-echo "$CA" > "$M/build3ds/out/postmerge_q/001.job"; echo "$CB" > "$M/build3ds/out/postmerge_q/002.job"
-(cd "$M" && POST_MERGE="$pt_T/post_kit.sh" sh 3ds/tools/postmerge_bg.sh --run > "$pt_T/runner.txt" 2>&1); r=$?
-sA=$(pt_git -C "$M" rev-parse --short "$CA"); sB=$(pt_git -C "$M" rev-parse --short "$CB")
-[ "$r" = 0 ] || die "postmerge_bg.sh --run rc $r (output $pt_T/runner.txt)"
-grep -q "dropped" "$M/build3ds/out/postmerge_runner.txt" 2>/dev/null || die "queue collapse: the older job $sA was not dropped for the newer $sB (runner log $M/build3ds/out/postmerge_runner.txt)"
-[ ! -f "$M/build3ds/out/post_merge_$sA.done" ] || die "the dropped job $sA ran anyway"
-grep -q "rc 0 " "$M/build3ds/out/post_merge_$sB.done" 2>/dev/null || die "reused-worktree job $sB did not pass (done file $M/build3ds/out/post_merge_$sB.done)"
-[ "$(pt_kit_head "$M/build3ds/wt/postmerge")" = "$(pt_gitlink "$M" "$CB")" ] || die "kit of the postmerge worktree is not the gitlink of $sB"
-for st in gen prebuild check host; do
-    grep -q "pm_smoke $st " "$M/build3ds/wt/postmerge/build3ds/out/pm_steps.log" 2>/dev/null \
-        || die "step $st of post_merge.sh did not run (log $M/build3ds/wt/postmerge/build3ds/out/pm_steps.log)"
-done
-[ ! -f "$M/build3ds/out/postmerge_FAIL.txt" ] || die "postmerge_FAIL.txt written by a passing run"
 ok
 
 stage cache
