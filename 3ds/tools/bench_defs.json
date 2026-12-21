@@ -2218,6 +2218,21 @@
       "gates": []
     },
     {
+      "name": "mapcache_return",
+      "kind": "azahar_stream",
+      "speed": "normal",
+      "default": false,
+      "purpose": "BUDGET8: map cache second visit. Log only: mapcache lines of mac_01, kmr_02, kmr_04, kmr_02, mac_01 (hits, misses, held, budget); xfer prefetch takes.",
+      "scenario": "mapcache_return",
+      "cap": 25,
+      "until": "warp: scene f600 ",
+      "tags": [
+        "azahar",
+        "mapcache"
+      ],
+      "gates": []
+    },
+    {
       "name": "warpq_door_pic",
       "kind": "azahar_pic",
       "speed": "normal",

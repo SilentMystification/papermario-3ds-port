@@ -260,6 +260,21 @@ int pm_yay0_decode(const void* src, u32 src_len, void* dst, u32 dst_len) {
 
 extern void pm_tex_invalidate(const void* ptr, unsigned size);
 
+/* BUDGET8: the sources of decode_yay0 as mc_src_fill tries (order in pm_mapcache.h) */
+typedef struct { const u8* s; u8* dst; u32 dec; u32 bound; u32 mkey; int shp; } SrcCtx;
+static int src_store(void* c) { SrcCtx* x = c; return mc_hit_fill(pm_mc, (uint16_t)mc_cur_node, x->mkey, x->dst, x->dec); }
+static int src_prefetch(void* c) {
+    SrcCtx* x = c;
+    extern int pm_prefetch_take(const void* src, void* dst, unsigned dec, const char* nds);
+    return pm_prefetch_take(x->s, x->dst, x->dec, x->shp ? pm_shape_name : NULL);
+}
+static int src_shape(void* c) {
+    SrcCtx* x = c;
+    if (!shape_load_romfs(x->dst, x->dec, pm_shape_name, (u32)(unsigned long)x->dst)) pm_log_evt("shape load fail %s", pm_shape_name); /* MAPROMFS: no Yay0 decode of a shape */
+    return 1;
+}
+static int src_decode(void* c) { SrcCtx* x = c; return yay0_decode(x->s, x->bound, x->dst, x->dec); }
+
 void decode_yay0(void* src, void* dst) {
     u8* s = src;
     u32 dec, link, count, bound;
@@ -279,16 +294,12 @@ void decode_yay0(void* src, void* dst) {
     const u32 mkey = mch ? mc_key(mc_cur_hit) : 0u;
     int mc_filled = 0;
     if (shp) { extern char wMapShapeName[]; memcpy(pm_shape_name, src == last_asset_src ? last_asset_name : wMapShapeName, sizeof pm_shape_name); } /* SEAMFIX: the seamfix log line names the shape (world.c calls its own load_asset_by_name, not the wrap) */
-    { /* MAPX-4: the core-1 prefetch loaded this asset (same name and size) at the start of the map change: its bytes, else the load here */
-        extern int pm_prefetch_take(const void* src, void* dst, unsigned dec, const char* nds);
-        /* BUDGET7: the store is checked first. A prefetch that holds this hit would otherwise win and the store would never be read. */
-        if (mch && mc_hit_fill(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec)) mc_filled = 1; /* BUDGET6: the held copy (pre-swap bytes) replaces the decode; the effects below run as before */
-        else {
-            const int pre = pm_prefetch_take(s, dst, dec, shp ? pm_shape_name : NULL);
-            if (pre) pm_xf.yay_pre++;
-            else if (shp) { if (!shape_load_romfs(dst, dec, pm_shape_name, (u32)(unsigned long)dst)) pm_log_evt("shape load fail %s", pm_shape_name); } /* MAPROMFS: no Yay0 decode of a shape */
-            else if (!yay0_decode(s, bound, dst, dec)) return;
-        }
+    { /* BUDGET8: the store (a held hit), then the core-1 prefetch (MAPX-4), then the shape file or the Yay0 decode: order in mc_src_fill */
+        SrcCtx x = { s, (u8*)dst, dec, bound, mkey, shp };
+        const int from = mc_src_fill(mch, shp, src_store, src_prefetch, src_shape, src_decode, &x);
+        if (from == MC_SRC_FAIL) return;
+        if (from == MC_SRC_PREFETCH) pm_xf.yay_pre++;
+        mc_filled = from == MC_SRC_STORE; /* BUDGET6: the held copy (pre-swap bytes) replaces the decode; the effects below run as before */
     }
     if (mch && !mc_filled) mc_hit_keep(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec); /* BUDGET6: pre-swap bytes (decoded or prefetched) kept for the next load of this map */
     if (mch) { if (mc_filled) mc_n_hit++; else mc_n_miss++; } /* BUDGET7: counted per load in pm_mc_log */

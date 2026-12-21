@@ -95,3 +95,11 @@ int mc_hit_keep(McStore* s, uint16_t map, uint32_t key, const uint8_t* decoded, 
     if (map >= s->plan.g->n || !key || !decoded || s->data[map]) return 0;
     return mc_put_keyed(s, map, decoded, n, key) == PR_OK;
 }
+
+/* BUDGET8: the source order (see pm_mapcache.h) */
+int mc_src_fill(int mch, int shp, McTry store, McTry prefetch, McTry shape, McTry decode, void* ctx) {
+    if (mch && store(ctx)) return MC_SRC_STORE;
+    if (prefetch(ctx)) return MC_SRC_PREFETCH;
+    if (shp) { shape(ctx); return MC_SRC_SHAPE; }
+    return decode(ctx) ? MC_SRC_DECODE : MC_SRC_FAIL;
+}
