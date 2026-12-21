@@ -380,7 +380,7 @@ const unsigned char* pm_options_build_msg(void) { return pm_options_msg("Build "
 /* UI1a, PT59: the rows of the Options panel in tabs. The file select panel (mode 0) and the Select menu (mode 1) use the same table, the same value code and
  * the same action code. Tab 0 General, tab 1 Controls, tab 2 Debug. The last row of each tab is Back. Mode 1 adds the rows that only make sense in the
  * port menu (Return to Title Screen, Exit to Homebrew) and its Warp now changes the map at once. */
-enum { RW_FPS, RW_WIDE, RW_TITLE, RW_EXIT, RW_BACK, RW_DPAD, RW_RESET, RW_WARPAREA, RW_DZPAD, RW_DZCS, RW_RDELAY, RW_RRATE, RW_CLOSE, RW_BOSSFOLDER, RW_ESC, RW_MAP = 100, RW_DBG = 200, RW_GIVE = 300, RW_STAT = 310, RW_BOSS = 400, RW_PROF = 220, RW_CSTATS = 320, RW_CBADGES = 331, RW_CKEYS = 332, RW_HUDF = 340, RW_LOGF = 341, RW_RENDERF = 342, RW_GAMEF = 343, RW_BOSSBAT = 344, RW_PARTF = 345, RW_PART = 350, RW_SPAWNF = 346, RW_MOON = 370, RW_FADV = 390, RW_EQF = 362, RW_SPWF = 363, RW_INVF = 364, RW_BTLF = 365, RW_MERF = 366, RW_POSF = 367, RW_EQ = 3500, RW_SPW = 3510, RW_INV = 3520, RW_BTL = 3530, RW_MER = 3540, RW_POS = 3550, RW_CURP = 3560, RW_BATTLESF = 347, RW_LOGSUB = 348, RW_LOG = 3200, RW_BTLAREA = 2000, RW_BTLROW = 2100, RW_SPAWN = 1300, RW_BADGE = 900, RW_KEY = 1100, RW_SUB = 700, RW_WMAP = 800, RW_STORYF = 3400, RW_STORY = 3410, RW_TEXFF = 3570, RW_TEXF = 3580 }; /* STORYMENU: RW_STORYF the Story progress folder row (Debug tab), RW_STORY + row its page rows */ /* RW_BADGE + row: the Badges folder, RW_KEY + row: Key items (row 0 Toggle all, row k item k-1) */
+enum { RW_FPS, RW_WIDE, RW_TITLE, RW_EXIT, RW_BACK, RW_DPAD, RW_RESET, RW_WARPAREA, RW_DZPAD, RW_DZCS, RW_RDELAY, RW_RRATE, RW_CLOSE, RW_BOSSFOLDER, RW_ESC, RW_MAP = 100, RW_DBG = 200, RW_GIVE = 300, RW_STAT = 310, RW_BOSS = 400, RW_PROF = 220, RW_CSTATS = 320, RW_CBADGES = 331, RW_CKEYS = 332, RW_HUDF = 340, RW_LOGF = 341, RW_RENDERF = 342, RW_GAMEF = 343, RW_BOSSBAT = 344, RW_PARTF = 345, RW_PART = 350, RW_SPAWNF = 346, RW_MOON = 370, RW_FADV = 390, RW_EQF = 362, RW_SPWF = 363, RW_INVF = 364, RW_BTLF = 365, RW_MERF = 366, RW_POSF = 367, RW_EQ = 3500, RW_SPW = 3510, RW_INV = 3520, RW_BTL = 3530, RW_MER = 3540, RW_POS = 3550, RW_CURP = 3560, RW_BATTLESF = 347, RW_LOGSUB = 348, RW_LOG = 3200, RW_BTLAREA = 2000, RW_BTLROW = 2100, RW_SPAWN = 1300, RW_BADGE = 900, RW_KEY = 1100, RW_SUB = 700, RW_WMAP = 800, RW_STORYF = 3400, RW_STORY = 3410, RW_TEXFF = 3570, RW_TEXF = 3580, RW_GFPS = PM_RW_GFPS, RW_DFPS = PM_RW_DFPS }; /* STORYMENU: RW_STORYF the Story progress folder row (Debug tab), RW_STORY + row its page rows */ /* RW_BADGE + row: the Badges folder, RW_KEY + row: Key items (row 0 Toggle all, row k item k-1) */
 /* PT01c, MN6 rest: the Warp area folder rows (tab PM_OPT_SUB): RW_SUB + row, the presets first, then one row per area. RW_WMAP + row is a map row of an area page. */
 int pm_dbgg_spawn_count(void); int pm_dbgg_spawn_id(int row); void pm_dbgg_spawn(int id);
 const char* pm_partner_name(int i); const char* pm_partner_value(int i); int pm_dbgg_partner_on(int i); void pm_dbgg_partner_set(int i, int on); int pm_dbgg_partner_level(int i, int dir);
@@ -436,7 +436,7 @@ static void log_level_set(int id, int v) {
 static int tab_ids(int tab, int mode, int* ids) {
     int n = 0, i;
     if (tab == 0) {
-        ids[n++] = RW_DBG + 7; ids[n++] = RW_WIDE; ids[n++] = RW_FPS; /* Frame skip (option row 9), Resolution Mode, 60 FPS (MENUGEN order) */
+        ids[n++] = RW_DBG + 7; ids[n++] = RW_WIDE; ids[n++] = RW_FPS; ids[n++] = RW_GFPS; ids[n++] = RW_DFPS; /* Frame skip (option row 9), Resolution Mode, 60 FPS (MENUGEN order) */
         if (mode) { ids[n++] = RW_TITLE; ids[n++] = RW_EXIT; ids[n++] = RW_CLOSE; }
     } else if (tab == 1) {
         ids[n++] = RW_DPAD; ids[n++] = RW_DZPAD; if (pm_new3ds) ids[n++] = RW_DZCS; ids[n++] = RW_RDELAY; ids[n++] = RW_RRATE;
@@ -693,6 +693,8 @@ const char* pm_optui_label(int tab, int row, int mode) {
     if (id >= RW_MAP) return pm_in_name[id - RW_MAP];
     switch (id) {
         case RW_FPS: return "60 FPS";
+        case RW_GFPS: return "Game speed";
+        case RW_DFPS: return "Display speed";
         case RW_WIDE: return "Resolution Mode";
         case RW_TITLE: return "Return to Title Screen";
         case RW_CLOSE: return "Close game";
@@ -756,6 +758,8 @@ const char* pm_optui_value(int tab, int row, int mode) {
     switch (id) {
         case RW_WIDE: return res_name();
         case RW_FPS: return pm_fps_name(pm_opt.fps60);
+        case RW_GFPS: return pm_opt.game_fps == PM_GAME_FPS_PAL ? "25 fps" : "30 fps";
+        case RW_DFPS: return pm_opt.disp_fps == PM_DISP_FPS_PAL ? "50 fps" : "60 fps";
         case RW_DPAD: return pm_dpad_mode_name();
         case RW_ESC: return esc_label[pm_opt.esc_mode];
         case RW_DZPAD: case RW_DZCS: case RW_RDELAY: case RW_RRATE: {
@@ -771,6 +775,11 @@ const char* pm_optui_value(int tab, int row, int mode) {
 }
 int pm_optui_act(int tab, int row, int mode);
 /* PT01c: left (dir < 0) or right (dir > 0) on a row. A prefix row with more than one map walks its members with wrap. */
+static void pm_fps_row(int id) { /* R2d: the speed rows cycle 25|30 and 50|60; the step schedule and the display pace follow at the next step */
+    if (id == RW_GFPS) { pm_opt.game_fps = pm_game_fps_next(pm_opt.game_fps); pm_log("options: game_fps %d", pm_opt.game_fps); }
+    else { pm_opt.disp_fps = pm_disp_fps_next(pm_opt.disp_fps); pm_log("options: disp_fps %d", pm_opt.disp_fps); }
+    pm_options_touch();
+}
 int pm_optui_step(int tab, int row, int dir, int mode) {
     int id = row_id(tab, row, mode), g;
     if (tab == PM_OPT_SUB && sub_kind == 15) { /* STORYMENU: the two step rows of the chapter list */
@@ -801,6 +810,7 @@ int pm_optui_step(int tab, int row, int dir, int mode) {
     if (id == RW_INV + 1 || id == RW_BTL + 5 || id == RW_POS + 1 || id == RW_POS + 2) return 0; /* act only */
     if (id > RW_PART && id <= RW_PART + 11) return pm_dbgg_partner_level(id - RW_PART, dir); /* CH4: left and right change the level of an enabled partner */
     if (id == RW_CSTATS || id == RW_CBADGES || id == RW_CKEYS || fold_index(id) >= 0 || folder_row(id, &g) >= 0) return 0;
+    if (id == RW_GFPS || id == RW_DFPS) { pm_fps_row(id); return 1; } /* R2d */
     if (id == RW_ESC) { pm_opt.esc_mode = pm_esc_next(pm_opt.esc_mode, dir); pm_options_touch(); pm_log("options: escmode %s", esc_name[pm_opt.esc_mode]); return 1; } /* ESCAPE2 */
     if (id == RW_FPS || id == RW_WIDE || id == RW_DPAD || (id >= RW_MAP && id < RW_MAP + PM_NIN) || (id >= RW_DBG && id < RW_DBG + 11)) { /* LAYOUT: left or right flips or cycles a value row like A */
         pm_optui_act(tab, row, mode);
@@ -905,6 +915,7 @@ int pm_optui_act(int tab, int row, int mode) {
     switch (id) {
         case RW_BACK: return 1;
         case RW_FPS: pm_options_flip(0); return 0;
+        case RW_GFPS: case RW_DFPS: pm_fps_row(id); return 0; /* R2d */
         case RW_WIDE: pm_options_flip(1); return 0;
         case RW_DPAD: pm_dpad_mode_next(); return 0;
         case RW_ESC: pm_optui_step(tab, row, 1, mode); return 0; /* ESCAPE2 */

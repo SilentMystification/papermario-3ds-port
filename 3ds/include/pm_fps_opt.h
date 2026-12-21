@@ -12,6 +12,11 @@
 static inline int pm_fps_region_pal(const char* r) { return r && r[0] == 'P' && r[1] == 'A' && r[2] == 'L' && r[3] == 0; }
 static inline int pm_game_fps_ok(int v) { return v == PM_GAME_FPS_PAL || v == PM_GAME_FPS_NTSC; }
 static inline int pm_disp_fps_ok(int v) { return v == PM_DISP_FPS_PAL || v == PM_DISP_FPS_NTSC; }
+/* Options row ids (pm_options.c enum RW_GFPS, RW_DFPS): 15 and 16, below RW_MAP (100), no other row uses them. */
+#define PM_RW_GFPS 15
+#define PM_RW_DFPS 16
+static inline int pm_game_fps_next(int v) { return v == PM_GAME_FPS_PAL ? PM_GAME_FPS_NTSC : PM_GAME_FPS_PAL; }
+static inline int pm_disp_fps_next(int v) { return v == PM_DISP_FPS_PAL ? PM_DISP_FPS_NTSC : PM_DISP_FPS_PAL; }
 static inline int pm_game_fps_default(int pal) { return pal ? PM_GAME_FPS_PAL : PM_GAME_FPS_NTSC; }
 static inline int pm_disp_fps_default(int pal) { return pal ? PM_DISP_FPS_PAL : PM_DISP_FPS_NTSC; }
 

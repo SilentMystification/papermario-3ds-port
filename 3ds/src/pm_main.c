@@ -602,6 +602,11 @@ static void kc_census(void) {
 int pm_demo_state(void); /* MOVETEST: src/state_demo.c */
 /* CORE2C-3: the serial mode: the timers and census that read one stack or table from both sides, and det. */
 static int lp_serial(void) { return pm_det_on() || pm_ph_on || pm_ph_cen || pm_fs_on || pm_dcs_on; }
+/* R2d: the next gap. A changed game_fps (options row) restarts the schedule at the new rate. */
+static unsigned pace_next_gap(PmPace* p) {
+    if (p->step_hz != (unsigned)pm_opt.game_fps) pm_pace_init(p, 60, (unsigned)pm_opt.game_fps);
+    return pm_pace_gap(p);
+}
 void pm_frame_loop(void) {
     unsigned frame = 0;
     pm_uptime_ms(); /* start the clock */
@@ -783,7 +788,7 @@ void pm_frame_loop(void) {
             fs1_skipped++;
             det_iv = step_vb_ok ? C3D_FrameCounter(0) - step_vb : 0u; /* DET: the vblanks of a skipped step */
             step_vb += PM_VBLANKS_PER_STEP; /* the skipped step used its share of the schedule */
-            pm_step_gap = pm_pace_gap(&step_pace);
+            pm_step_gap = pace_next_gap(&step_pace);
             PM_WD_PHASE(5);
             pm_lg_hand(&lc, lp_serial());
             pm_lg_show(); /* the step before, when it drew */
@@ -805,7 +810,7 @@ void pm_frame_loop(void) {
             det_iv = step_vb_ok ? vb - step_vb : 0u; /* DET */
             step_vb = vb;
             step_vb_ok = 1;
-            pm_step_gap = pm_pace_gap(&step_pace); /* R2d: the gap to the next step */
+            pm_step_gap = pace_next_gap(&step_pace); /* R2d: the gap to the next step */
         }
         PM_WD_PHASE(5);
         hm_post = hm_end ? (unsigned)svcGetSystemTick() - hm_end : 0u;
