@@ -134,6 +134,7 @@ static void pm_mc_post(int node) {
     pm_prefetch_nb_post(n, nodes, keys, src, dec);
 }
 /* BUDGET7: one warn line per map load: hit decodes served by the store (hits), run (misses), neighbour copies held, KB held, plan budget KB */
+void pm_rom_stream_log(void); /* pm_os.c */
 static void pm_mc_log(void) {
     unsigned i, held = 0;
     if (!pm_mc) return;
@@ -646,6 +647,7 @@ void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
       pm_hitch_add(HT_MAP, pm_ticks() - ht0); pm_lag_load_t = pm_ticks() - ht0; }
     if (mc_cur_node >= 0) pm_mc_post(mc_cur_node); /* BUDGET6: the exits' hits, decoded on the prefetch thread for the next load */
     pm_mc_log(); /* BUDGET7: the end of the map load */
+    pm_rom_stream_log(); /* STREAM10: the block cache counters of the streamed ROM */
     pm_maplag_hold = PM_MAPLAG_HOLD; /* MAPLAG (a): the fade-in of a map change keeps full cover PM_MAPLAG_HOLD more steps */
     if (pm_xf.on) pm_xf.load_t += pm_ticks() - xt0;
     pm_xfer_map_load(loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID, loadType == LOAD_FROM_MAP ? mapID : gGameStatusPtr->mapID);
