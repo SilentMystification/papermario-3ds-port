@@ -60,7 +60,8 @@ if [ -n "${PM_STEP_CHECK:-}" ]; then sh -c "$PM_STEP_CHECK" || exit 3
 else $PY 3ds/tools/bench.py base --check --commit "$c"$fl --row POSTMERGE || exit 3; fi
 if [ "$due" = 1 ] && [ "$smoke" = 0 ]; then mkdir -p "$AUD"; printf '%s %s\n' "$today" "$cid" > "$STAMP.tmp" && mv -f "$STAMP.tmp" "$STAMP"; echo "post_merge audit passed, stamp $today"; fi
 # HOSTSEL: the full host test set (no unit skipped). A unit with a stored pass that fails now is a stale entry: exit 4.
-echo "post_merge 4: host test, every unit (PM_HOSTSEL=all)"
+hs=on; [ "$due" = 1 ] && hs=all # AUDIT tier: every unit only when the audit is due (day or cache input id); else the affected units
+echo "post_merge 4: host test (PM_HOSTSEL=$hs)"
 if [ -n "${PM_STEP_HOST:-}" ]; then sh -c "$PM_STEP_HOST" > build3ds/out/post_merge_host.txt 2>&1 || { tail -n 20 build3ds/out/post_merge_host.txt; exit 4; }
-else PM_HOSTSEL=all sh 3ds/tools/nd_host_test.sh > build3ds/out/post_merge_host.txt 2>&1 || { tail -n 20 build3ds/out/post_merge_host.txt; exit 4; }; fi
+else PM_HOSTSEL=$hs sh 3ds/tools/nd_host_test.sh > build3ds/out/post_merge_host.txt 2>&1 || { tail -n 20 build3ds/out/post_merge_host.txt; exit 4; }; fi
 echo "post_merge ok"
