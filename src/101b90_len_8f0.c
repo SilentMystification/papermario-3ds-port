@@ -1,5 +1,6 @@
 #include "common.h"
 #include "sprite.h"
+#include "pm_port.h"
 #include "nu/nusys.h"
 #include "ld_addrs.h"
 #include "sprite/player.h"
@@ -549,6 +550,7 @@ SpriteComponent** spr_allocate_components(s32 count) {
     // fill list values
     for (i = 0; i < count; i++) {
         *listPos++ = component;
+        component->serial = pm_interp_serial(); /* FLKRX3: a new interp node per allocation, also when the heap block is reused */
         component++;
     }
     *listPos = PTR_LIST_END;

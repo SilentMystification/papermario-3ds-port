@@ -51,7 +51,8 @@ typedef struct SpriteComponent {
     /* 0x34 */ Vec3i rot;
     /* 0x40 */ Vec3f scale;
     /* 0x4C */ s32 imgfxIdx;
-} SpriteComponent; // size = 0x50
+    /* 0x50 */ u32 serial; /* FLKRX3: spawn serial (pm_interp_serial), the interp node key of this component */
+} SpriteComponent; // size = 0x54
 
 typedef struct PlayerCurrentAnimInfo {
     /* 0x00 */ SpriteComponent** componentList;
