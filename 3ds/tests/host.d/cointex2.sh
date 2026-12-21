@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # COINTEX2: the texture warm (3ds/src/nd_warm.c, the real file). It records the exact pm_tex_load arguments of the first real bind of each noted
 # source (nd_warm_record) and replays them as warm loads (set_wrap, load, pin) with the same arguments, a few a step (nd_warm_step).
 # COINTEX2b: one pm_gpu_flush per slice (not per record). Event layout of one slice: flush, then wrap, load, pin per record.
@@ -74,7 +75,7 @@ sed 's/if (i == warm_src_n) return;//' $N/warm.c > $N/w4.c
 sed -e 's/^    pm_tex_set_wrap(d->wrap\[0\]/    pm_gpu_flush();\n&/' -e '/the flush of the first record/d' $N/warm.c > $N/w5.c
 for k in 1 2 3 4 5; do cmp -s $N/w$k.c $N/warm.c && { echo "cointex2 seed$k not made"; exit 1; }; done
 for k in 0 1 2 3 4 5; do
-  gcc -w -I$N/inc -o $N/t$k $N/main.c $N/w$k.c || { echo "cointex2 FAIL build $k"; exit 1; }
+  sh 3ds/tools/hostlink.sh -w -I$N/inc -o $N/t$k $N/main.c $N/w$k.c || { echo "cointex2 FAIL build $k"; exit 1; }
   if [ $k = 0 ]; then continue; fi
   got=$($N/t$k | tail -1)
   case "$got" in "cointex2 FAIL"*) ;; *) echo "cointex2 seed$k fault not seen: [$got]"; exit 1;; esac

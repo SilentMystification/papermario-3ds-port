@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # EXITFIX: the order in pm_shutdown (pm_main.c). The audio join runs before the ROM stream stop; the log stop, the flash stop and the
 # watchdog quiet run before the core 1 limit drops. Two seeded faults (each order undone) must fail the check.
 S=build3ds/out/exitfix_seed

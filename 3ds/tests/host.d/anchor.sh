@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # INTERP3: nd_anchor_dxy (nd_mtx.c) on hand-set L and K translates. Seeded fault -DANCHOR_FAULT (returns the L translate) must fail the repl 0 case.
 N=/tmp/anchor; rm -rf $N; mkdir -p $N
 cat > $N/t.c <<'EOT'
@@ -25,7 +26,7 @@ int main(void) {
 }
 EOT
 F="-m32 -Wall -Wextra -Werror -I 3ds/include -I include -msse2 -mfpmath=sse -ffp-contract=off"
-gcc $F -DANCHOR_FAULT -o $N/seed $N/t.c 3ds/src/nd_mtx.c -lm || { echo "anchor FAIL seed build"; exit 1; }
+sh 3ds/tools/hostlink.sh $F -DANCHOR_FAULT -o $N/seed $N/t.c 3ds/src/nd_mtx.c -lm || { echo "anchor FAIL seed build"; exit 1; }
 $N/seed | grep -q "FAIL repl0" || { echo "anchor seeded fault not seen"; exit 1; }
-gcc $F -o $N/t $N/t.c 3ds/src/nd_mtx.c -lm || { echo "anchor FAIL build"; exit 1; }
+sh 3ds/tools/hostlink.sh $F -o $N/t $N/t.c 3ds/src/nd_mtx.c -lm || { echo "anchor FAIL build"; exit 1; }
 $N/t

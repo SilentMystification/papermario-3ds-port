@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # KEYICON3: key item icons. (1) hud_element_set_script clears the script-owned flags (INVISIBLE, FLIPX, FLIPY, ANTIALIASING)
 # before the new script runs. (2) pause_items_draw_contents sets DROP_SHADOW and FILTER_TEX on the element it draws, and the
 # empty-list icon (HID 19) gets its own clear and script reset. (3) ITEM_NONE is skipped as an unresolved slot (it maps to Present).

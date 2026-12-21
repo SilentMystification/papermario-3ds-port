@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # GDEFREN: gen_gfx_syms.py gives an include the `#define A B` renames before it (src/effects/gfx/fire_breath.c:10-12, peach_star_beam.c:58-60).
 # Fixture: A is renamed A_body in its include (the wrapper keeps A). M is renamed and undefined before its include, so it keeps M.
 # The seeded fault (a copy with REN_RULE = False) must lose A_body.

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # INTERP9b: gfx_task_background resets gMatrixListPos before its background anchors, and gfx_draw_frame does not reset it
 # (src/main_loop.c). The seeded fault is the old order (reset in gfx_draw_frame only): the check must fail.
 chk() {

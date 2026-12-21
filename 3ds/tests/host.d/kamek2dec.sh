@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # KAMEK2 group 2: the decision with dblend (3ds/tools/nd_kamek2_dec_test.c). Seeded faults: plan override off, and dc_eval without a*a, must fail.
 set -e
 F="-m32 -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -w -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include"

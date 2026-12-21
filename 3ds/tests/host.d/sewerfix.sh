@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # SEWERFIX: a native model draw takes its TEXEL1 rename (c.t1only) from its own combine words (nd_cw_t1only), not from plan_k[3]
 # (the walker's last plan). The seeded fault puts the old line back in a copy: the check must fail.
 chk() {

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # NMDL0: the model record writer and the texture bind lists of src/model.c are built without gbi macros. (1) Each O form added for model.c
 # equals its gbi macro. (2) make_texture_gfx and SolidCombineModes, extracted from src/model.c (the real code), give the same units as the frozen
 # gbi-macro form (3ds/tests/nmdl0/old_mtg.c) for every format, size, palette, aux and combine case. Prints `nmdl0 ok <n>`. Seeded fault: one
@@ -17,7 +18,7 @@ tr -d '\r' < src/model.c > $N/model.txt
 } > $N/new_mtg.c
 grep -q "NDTX_LOAD_BLOCK" $N/new_mtg.c && grep -q "^void make_texture_gfx" $N/new_mtg.c && grep -q "^NdCmbW SolidCombineModes" $N/new_mtg.c || { echo "nmdl0 FAIL extract"; exit 1; }
 build() { # $1 = new_mtg.c, $2 = output
-  gcc $FL $FP -I 3ds/tools -o $2 3ds/tools/nd_nmdl0_test.c $1 3ds/tests/nmdl0/old_mtg.c $LIBS
+  sh 3ds/tools/hostlink.sh $FL $FP -I 3ds/tools -o $2 3ds/tools/nd_nmdl0_test.c $1 3ds/tests/nmdl0/old_mtg.c $LIBS
 }
 # seeded fault: the texture level of the mipmap texture unit (the G_TEXTURE unit b field) is changed in the extracted copy
 sed 's/0xFFFF, 0xFFFF, lod - 1, G_TX_RENDERTILE, G_ON/0xFFFF, 0xFFFE, lod - 1, G_TX_RENDERTILE, G_ON/' $N/new_mtg.c > $N/seed.c

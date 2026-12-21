@@ -1,4 +1,5 @@
 # CONSOLEQ1C: the kit queue matcher (libs/ctr-devkit/devupdate/queue.c, re_search) must end a queue entry on its until line.
+# HOSTTIER: fast
 # Feeds the console entry log (3ds/tests/consoleq_entry_previous.log: a timeout run whose log holds "shot 23 frame 280") line by line.
 # Seeded fault: the same log without the frame-280 lines must give until=0. \b must not match "frame 2801".
 set -u
@@ -29,7 +30,7 @@ int main(int argc, char** argv) {
     return 0;
 }
 CEOF
-gcc -std=c99 -Wall -Werror -Wno-unused-function -I"$T" -o "$T/m" "$T/main.c" || { echo "consoleq_until: matcher build failed"; exit 1; }
+sh 3ds/tools/hostlink.sh -std=c99 -Wall -Werror -Wno-unused-function -I"$T" -o "$T/m" "$T/main.c" || { echo "consoleq_until: matcher build failed"; exit 1; }
 got=$("$T/m" "$U" "$S") || { echo "consoleq_until: matcher run failed"; exit 1; }
 case "$got" in until=1*) ;; *) echo "consoleq_until: entry log does not end the entry: $got"; exit 1;; esac
 grep -v "frame 280" "$S" > "$T/seed.log"
@@ -69,7 +70,7 @@ int main(void) {
 }
 SEOF
 } > "$T/stat.c"
-gcc -std=c99 -Wall -Werror -Wno-unused-function -o "$T/s" "$T/stat.c" || { echo "consoleq_until: stat_format build failed"; exit 1; }
+sh 3ds/tools/hostlink.sh -std=c99 -Wall -Werror -Wno-unused-function -o "$T/s" "$T/stat.c" || { echo "consoleq_until: stat_format build failed"; exit 1; }
 "$T/s" > "$T/stat.out" || { echo "consoleq_until: stat_format run failed"; exit 1; }
 want1='[QUEUE] stat pass n=7 until="shot \d+ frame 280\b" ulen=20 passed=160 compared=158 last="shot 22 frame 280" "shot 23 frame 280" drops=3 abandoned=1'
 x60=$(printf '%060d' 0 | tr 0 x)

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # GTIN: build.sh GT_IN covers every .c source of 3ds/tools/gconv_src.d (an edit to one rebuilds nd_gfx_tab.c). Seeded fault: the first GT_IN line alone must miss a source.
 srcs=$(sed 's/#.*//' 3ds/tools/gconv_src.d/*.txt | tr -s ' \t\r' '\n' | grep '\.c$' | sort -u)
 cover() { for p in $srcs; do ok=0; for w in $1; do case "$p" in "$w"|"$w"/*) ok=1; break;; esac; done; [ $ok = 1 ] || echo "$p"; done; }

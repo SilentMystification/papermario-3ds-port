@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # REGIONKEY: region_key.sh gives the footer key of every decomp version (us pal jp ique), and an unknown name fails.
 R=3ds/tools/region_key.sh
 for p in us:US pal:PAL jp:JP ique:CN; do

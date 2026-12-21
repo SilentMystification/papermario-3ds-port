@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # FXSELF 1: host test of 3ds/tools/selfapply.py on 3ds/tests/selfapply (a.c, tab.txt; expected a.out.c and a.log). A seeded fault
 # (all -> any in a copy of the tool) must change a.c or the log; the real tool must give a.out.c and a.log byte for byte.
 # Prints "selfapply ok" or "selfapply FAIL ..."; exit 1 on a fail.

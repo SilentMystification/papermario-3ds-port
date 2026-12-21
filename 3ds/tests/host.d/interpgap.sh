@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # INTERPGAP (R2d item 3): the interp predicate of pm_main.c (a step is late when its vblank interval is over PM_VBLANKS_PER_STEP, the step gap).
 # With game_fps 25 and 30 and every step on time (interval = its gap), no step is late, and a step one vblank late is late. Gap 2 at 30 on every step.
 T=$(mktemp -d) || exit 1
@@ -23,6 +24,6 @@ int main(void) {
     return ok ? 0 : 1;
 }
 CEOF
-gcc -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "interpgap FAIL: compile"; exit 1; }
+sh 3ds/tools/hostlink.sh -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "interpgap FAIL: compile"; exit 1; }
 $T/t || { echo "interpgap FAIL"; exit 1; }
 rm -rf "$T"

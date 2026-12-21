@@ -3,7 +3,8 @@
 # A unit reads these /tmp files (not traced: outside /work), so this file is part of the runner key (hostsel.py K0).
 # The gfx prep compile is traced to /tmp/rt/prep.log (nd_host_test.sh copies it to the output folder).
 set -e
-  mkdir -p /tmp/gconv; cp -r /gcache/. /tmp/gconv/; rm -rf /tmp/gconv/out; rm -f /tmp/gconv/key.txt /tmp/gconv/outs.sha1
+  mkdir -p /tmp/gconv; cp -r ${GCSRC:-/gcache}/. /tmp/gconv/; # PIPE5: GCSRC=/gcw when the gfx table was built in this container
+  rm -rf /tmp/gconv/out; rm -f /tmp/gconv/key.txt /tmp/gconv/outs.sha1
   RT_LOG=/tmp/rt/prep.log RT_ROOT=/work/ LD_PRELOAD='/tmp/rt/$PLATFORM/rt.so' gcc -m32 -w -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -DVERSION=us -D_MIPS_SZLONG=32 -Dnullptr=NULL -DND_HOST_GFX -I 3ds/include -I 3ds/stub_include -I 3ds/tools/gbi_inc -I include -I src -I assets/us -I ver/us/build/include -c -o /tmp/gconv/nd_gfx_tab.o /tmp/gconv/nd_gfx_tab.c
   # HOSTCACHE: /tmp/ndcomb.o, /tmp/ndcombs.c, /tmp/ndlogs.c are the RO inputs of the host.d units (RO=/tmp); made here, on every path.
   gcc -m32 -w -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -c -o /tmp/ndcomb.o 3ds/src/pm_comb.c

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # LKEY: the list reader census (lkey_cen.py). The tree must match 3ds/tests/lkey/allow.txt. The seed (case_new: one reader line, not listed) must fail.
 PY=${PY:-python3}
 $PY 3ds/tools/lkey_cen.py 3ds/tests/lkey/allow.txt . || exit 1

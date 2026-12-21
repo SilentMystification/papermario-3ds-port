@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # HWFIX1: a pso table miss decides with nd_comb_core (nd_comb.c nd_comb_pick). Prints `hwfix1 ok 3`.
 # Seeded fault: the miss call replaced by pso_fallback must fail check A first.
 L='    if (psooff_on() || !nd_pso_find(in, (unsigned)pm_comb_vprim, o)) { pso_seen_note(in); pk_miss++; nd_comb_core(in, (unsigned)pm_comb_vprim, comb_mode5, o); return; }'

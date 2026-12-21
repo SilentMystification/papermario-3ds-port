@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # ORDER1: the draw params of nd_gv_params (nd_model.c) do not depend on the order of the draws. Prints `order ok 200 ...`.
 # Runtime (3ds/tools/nd_order_test.c): 48 random records, identity order as reference, 200 shuffled orders, each draw bit equal (memcmp).
 # Seeded fault: nd_gv_params reads the fog switch of the previous draw (a walker-global style leak). The test must FAIL on it.
@@ -32,7 +33,7 @@ EOF
 sed -e '/^void nd_gv_params(/i static int nd_seed_fm(const NdGvIn* in) { static int walk_fm; int r = walk_fm; walk_fm = in->fogmix; return r; }' \
     -e 's/if (in->fogmix && in->fog) {/if (nd_seed_fm(in) \&\& in->fog) {/' 3ds/src/nd_model.c > $N/seedO_model.c
 cmp -s $N/seedO_model.c 3ds/src/nd_model.c && { echo "order1 FAIL seed not made"; exit 1; }
-build() { gcc $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_order_test.c "$2" $LIBS $N/weak.c; }
+build() { sh 3ds/tools/hostlink.sh $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_order_test.c "$2" $LIBS $N/weak.c; }
 build $N/t 3ds/src/nd_model.c || { echo "order1 FAIL build"; exit 1; }
 got=$($N/t 2>&1) || { echo "$got"; echo "order1 FAIL"; exit 1; }
 case "$got" in *"order ok 200"*) ;; *) echo "$got"; echo "order1 FAIL"; exit 1;; esac

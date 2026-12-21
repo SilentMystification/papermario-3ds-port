@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # NOINC: listcen.py does not count an asset that no src, include or gfxin twin file names. Fixture: one named and one unnamed asset list.
 # The seed (a copy with NOINC_RULE = False) must count the unnamed asset too.
 PY=${PY:-python3}

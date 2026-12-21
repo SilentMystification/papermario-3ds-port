@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # QUIZMO2: the Quizmo mark (quizmo_answer.c) sits at a fixed N64 screen place. In the wide view the 3D content is 6 / 5 of its N64
 # size about the centre (cam_main.c pm_wide_n64_pt). The function is extracted from src/cam_main.c (the real code). Prints `quizmo2 ok`.
 # Seeded fault: the factor `* 6 / 5` becomes `* 5 / 4`; it must print FAIL.
@@ -28,8 +29,8 @@ int main(void) {
 EOT
 sed 's/\* 6 \/ 5/* 5 \/ 4/' $N/new.c > $N/seed1.c
 cmp -s $N/seed1.c $N/new.c && { echo "quizmo2 seed1 not made"; exit 1; }
-gcc -m32 -w -o $N/seed1 $N/seed1.c || { echo "quizmo2 FAIL seed1 build"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -o $N/seed1 $N/seed1.c || { echo "quizmo2 FAIL seed1 build"; exit 1; }
 got=$($N/seed1 | head -1)
 case "$got" in "quizmo2 FAIL"*) ;; *) echo "quizmo2 seed1 fault not seen: [$got]"; exit 1;; esac
-gcc -m32 -w -o $N/t $N/new.c || { echo "quizmo2 FAIL build"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -o $N/t $N/new.c || { echo "quizmo2 FAIL build"; exit 1; }
 $N/t || exit 1

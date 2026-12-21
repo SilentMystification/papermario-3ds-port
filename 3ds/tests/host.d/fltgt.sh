@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # FLTGT: a colour image unit (gsDPSetColorImage) of an image symbol is a unit only (nd_gfx_conv.c CIMG_UNIT), so the flame lists
 # D_090009E0_354590 and D_09000800_3543B0 (3ds/tools/gfxin/src/effects/gfx/flame.c) have v2 tables and are gset ok. Seeded fault: the
 # converter built with -DCIMG_UNIT=0 on the same objects (/tmp/gconv of nd_host_test.sh) reports D_090009E0_354590 unsup again.

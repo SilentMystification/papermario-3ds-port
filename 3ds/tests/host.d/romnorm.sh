@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # ROMNORM: rom_norm.py identifies v64, n64 and z64 dumps, matches a padded dump by a cut tail, rejects a non-uniform tail, and writes baserom.z64 for a match.
 T=$(mktemp -d) || exit 1
 python3 - "$T" <<'EOF' || { echo "romnorm FAIL: synthetic files"; exit 1; }

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # BOTSCR: the HUD, the footer and the menu close wake the log sink (pm_log_sink_kick), so the bottom screen draws with logging off.
 # Prints `botscr ok`. Seeded fault: pm_gpu_ui.c without the HUD kick (the line after `hud_new = 1;`) must give 3 kick calls (UPDSCREEN adds the release kick).
 n=$(grep -c 'pm_log_sink_kick();' 3ds/src/pm_gpu_ui.c)

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # ORDER2: pm_gbi_gv_at (nd_geom.c) takes its walker inputs from the NdGvC record only. Prints `geomrec ok 64 records 2 poisons`.
 # Runtime (3ds/tools/nd_geomrec_test.c): the walker globals (lt, lt_n, lk, cur_plan, comb_mode5, plan_active, vp, nd_bo) are set to two
 # poison sets; 64 random records must give bit equal NdGvP (memcmp) in both.
@@ -22,7 +23,7 @@ EOW
 # seeded fault: the plan vertex colour comes from the walker global cur_plan, not from the record
 sed -e 's/unpack8(gc->plan_vtx, in.vc);/unpack8(cur_plan.vtx, in.vc);/' 3ds/src/nd_geom.c > $N/seedG_geom.c
 cmp -s $N/seedG_geom.c 3ds/src/nd_geom.c && { echo "order2 FAIL seed not made"; exit 1; }
-build() { gcc $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_geomrec_test.c "$2" 3ds/src/nd_model.c $LIBS $N/weak.c -lm -static -Wl,--unresolved-symbols=ignore-all; }
+build() { sh 3ds/tools/hostlink.sh $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_geomrec_test.c "$2" 3ds/src/nd_model.c $LIBS $N/weak.c -lm -static -Wl,--unresolved-symbols=ignore-all; }
 build $N/t 3ds/src/nd_geom.c || { echo "order2 FAIL build"; exit 1; }
 got=$($N/t 2>&1) || { echo "$got"; echo "order2 FAIL"; exit 1; }
 case "$got" in *"geomrec ok 64"*) ;; *) echo "$got"; echo "order2 FAIL"; exit 1;; esac

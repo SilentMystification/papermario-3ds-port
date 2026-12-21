@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # VOLGEN: self-test of the generator cache 3ds/tools/gencache.sh (cache safety rule 4, plan_buildspeed.md). Seeded faults: one
 # changed input byte, one changed stored byte, a key.txt of another key, one changed byte in a dir entry, PM_CACHE=off, and a
 # cachecheck compare. Each fault must give a miss (or a CACHECHECK FAIL). Prints "volgen gencache ok", exit 1 on a failure.

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # GSET1: gset.py on the fixture 3ds/tests/gset/case (a fake repo). The output (the tool's lines and the three files it writes or changes)
 # must equal 3ds/tests/gset/expected.txt (LF; CR dropped on both sides: the Windows python writes CRLF). The seeded fault: a copy with the
 # keep rule off must differ. Prints `gset test ok` or fails.

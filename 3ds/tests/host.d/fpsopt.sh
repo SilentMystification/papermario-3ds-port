@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # FPSOPT: pm_fps_opt.h (R2d) region defaults, the 25/30 and 50/60 choices, and the step gap (pm_pace.h) per choice. US (30/60) gives gap 2 on every step.
 T=$(mktemp -d) || exit 1
 cat > $T/t.c <<'CEOF'
@@ -24,6 +25,6 @@ int main(void) {
     return ok ? 0 : 1;
 }
 CEOF
-gcc -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "fpsopt FAIL: compile"; exit 1; }
+sh 3ds/tools/hostlink.sh -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "fpsopt FAIL: compile"; exit 1; }
 $T/t || { echo "fpsopt FAIL"; exit 1; }
 rm -rf "$T"

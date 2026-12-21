@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # DISPCADENCE (R2d): display frames on the 60 Hz panel counter for disp_fps 50 and 60. Each 60 vblanks give 50 frames (50) and 60 frames (60),
 # gaps 1 or 2 for 50 and 1 for 60, and the 50 schedule has no drift over 6000 vblanks. Interp shows two frames per step: 2 x game_fps = disp_fps (25/50, 30/60).
 T=$(mktemp -d) || exit 1
@@ -23,6 +24,6 @@ int main(void) {
     return ok ? 0 : 1;
 }
 CEOF
-gcc -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "dispcadence FAIL: compile"; exit 1; }
+sh 3ds/tools/hostlink.sh -Wall -Wextra -Werror -I 3ds/include -o $T/t $T/t.c || { echo "dispcadence FAIL: compile"; exit 1; }
 $T/t || { echo "dispcadence FAIL"; exit 1; }
 rm -rf "$T"

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # CONV2C2 C2a: host test of gen_ntab_entries.py on the shapes of 3ds/tests/gne/cases (expected output a.txt). The seeded fault (the
 # designator line removed from a copy of the tool) must give a different output. Prints one line; exit 1 on a fail.
 T=/tmp/gne

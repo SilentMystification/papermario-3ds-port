@@ -1,4 +1,5 @@
 # LINKFAST/BUILDO: seeded faults of the romfs copy in 3ds/build.sh (the block "LINKFAST: the romfs in the build volume" .. "stage romfs").
+# HOSTTIER: fast
 # The source is a shape entry /sh/<key> (key.txt, out.sha1, f/). Cases: first copy, hit, a changed byte in the workspace copy,
 # a new key, PM_CACHE=off, a missing entry (exit 8), a changed byte in the entry (exit 8).
 T=/tmp/romfscache; rm -rf $T; mkdir -p $T

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # GRABFL: each command list split in pm_gpu.c has a ring flush in its function. The seed (the grab_ring_flush call removed) must fail at grab_impl.
 # Work files: build3ds/out (MENUFL moved the seed path off /tmp, mechanical). The awk strips CR: a checkout with autocrlf has CRLF lines.
 mkdir -p build3ds/out/grabfl_seed
