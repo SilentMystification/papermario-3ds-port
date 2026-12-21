@@ -35,6 +35,12 @@ int main(void) {
     /* the same union on the right plane (x - w > 0): out on the L view, visible on the K view */
     { float R[4][4]; ident(R); R[3][0] = 20.f;
       EQ(nd_box_out_view(lo, hi, (const float(*)[4])R, (const float(*)[4])K, 1, 0.f, 0.f), 0); }
+    /* ring path (INTERPB1): a triangle is rejected only when out under both views; the reject bits are plane bits (x+w 1, x-w 2, y+w 4, y-w 8) */
+    EQ(nd_tri_out_view(1, 1, 1, 0, 0, 0, 0x2f, 0), 1);  /* no K copy: the L reject, as before */
+    EQ(nd_tri_out_view(1, 1, 1, 0, 0, 0, 0x2f, 1), 0);  /* out under L, in under K: drawn */
+    EQ(nd_tri_out_view(1, 1, 1, 1, 1, 1, 0x2f, 1), 1);  /* out under both: rejected */
+    EQ(nd_tri_out_view(1, 1, 0, 1, 1, 1, 0x2f, 1), 0);  /* L triangle not all out: no reject */
+    EQ(nd_tri_out_view(2, 2, 2, 2, 2, 2, 0x2c, 1), 0);  /* the wide reject mask: plane bit 2 is masked off */
     if (!bad) printf("kview ok\n");
     return bad != 0;
 }

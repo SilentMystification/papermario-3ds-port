@@ -593,6 +593,7 @@ __attribute__((noinline)) void dlc_run_group(const uint32_t* l, const DlcGrp* g,
                 vert_scr[s] = 0;
                 vert_gvf[s] = 0;
                 vert_cb[s] = 0;
+                vert_cbk[s] = 0;
             }
             break;
         }

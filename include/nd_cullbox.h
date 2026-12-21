@@ -51,4 +51,10 @@ static inline int nd_box_out_view(const float lo[3], const float hi[3], const fl
     return !tw || nd_box_out(lo, hi, mk, ce, cc);
 }
 
+/* INTERPB1 ring path: a triangle is rejected only when it is out under both views: the L bits (aL, bL, cL) and, with tw, the K bits. */
+static inline int nd_tri_out_view(unsigned aL, unsigned bL, unsigned cL, unsigned aK, unsigned bK, unsigned cK, unsigned rm, int tw) {
+    if (!((aL & bL & cL) & rm)) return 0;
+    return !tw || (((aK & bK & cK) & rm) != 0);
+}
+
 #endif
