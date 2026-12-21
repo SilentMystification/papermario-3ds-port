@@ -29,6 +29,12 @@ int         mc_put_keyed(McStore* s, uint16_t map, const uint8_t* src, uint32_t 
 int         mc_hit_fill(const McStore* s, uint16_t map, uint32_t key, uint8_t* dst, uint32_t n);
 int         mc_hit_keep(McStore* s, uint16_t map, uint32_t key, const uint8_t* decoded, uint32_t n);
 int         mc_held(const McStore* s, uint16_t map);
+/* BUDGET8: the source order of a map asset's bytes (pm_map.c decode_yay0). Order: the store (only when mch: a held hit), the prefetch take,
+ * then the shape file (shp) or the Yay0 decode. Each try returns 1 when it filled dst; a shape try always returns 1 (its failure is logged there).
+ * Returns the source that filled dst (MC_SRC_*); MC_SRC_FAIL when the decode failed (the caller stops). */
+enum { MC_SRC_STORE = 1, MC_SRC_PREFETCH, MC_SRC_SHAPE, MC_SRC_DECODE, MC_SRC_FAIL };
+typedef int (*McTry)(void* ctx);
+int         mc_src_fill(int mch, int shp, McTry store, McTry prefetch, McTry shape, McTry decode, void* ctx);
 const uint8_t* mc_get(const McStore* s, uint16_t map, uint32_t n);             /* the held copy when its size is n, else NULL */
 void        mc_clear(McStore* s);
 

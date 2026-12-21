@@ -187,6 +187,34 @@ static int test_decode_rule(void) {
     return 1;
 }
 
+/* BUDGET8: the source order of decode_yay0 (mc_src_fill): each try is a stub that records its call. */
+static int calls[8], ncalls;
+static int ok_store, ok_pre, ok_dec;
+static int t_store(void* c) { (void)c; calls[ncalls++] = 1; return ok_store; }
+static int t_pre(void* c) { (void)c; calls[ncalls++] = 2; return ok_pre; }
+static int t_shape(void* c) { (void)c; calls[ncalls++] = 3; return 1; }
+static int t_dec(void* c) { (void)c; calls[ncalls++] = 4; return ok_dec; }
+static int src_case(const char* label, int mch, int shp, int os, int op, int od, int want_src, const int* want, int nwant) {
+    int got, i, bad = 0;
+    ok_store = os; ok_pre = op; ok_dec = od; ncalls = 0;
+    got = mc_src_fill(mch, shp, t_store, t_pre, t_shape, t_dec, NULL);
+    CHECK(got == want_src, "src order %s: source %d want %d", label, got, want_src);
+    CHECK(ncalls == nwant, "src order %s: %d calls want %d", label, ncalls, nwant);
+    for (i = 0; i < nwant && i < ncalls; i++) if (calls[i] != want[i]) bad = 1;
+    CHECK(!bad, "src order %s: call order differs", label);
+    return 1;
+}
+static int test_src_order(void) {
+    const int a1[] = { 1 }, a2[] = { 1, 2 }, a3[] = { 2, 3 }, a4[] = { 2, 4 }, a5[] = { 1, 2, 4 };
+    src_case("store hit", 1, 0, 1, 1, 1, MC_SRC_STORE, a1, 1);
+    src_case("store miss, prefetch", 1, 0, 0, 1, 1, MC_SRC_PREFETCH, a2, 2);
+    src_case("shape file", 0, 1, 0, 0, 1, MC_SRC_SHAPE, a3, 2);
+    src_case("yay0 decode", 0, 0, 0, 0, 1, MC_SRC_DECODE, a4, 2);
+    src_case("store miss, prefetch miss, decode", 1, 0, 0, 0, 1, MC_SRC_DECODE, a5, 3);
+    src_case("decode fail", 0, 0, 0, 0, 0, MC_SRC_FAIL, a4, 2);
+    return 1;
+}
+
 int main(void) {
     static const char* const mim[] = { "mim_01", "mim_02", "mim_01", "mim_03", "mim_01", "mim_04", "mim_01", "mim_05", "mim_01",
                                        "mim_10", "mim_01", "mim_09", "mim_01", "mim_08", "mim_01", "mim_07", "mim_01", "mim_06", "mim_01" };
@@ -243,6 +271,7 @@ int main(void) {
     mc_clear(&n3);
     (void)walk;
     test_decode_rule();
+    test_src_order();
     if (fails) { printf("mapcache FAIL: %d checks\n", fails); return 1; }
     printf("mapcache ok\n");
     return 0;
