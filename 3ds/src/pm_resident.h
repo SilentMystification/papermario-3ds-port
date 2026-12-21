@@ -102,4 +102,33 @@ uint32_t    pr_budget_bytes(const PrBudget* b);
 void        pr_plan_for_map(PrState* s, uint16_t map, const PrBudget* b, PrPlan* p);
 const char* pr_err_text(int err);
 
+/* STREAM1: boot plan of the ROM and the audio, one budget (heap free minus the reserve floor). Required items (PR_PINNED, PR_HOT)
+ * always stay resident; they fail the plan when they do not fit (PR_ERR_HOT when the hot items alone do not fit, else
+ * PR_ERR_PINNED). Optional items (PR_CACHE) are taken in the order given, each one only when it fits the budget left by the
+ * items before it; an item that does not fit streams (not resident) and the next one is still tried. No division. */
+#define PR_BOOT_MAX 8u
+
+typedef struct {
+    const char* name;
+    uint32_t    bytes;
+    uint8_t     cls;      /* PR_PINNED, PR_HOT (required) or PR_CACHE (optional) */
+} PrBootItem;
+
+typedef struct {
+    uint8_t  keep[PR_BOOT_MAX];  /* 1: resident, 0: streams (optional items only; required items are always 1 on PR_OK) */
+    uint32_t budget_bytes;
+    uint32_t kept_bytes;
+    uint32_t need_bytes;         /* error: bytes short of the required set */
+    int      err;                /* PR_OK, PR_ERR_HOT or PR_ERR_PINNED */
+} PrBootPlan;
+
+int pr_boot_plan(const PrBootItem* it, unsigned n, uint32_t budget_bytes, PrBootPlan* p);
+
+/* STREAM1: bytes of one ROM piece read from SD. The largest power of two in [PR_PIECE_MIN, PR_PIECE_MAX] whose read takes at most 20 ms
+  at rate_bps bytes per second (piece / rate <= 20 ms, tested as piece * 50 <= rate). rate_bps 0 (rate
+ * not measured yet) gives PR_PIECE_MIN. Shifts only: the piece doubles, no division. */
+#define PR_PIECE_MIN 0x8000u   /* 32 KB */
+#define PR_PIECE_MAX 0x40000u  /* 256 KB */
+uint32_t pr_piece_bytes(uint32_t rate_bps);
+
 #endif
