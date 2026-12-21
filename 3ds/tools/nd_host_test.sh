@@ -16,8 +16,16 @@
 cd "$(dirname "$0")/../.." || exit 2
 # TIER (PIPE5): the merge gate runs the FAST units (`# HOSTTIER: fast`, line 2 of each host.d script). --all, or PM_HOSTSEL=all, runs
 # every unit, the SLOW ones too (the daily audit). A host.d script with no HOSTTIER line fails the run (check below).
-ALLTIER=0; { [ "${1:-}" = --all ] || [ "${PM_HOSTSEL:-on}" = all ]; } && ALLTIER=1
-[ "${1:-}" = --all ] && { PM_HOSTSEL=all; export PM_HOSTSEL; }
+# PM (PIPE3 S7): `sh 3ds/pm test` passes its flags here. --unit NAME runs one unit (a host.d script name, or inline): no cache, any tier.
+UNIT=; ARG_ALL=0; USAGE_T="usage: sh 3ds/tools/nd_host_test.sh [--all] [--unit NAME]"
+while [ $# -gt 0 ]; do case "$1" in
+    --all) ARG_ALL=1 ;;
+    --unit) [ -n "${2:-}" ] || { echo "$USAGE_T" >&2; exit 2; }; UNIT=${2%.sh}; shift ;;
+    *) echo "$USAGE_T" >&2; exit 2 ;;
+esac; shift; done
+if [ -n "$UNIT" ] && [ "$UNIT" != inline ]; then UNIT=3ds/tests/host.d/$UNIT.sh; [ -f "$UNIT" ] || { echo "FAIL --unit: no host.d unit $UNIT" >&2; exit 2; }; fi
+ALLTIER=0; { [ $ARG_ALL = 1 ] || [ "${PM_HOSTSEL:-on}" = all ] || [ -n "$UNIT" ]; } && ALLTIER=1
+[ $ARG_ALL = 1 ] && { PM_HOSTSEL=all; export PM_HOSTSEL; }
 # HSRUN: each run has its own out folders (hs_run_, host_run_, hostkey_ and $RUN), so two runs in one worktree do not share them.
 # Folders of older runs (more than 1 day) are removed at the start.
 RUN=$(printf '%s' "${PM_LANE:-${PM_ROW:-run}}" | tr -c 'A-Za-z0-9_' _)_$$
@@ -61,7 +69,7 @@ IMG_ID=$(docker image inspect -f '{{.Id}}' pm3ds-host:1 2>/dev/null || echo none
 SELF=$(sha1sum 3ds/tools/nd_host_test.sh | cut -d' ' -f1)
 # VOLHOST: HOST_IN is every file a host test reads (gtin.sh reads 3ds/build.sh, captool.sh 3ds/push_3ds.sh, maplag.sh
 # 3ds/CMakeLists.txt). It is the key list and the tar list. The asset files are AHASH (asset_manifest).
-HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c libs/ctr-devkit/devupdate/files.c libs/ctr-devkit/devupdate/internal.h libs/ctr-devkit/include"
+HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/pm docs/pipeline.md 3ds/build.sh3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c libs/ctr-devkit/devupdate/files.c libs/ctr-devkit/devupdate/internal.h libs/ctr-devkit/include"
 HOST_AV='mkdir -p /work/ver/us; tar -xf - -C /work; (cd /a/c && sha1sum -c --status out.sha1) || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }; ln -s /a/c/assets /work/assets; ln -s /a/c/ver/us/build /work/ver/us/build'
 OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT; : > $OUT/busy
 ASSET_BASE=$AR; ASSET_DIRS="assets/us ver/us/build"; IMG=pm3ds-host:1
@@ -174,9 +182,9 @@ PY=python; command -v python >/dev/null 2>&1 || PY=python3; command -v py >/dev/
 HS=$MAINR/build3ds/hostsel; HSR=build3ds/out/hs_run_$RUN; rm -rf $HSR; mkdir -p $HSR/hd $HSR/rt
 write_k0() { printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/hostd_unit.sh 3ds/tools/host_prep.sh | sha1sum | cut -c1-40)" "assets $AHASH" "rk $(rk_id)" "gfx $( [ -n "$GE" ] && sha1sum < "$GE/key.txt" | cut -c1-40 || echo pending)" > $HSR/k0.txt; }
 write_k0
-{ echo inline; for t in 3ds/tests/host.d/*.sh; do [ -f "$t" ] && echo "$t"; done; } > $HSR/units.txt
+if [ -n "$UNIT" ]; then echo "$UNIT" > $HSR/units.txt; else { echo inline; for t in 3ds/tests/host.d/*.sh; do [ -f "$t" ] && echo "$t"; done; } > $HSR/units.txt; fi
 : > $HSR/hits.txt
-if [ "${PM_CACHE:-on}" != off ]; then $PY 3ds/tools/hostsel.py lookup $HS $HSR/k0.txt $OUT/host_in.txt $HSR/units.txt $HSR/hits.txt || { echo "FAIL hostsel lookup"; exit 1; }; fi
+if [ "${PM_CACHE:-on}" != off ] && [ -z "$UNIT" ]; then $PY 3ds/tools/hostsel.py lookup $HS $HSR/k0.txt $OUT/host_in.txt $HSR/units.txt $HSR/hits.txt || { echo "FAIL hostsel lookup"; exit 1; }; fi
 if [ "${PM_HOSTSEL:-on}" = all ]; then cp $HSR/units.txt $HSR/run.txt; else cut -f1 $HSR/hits.txt | LC_ALL=C sort > $HSR/hit_s.txt; LC_ALL=C sort $HSR/units.txt | LC_ALL=C comm -23 - $HSR/hit_s.txt > $HSR/run.txt; fi
 # HSDEP: a host.d script that reads a /tmp file of another unit names it on a line "# HOSTSEL needs: <unit>". A unit that runs
 # pulls every unit it needs (they run before it: the needed unit must sort first, else FAIL), and its stored key holds their reads.

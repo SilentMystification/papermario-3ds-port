@@ -107,7 +107,8 @@ if [ -n "${WT_GC:-}" ]; then sh "$WT_GC" --apply --only "$row"; else sh 3ds/tool
 gcrc=$?
 if git branch -d "$row" >/dev/null 2>&1; then bstate=deleted; else bstate=kept; fi
 
-# 8. summary (seconds per stage)
+# 8. summary (seconds per stage). merge_time_<row>.txt: the stage seconds of the last merged gate (read by `sh 3ds/pm status`)
+printf 'build=%s c0=%s host=%s tests=%s total=%s\n' "$g_build" "$g_c0" "$g_host" "$g_tests" "$(( $(date +%s) - t0 ))" > "$out/merge_time_$row.txt"
 echo "merge_row: merged $row as $(git rev-parse --short HEAD) in $(( $(date +%s) - t0 )) s: merge $(( mt - t0 )) s, build $g_build s, c0gate $g_c0 s, host $g_host s, tests $g_tests s"
 echo "merge_row: wt_gc rc $gcrc; branch $row $bstate"
 [ "$kitrc" -eq 0 ] || exit 10
