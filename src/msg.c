@@ -159,7 +159,7 @@ MessageNumber gMsgNumbers[] = {
 
 NDN_DECL(gMsgDlistInitDrawNumber);
 
-s32 draw_image_with_clipping(IMG_PTR raster, s32 width, s32 height, s32 fmt, s32 bitDepth, s16 posX, s16 posY, s32 clipULx,
+s32 (draw_image_with_clipping)(IMG_PTR raster, s32 width, s32 height, s32 fmt, s32 bitDepth, s16 posX, s16 posY, s32 clipULx,
                              s32 clipULy, s32 clipLRx, s32 clipRLy);
 
 s32 _update_message(MessagePrintState* printer);

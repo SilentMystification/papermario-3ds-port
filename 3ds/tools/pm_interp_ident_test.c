@@ -16,6 +16,7 @@
  *   worker:        old ("WorkerScene", slot and draw), new ("WorkerScene", serial). Worker list slot, worker.c.
  *   model, group, animator (FLKRX5): old (slot, tree id) as in model.c and animator.c, new serial << 8. See the cases in main.
  *   npc, item, entity model, actor, msg quads, shop (FLKRX6): old pointer, stack address or list index, new serial (+ quad index).
+ *   effect, box, image (FLKRX7): old pointer or value (the same for two sites), new serial, call key, call key ^ raster.
  * Prints `interp_ident ok` or `interp_ident bad <b>`. Exit 1 when bad > 0. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,6 +126,11 @@ static int typed_run(unsigned n1, unsigned k1, unsigned n2, unsigned k2) {
 #define NAME_EMDL 0x400Du
 #define NAME_ACTOR 0x400Eu
 #define NAME_ITEM 0x400Fu
+#define NAME_EFF 0x4010u
+#define NAME_BOX 0x4011u
+#define NAME_IMG 0x4012u
+#define SITE_A 0x1A2B3C40u /* FLKRX7: call keys of two sites (PM_CALL_KEY values) */
+#define SITE_B 0x9F8E7D50u
 #define SLOT_ADDR ((unsigned)(uintptr_t)&e1[0])
 
 /* Swap case. res[0] = serial 4 paired (old: 1, new: 0). res[1], res[2] = serial 2, 3 not at their lerp (0 when right). */
@@ -262,6 +268,14 @@ int main(void) {
     bad += typed_run(NAME_MSGQ, 10u + 2u, NAME_MSGQ, 11u + 2u) != 0; /* quad 2 of printer serial 10 and 11 */
     bad += typed_run(NAME_SHOP, 3u, NAME_SHOP, 3u) != 1; /* shop list index, old key shown */
     bad += typed_run(NAME_SHOP, 10u, NAME_SHOP, 11u) != 0; /* item entity serial */
+    /* FLKRX7: effect instances (pool, serial), box corners (call key per site, loop index added), images (call key ^ raster). */
+    bad += typed_run(NAME_EFF, SLOT_ADDR, NAME_EFF, SLOT_ADDR) != 1; /* effect pointer, old key shown */
+    bad += typed_run(NAME_EFF, 10u, NAME_EFF, 11u) != 0;
+    bad += typed_run(NAME_BOX, 0u, NAME_BOX, 0u) != 1; /* drawContentsArg0 value, old key shown: two sites share it */
+    bad += typed_run(SITE_A, 0u, SITE_B, 0u) != 0; /* call key: two sites never share */
+    bad += typed_run(SITE_A + 16u * 0u, 0u, SITE_A + 16u * 1u, 0u) != 0; /* loop index added to the call key */
+    bad += typed_run(NAME_IMG, 0u, NAME_IMG, 0u) != 1; /* image key, old key shown: same name for two sites */
+    bad += typed_run(SITE_A ^ 0x1000u, 0u, SITE_B ^ 0x2000u, 0u) != 0; /* call key ^ raster for two rasters */
 
     /* same: unchanged scene, old and new pairing output are byte-equal and equal the lerp formula. */
     same_run(0, du1, du2, out_old);

@@ -349,11 +349,14 @@ static u16 sBoxStripFrame[2];
 // In vanilla, this results in some data being written to an unused struct field inside gPartnerStatus, which doesn't
 // cause any issues. In shiftable builds, there's no telling where quads might be, so we make some adjustments to
 // prevent the overflow
-s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s32 width, s32 height, u8 opacity,
+unsigned pm_call_key; /* FLKRX7: set by the draw_box, draw_ci_image_with_clipping and draw_image_with_clipping macros (functions.h) */
+
+s32 (draw_box)(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s32 width, s32 height, u8 opacity,
               u8 darkening, f32 scaleX, f32 scaleY, f32 rotX, f32 rotY, f32 rotZ,
               void (*fpDrawContents)(s32, s32, s32, s32, s32, s32, s32), void* drawContentsArg0, Matrix4f rotScaleMtx,
               s32 translateX, s32 translateY, Matrix4f outMtx)
 {
+    unsigned boxKey = pm_call_key; /* FLKRX7: the call key, read first */
     Matrix4f mtx1, mtx2, mtx3;
     u8 primR, primG, primB, primA, envR, envG, envB, envA;
     DefaultWindowStyle* defaultStyle = nullptr;
@@ -700,16 +703,16 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                 } else {
                     switch (idx) {
                         case 0:
-                            PM_ARECT(drawContentsArg0, 0, posX, posY, width / 2, height / 2, nd_rect_scis(posX * 4, posY * 4, (posX + width / 2) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, 0, 0, 0x400, 0x400));
+                            PM_ARECT((const void*)(unsigned long)boxKey, 0, posX, posY, width / 2, height / 2, nd_rect_scis(posX * 4, posY * 4, (posX + width / 2) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, 0, 0, 0x400, 0x400));
                             break;
                         case 1:
-                            PM_ARECT(drawContentsArg0, 1, posX + width / 2, posY, width - width / 2, height / 2, nd_rect_scis((posX + width / 2) * 4, posY * 4, (posX + width) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, (width / 2) * 32, 0, 0x400, 0x400));
+                            PM_ARECT((const void*)(unsigned long)boxKey, 1, posX + width / 2, posY, width - width / 2, height / 2, nd_rect_scis((posX + width / 2) * 4, posY * 4, (posX + width) * 4, (posY + height / 2) * 4, G_TX_RENDERTILE, (width / 2) * 32, 0, 0x400, 0x400));
                             break;
                         case 2:
-                            PM_ARECT(drawContentsArg0, 2, posX, posY + height / 2, width / 2, height - height / 2, nd_rect_scis(posX * 4, (posY + height / 2) * 4, (posX + width / 2) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, (height / 2) * 32, 0x400, 0x400));
+                            PM_ARECT((const void*)(unsigned long)boxKey, 2, posX, posY + height / 2, width / 2, height - height / 2, nd_rect_scis(posX * 4, (posY + height / 2) * 4, (posX + width / 2) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, (height / 2) * 32, 0x400, 0x400));
                             break;
                         case 3:
-                            PM_ARECT(drawContentsArg0, 3, posX + width / 2, posY + height / 2, width - width / 2, height - height / 2, nd_rect_scis((posX + width / 2) * 4, (posY + height / 2) * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, (width / 2) * 32, (height / 2) * 32, 0x400, 0x400));
+                            PM_ARECT((const void*)(unsigned long)boxKey, 3, posX + width / 2, posY + height / 2, width - width / 2, height - height / 2, nd_rect_scis((posX + width / 2) * 4, (posY + height / 2) * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, (width / 2) * 32, (height / 2) * 32, 0x400, 0x400));
                             break;
                     }
 
@@ -748,7 +751,7 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
                 nd_mesh_vtx(&quads[0], 4, 0);
                 nd_mesh_tri2(0, 3, 1, 0, 0, 2, 3, 0);
             } else {
-                PM_ARECT(drawContentsArg0, 4, posX, posY, width, height, nd_rect_scis(posX * 4, posY * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, 0, 0x0400, 0x0400));
+                PM_ARECT((const void*)(unsigned long)boxKey, 4, posX, posY, width, height, nd_rect_scis(posX * 4, posY * 4, (posX + width) * 4, (posY + height) * 4, G_TX_RENDERTILE, 0, 0, 0x0400, 0x0400));
             }
         }
 

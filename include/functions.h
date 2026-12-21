@@ -216,6 +216,15 @@ s32 draw_box(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s
               u8 darkening, f32 scaleX, f32 scaleY, f32 rotX, f32 rotY, f32 rotZ, void (*fpDrawContents)(s32, s32, s32, s32, s32, s32, s32),
               void* drawContentsArg0, Matrix4f rotScaleMtx, s32 translateX, s32 translateY, Matrix4f outMtx);
 s32 get_msg_width(s32 msgID, u16 charset);
+/* FLKRX7: every call site sets its own key (file and line) in pm_call_key; the box and image functions read it at entry, so two
+ * boxes or images from different sites never share an interp node. A loop site passes its key with PM_DRAW_BOX_AT. The parenthesized
+ * names do not expand the macro (the function names stay in symbol_addrs.txt). */
+extern unsigned pm_call_key;
+#define PM_CALL_KEY ((unsigned)(unsigned long)__FILE__ ^ ((unsigned)__LINE__ * 2654435761u))
+#define draw_box(...) (pm_call_key = PM_CALL_KEY, (draw_box)(__VA_ARGS__))
+#define PM_DRAW_BOX_AT(key, ...) (pm_call_key = (key), (draw_box)(__VA_ARGS__))
+#define draw_ci_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, (draw_ci_image_with_clipping)(__VA_ARGS__))
+#define draw_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, (draw_image_with_clipping)(__VA_ARGS__))
 
 s32 partner_can_open_world_menus(void);
 s32 disable_player_static_collisions(void);
