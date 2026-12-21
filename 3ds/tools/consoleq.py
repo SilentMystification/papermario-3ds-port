@@ -28,6 +28,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SCEN = os.path.join(ROOT, "3ds", "tools", "azt_scenarios.json")
 DEVLINK = os.path.join(ROOT, "3ds", "tools", "devlink.py")
 DEFAULT_SCEN = "mim01_ring_det"
+PARSE_SWITCHES = ("logstat", "phase")  # PMDL("logstat") in pm_main.c; pm_ph_cen (gp_on) from ph_want = debug "phase" in pm_phase.c
 BOOT_S = 60  # GUESS: seconds for the title to boot before the entry starts its until count (the entry timeout counts from process start)
 LOGSTAT_RE = re.compile(r"logstat frames (\d+) work ([\d.]+) ms wall ([\d.]+) ms")
 PG0_RE = re.compile(r"PG0 flush per frame [\d.]+ \(empty [\d.]+\), rects \d+ consecutive \d+, calls (\d+),")
@@ -50,7 +51,11 @@ def build_manifest(name):
     if any(ch in until for ch in "(){}"):
         raise SystemExit("consoleq: scenario %s until has groups or counts (the console matcher is small)" % name)
     re.compile(until)
-    entry = {"name": name, "switches": str(s.get("debug", "")).strip(), "until": until, "frames": 0,
+    switches = str(s.get("debug", "")).strip()
+    for word in PARSE_SWITCHES:  # the logstat line (pm_log_stat) and the PG0 flush line (phase mode, pm_gpu_gbiprof_report) need these
+        if word not in switches.split():
+            switches = (switches + " " + word).strip()
+    entry = {"name": name, "switches": switches, "until": until, "frames": 0,
              "timeout_s": int(s.get("cap") or 30) + BOOT_S, "collect": []}
     if "\t" in entry["switches"] or "\n" in entry["switches"]:
         raise SystemExit("consoleq: scenario %s debug has a tab or newline" % name)
