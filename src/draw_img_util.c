@@ -9,11 +9,12 @@
 #define DIMG_CW(a, b) DIMG_CW_(a, b)
 static const NdTRect* dimg_tpl; /* S5TIMG: the state of draw_ci_image_with_clipping for the strips of its draw (NULL: old ops) */
 
-s32 draw_image_with_clipping(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth, s16 posX, s16 posY,
+s32 (draw_image_with_clipping)(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth, s16 posX, s16 posY,
                              s32 clipX, s32 clipY, s32 clipWidth, s32 clipHeight);
 
-s32 draw_ci_image_with_clipping(IMG_PTR raster, s32 width, s32 height, s32 fmt, s32 bitDepth, PAL_PTR palette, s16 posX,
+s32 (draw_ci_image_with_clipping)(IMG_PTR raster, s32 width, s32 height, s32 fmt, s32 bitDepth, PAL_PTR palette, s16 posX,
                                 s16 posY, s32 clipULx, s32 clipULy, s32 clipLRx, s32 clipRLy, u8 opacity) {
+    unsigned imgKey = pm_call_key; /* FLKRX7 */
     s32 ret = 1;
     NdTRect t;
 
@@ -57,7 +58,8 @@ s32 draw_ci_image_with_clipping(IMG_PTR raster, s32 width, s32 height, s32 fmt, 
         }
         dimg_tpl = &t;
     }
-    ret = draw_image_with_clipping(raster, width, height, fmt, bitDepth, posX, posY, clipULx, clipULy, clipLRx, clipRLy);
+    pm_call_key = imgKey;
+    ret = (draw_image_with_clipping)(raster, width, height, fmt, bitDepth, posX, posY, clipULx, clipULy, clipLRx, clipRLy);
     dimg_tpl = NULL;
     return ret;
 }
@@ -69,10 +71,11 @@ typedef struct Rect2b {
     /* 0x06 */ s16 lry;
 } Rect2b; // size = 0x08
 
-s32 draw_image_with_clipping(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth,
+s32 (draw_image_with_clipping)(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth,
                      s16 posX, s16 posY,
                      s32 clipX, s32 clipY,
                      s32 clipWidth, s32 clipHeight) {
+    unsigned imgKey = pm_call_key; /* FLKRX7: the call key, read first */
     Rect2b texRect;
     Rect2b drawRect;
     u8 stopDrawing;
@@ -167,7 +170,7 @@ s32 draw_image_with_clipping(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32
                 r.cms = G_TX_WRAP; r.cmt = G_TX_WRAP; r.masks = 6; r.maskt = 5;
                 r.w0 = ND_W0_TR(G_TEXRECT, drawRect.lrx * 4, drawRect.lry * 4); r.w1 = ND_W1_TR(0, drawRect.ulx * 4, drawRect.uly * 4);
                 r.hs = ND_TR_H1(texOffsetX * 32, texOffsetY * 32); r.hd = ND_TR_H2(1024, 1024);
-                PM_ARECT(raster, texRect.ulx << 16 | texRect.uly, drawRect.ulx, drawRect.uly, drawRect.lrx - drawRect.ulx, drawRect.lry - drawRect.uly, nd_trect_rec(&r)); /* NDR2B */
+                PM_ARECT((const void*)(unsigned long)(imgKey ^ (unsigned)(unsigned long)raster), texRect.ulx << 16 | texRect.uly, drawRect.ulx, drawRect.uly, drawRect.lrx - drawRect.ulx, drawRect.lry - drawRect.uly, nd_trect_rec(&r)); /* NDR2B */
             } else
             {
                 if (bitDepth == G_IM_SIZ_4b) {
@@ -178,7 +181,7 @@ s32 draw_image_with_clipping(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32
                     nd_tex_load_tile(raster, fmt, G_IM_SIZ_8b, width, height, texRect.ulx, texRect.uly, texRect.lrx, texRect.lry, 0, G_TX_WRAP, G_TX_WRAP, 6, 5, G_TX_NOLOD, G_TX_NOLOD);
                 }
 
-                PM_ARECT(raster, texRect.ulx << 16 | texRect.uly, drawRect.ulx, drawRect.uly, drawRect.lrx - drawRect.ulx, drawRect.lry - drawRect.uly, nd_rect_tex(drawRect.ulx * 4, drawRect.uly * 4, drawRect.lrx * 4, drawRect.lry * 4, 0, texOffsetX * 32, texOffsetY * 32, 1024, 1024));
+                PM_ARECT((const void*)(unsigned long)(imgKey ^ (unsigned)(unsigned long)raster), texRect.ulx << 16 | texRect.uly, drawRect.ulx, drawRect.uly, drawRect.lrx - drawRect.ulx, drawRect.lry - drawRect.uly, nd_rect_tex(drawRect.ulx * 4, drawRect.uly * 4, drawRect.lrx * 4, drawRect.lry * 4, 0, texOffsetX * 32, texOffsetY * 32, 1024, 1024));
             }
 
             if (stopDrawingLine) {

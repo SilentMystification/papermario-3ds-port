@@ -18,6 +18,7 @@ typedef unsigned short u16;
 typedef int s32;
 typedef unsigned int u32;
 typedef const void* IMG_PTR;
+unsigned pm_call_key = 0; /* FLKRX7: the call key the draw_image_with_clipping reads at entry */
 #define G_IM_FMT_CI 3
 #define G_IM_SIZ_4b 0
 #define G_IM_SIZ_8b 1
@@ -44,7 +45,7 @@ static void nd_rect_tex(s32 ulx, s32 uly, s32 lrx, s32 lry, s32 tile, s32 s, s32
     nd_calls++;
 }
 EOT
-sed -n '/^s32 draw_image_with_clipping(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth,$/,$p' $N/src.txt | awk '{print} /^}/{exit}'
+sed -n '/^s32 (draw_image_with_clipping)(IMG_PTR raster, u32 width, u32 height, s32 fmt, s32 bitDepth,$/,$p' $N/src.txt | awk '{print} /^}/{exit}'
 cat <<'EOT'
 static int fails = 0;
 static void expect_rect(s32 i, s32 x0, s32 y0, s32 x1, s32 y1, s32 s) {
@@ -73,7 +74,7 @@ EOT
 } > $N/new.c
 sed 's/s32 clipX, s32 clipY,/u16 clipX, u16 clipY,/; s/s32 clipWidth, s32 clipHeight) {/u16 clipWidth, u16 clipHeight) {/' $N/new.c > $N/seed.c
 grep -q "u16 clipX, u16 clipY," $N/seed.c || { echo "seed6 FAIL seed copy"; exit 1; }
-grep -q "^s32 draw_image_with_clipping(IMG_PTR raster, u32 width" $N/new.c || { echo "seed6 FAIL extract"; exit 1; }
+grep -q "^s32 (draw_image_with_clipping)(IMG_PTR raster, u32 width" $N/new.c || { echo "seed6 FAIL extract"; exit 1; }
 sh 3ds/tools/hostlink.sh -m32 -w -o $N/t $N/new.c || { echo "seed6 FAIL build"; exit 1; }
 sh 3ds/tools/hostlink.sh -m32 -w -o $N/ts $N/seed.c || { echo "seed6 FAIL build seed"; exit 1; }
 $N/t || exit 1

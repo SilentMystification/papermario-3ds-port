@@ -4208,6 +4208,7 @@ extern void appendGfx_enemy_actor(void*);
 extern void appendGfx_enemy_actor_blur(void*);
 extern void appendGfx_partner_actor(void*);
 extern void appendGfx_player_actor(void*);
+extern EffectInstance* gEffectInstances[96];
 static u32 rt_node_key(const RenderTask* t) {
     void (*fn)(void*) = t->appendGfx;
     const void* a = t->appendGfxArg;
@@ -4221,6 +4222,12 @@ static u32 rt_node_key(const RenderTask* t) {
     if (fn == appendGfx_enemy_actor || fn == appendGfx_enemy_actor_blur || fn == appendGfx_partner_actor ||
         fn == appendGfx_player_actor) {
         return ((const Actor*)a)->serial;
+    }
+    if (a != nullptr) { /* FLKRX7: an effect instance of the effects.c pool, keyed by its serial (one place for all effect fns) */
+        s32 k;
+        for (k = 0; k < ARRAY_COUNT(gEffectInstances); k++) {
+            if (gEffectInstances[k] == a) return gEffectInstances[k]->serial;
+        }
     }
     return (u32)(uintptr_t)a;
 }
