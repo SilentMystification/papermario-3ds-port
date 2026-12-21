@@ -227,18 +227,46 @@ def rk_paths(lines, paths):
     return csort(s)
 
 
-def rk_ids(idm, reads):
-    out = []
+def rk_ids(idm, reads, paths=None):
+    """The key lines of a read list (readkey.sh rk_ids): file ids, then "dirs <sha1>" (name lists of the listed folders in the
+    tar list) and "created <sha1>" (failed opens that are in the tar list now), the last two only when the reads hold a folder or
+    a failed open. paths: the tar list of the step (default: the paths of idm)."""
+    files, dirs, absent = [], set(), set()
     for p in reads:
+        if p.endswith("/"):
+            dirs.add(p[:-1] if p != "./" else ".")
+        elif p.startswith("!"):
+            absent.add(p[1:])
+        else:
+            files.append(p)
+    out = []
+    for p in files:
         i = idm.get(p) if p not in GC_EXCL else None
         if i is None:
             i = ("d:" + sha1f(p)) if os.path.isfile(p) else "-"
         out.append("%s\t%s" % (p, i))
+    if dirs or absent:
+        pl = csort(paths if paths is not None else idm.keys())
+        kids = {d: [] for d in dirs}
+        have = set()
+        for q in pl:
+            c = q.split("/")
+            par = "."
+            for k, nm in enumerate(c):
+                if par in kids and (not kids[par] or kids[par][-1] != nm + ("/" if k < len(c) - 1 else "")):
+                    kids[par].append(nm + ("/" if k < len(c) - 1 else ""))
+                par = nm if par == "." else par + "/" + nm
+            for k in range(len(c)):
+                have.add("/".join(c[:k + 1]))
+        dt = "".join("%s\t%s\n" % (d, " ".join(kids[d])) for d in csort(dirs))
+        ct = "".join(a + "\n" for a in csort(absent) if a in have)
+        out.append("dirs " + sha1b(dt.encode("utf-8", "surrogateescape")))
+        out.append("created " + sha1b(ct.encode("utf-8", "surrogateescape")))
     return "\n".join(out)
 
 
-def rk_get(gen, k0, idm, pairs):
-    """(hit, RK_DIR)."""
+def rk_get(gen, k0, idm, pairs, paths=None):
+    """(hit, RK_DIR). paths: the tar list of the step."""
     rkd = "%s/%s" % (gen, sha1b(k0.encode("utf-8", "surrogateescape"))[:16])
     if CACHE in ("off", "check"):
         return False, rkd
@@ -247,7 +275,7 @@ def rk_get(gen, k0, idm, pairs):
         if ".tmp." in c.name or not (c / "reads.txt").is_file():
             continue
         reads = [ln for ln in (c / "reads.txt").read_text(encoding="utf-8").splitlines() if ln]
-        full = "%s\nreads\n%s" % (k0, rk_ids(idm, reads))
+        full = "%s\nreads\n%s" % (k0, rk_ids(idm, reads, paths))
         if gc_get(rkd, full, pairs):
             return True, rkd
     return False, rkd
@@ -279,8 +307,9 @@ def gt_k0(lines, himg, ahash):
     # has none), so the path list and K0 would differ. gen_gfx_tab.sh reads none of them (trace); a read would fail the step.
     paths = [p for p in rk_paths(lines, E["GT_IN"].split()) if p not in GC_EXCL and p != "3ds/include/texkey_patch.h"]
     write_lines(OUT + "/rk_gfx_tab_paths.txt", paths)
-    return "gfx_tab v5\ncmd %s\nhimg %s\nassets %s\nrk %s\npaths %s" % (
-        E["GT_CMD"], himg, ahash, rk_id(), sha1b(("".join(p + "\n" for p in paths)).encode("utf-8", "surrogateescape")))
+    # PIPE3B: no path list in K0. The trace names every file read, every folder listed (src/effects, the gconv_src.d and
+    # ntab_ent.d lists) and every failed open; the entry key holds their ids, name lists and created probes (rk_ids).
+    return "gfx_tab v7\ncmd %s\nhimg %s\nassets %s\nrk %s" % (E["GT_CMD"], himg, ahash, rk_id())
 
 
 def pt_k0(lines, idm, himg, ahash):
@@ -291,9 +320,10 @@ def pt_k0(lines, idm, himg, ahash):
     pset = set(paths)
     scan = csort(p for p in r.stdout.decode("utf-8", "surrogateescape").splitlines() if p.endswith(".c") and p in pset)
     write_lines(OUT + "/rk_pso_tab_scan.txt", scan)
-    return "pso_tab v5\ncmd %s\nhimg %s\nassets %s\nrk %s\ngfxtab %s %s\npaths %s\nscan\n%s" % (
-        E["PT_CMD"], himg, ahash, rk_id(), sha1f("3ds/src/nd_gfx_tab.c"), sha1f("3ds/src/nd_ntab_descs.c"),
-        sha1b(("".join(p + "\n" for p in paths)).encode("utf-8", "surrogateescape")), rk_ids(idm, scan))
+    # PIPE3B: no path list. The scan lines (the .c files that hold ND_PSO_DESC, with their ids) stand for the python walk of src
+    # and 3ds/src (build.sh drops those reads and folders from the trace); every other read, listing and probe is traced.
+    return "pso_tab v7\ncmd %s\nhimg %s\nassets %s\nrk %s\ngfxtab %s %s\nscan\n%s" % (
+        E["PT_CMD"], himg, ahash, rk_id(), sha1f("3ds/src/nd_gfx_tab.c"), sha1f("3ds/src/nd_ntab_descs.c"), rk_ids(idm, scan))
 
 
 def shape_key(lines, idm, himg, romsha):
@@ -426,7 +456,7 @@ def cmd_pre():
         print("gen_shapes: cache hit", file=sys.stderr)
     k0 = gt_k0(lines, ids[1][1], ahash)
     Path(OUT + "/gt_k0.txt").write_bytes(k0.encode("utf-8", "surrogateescape"))
-    hit, env["GT_RKDIR"] = rk_get("gfx_tab", k0, idm, pairs_of(E["GT_OUT"]))
+    hit, env["GT_RKDIR"] = rk_get("gfx_tab", k0, idm, pairs_of(E["GT_OUT"]), read_lines(OUT + "/rk_gfx_tab_paths.txt"))
     env["GT_MISS"] = 0 if hit else 1
     env["PT_MISS"] = 2  # unknown until gfx_tab ran
     if hit:
@@ -438,7 +468,7 @@ def cmd_pre():
 def pt_step(env, lines, idm):
     k0 = pt_k0(lines, idm, env["HIMGID"], env["AHASH"])
     Path(OUT + "/pt_k0.txt").write_bytes(k0.encode("utf-8", "surrogateescape"))
-    hit, env["PT_RKDIR"] = rk_get("pso_tab", k0, idm, [("nd_pso_tab.c", "3ds/src/nd_pso_tab.c"), ("nd_imgfx_tab.c", "3ds/src/nd_imgfx_tab.c")])
+    hit, env["PT_RKDIR"] = rk_get("pso_tab", k0, idm, [("nd_pso_tab.c", "3ds/src/nd_pso_tab.c"), ("nd_imgfx_tab.c", "3ds/src/nd_imgfx_tab.c")], read_lines(OUT + "/rk_pso_tab_paths.txt"))
     env["PT_MISS"] = 0 if hit else 1
     if hit:
         print("gen_pso_tab: cache hit", file=sys.stderr)
