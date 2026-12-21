@@ -290,6 +290,8 @@ static void song_drum(SongScan* sc, unsigned pitch) {
     else if (dOff && pitch - 72 < dCnt && dOff + 12 * (pitch - 72) + 2 <= sc->len) song_add(sc, be16(b + dOff + 12 * (pitch - 72)));
 }
 #define SS_Q 48
+/* SONGSCAN: the number of songs in the song table (debug songscan driver, pm_dbg_game.c) */
+s32 au_song_count(void) { AuGlobals* g = gSoundGlobals; return g ? g->songListLength : 0; }
 int au_song_samples(s32 songID, DspaSample* out, int max) {
     AuGlobals* g = gSoundGlobals;
     SBNFileEntry fe;

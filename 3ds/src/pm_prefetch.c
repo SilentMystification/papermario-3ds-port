@@ -167,6 +167,14 @@ static void pf_main(void* arg) {
         }
     }
 }
+/* SONGSCAN: the sample list of one song, one warn line per sample (ROM offset, bytes). Debug songscan only (pm_dbg_game.c): the log is parsed by
+ * 3ds/tools/song_samples_from_log.py. */
+void pm_song_samples_log(int song) {
+    static DspaSample buf[PF_SMP];
+    int n = au_song_samples(song, buf, PF_SMP);
+    pm_log_w("songsamp: song %d samples %d", song, n);
+    for (int k = 0; k < n; k++) pm_log_w("songsamp: song %d off %08x bytes %u", song, (unsigned)(uintptr_t)buf[k].key, (unsigned)buf[k].bytes);
+}
 static LightEvent bs_done;
 static int pf_start(void) { /* 0 when the thread cannot run (the caller does the work itself) */
     if (!pf_th) {

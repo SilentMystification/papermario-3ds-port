@@ -19,6 +19,22 @@ typedef struct {
 int rs_build(RomSeg* out, unsigned cap, const RomSeg* keep, unsigned nkeep, const uint32_t (*hot)[2], unsigned nhot,
              uint32_t alloc, uint32_t* used, uint32_t* hot_used);
 
+/* The bound of the segment count (STREAM9). Every keep piece, every hot range, and at most one split per hot range (a hot range inside a
+ * keep range cuts that range in two): nkeep + 2 * nhot. The STREAM3 boot used nkeep + nhot + 8, which refused the whole image (68 keep
+ * ranges, 73 hot ranges: 208 segments) with a false "hot set" stop. */
+unsigned rs_cap(unsigned nkeep, unsigned nhot);
+
+/* The block cache slots for one SD piece (STREAM9, moved from pm_os.c): slots double from 4 while below RS_CACHE_MAX and slots * piece
+ * is below RS_CACHE_TARGET. */
+#define RS_CACHE_MAX 64u
+#define RS_CACHE_TARGET (4u * 1024u * 1024u)
+unsigned rs_cache_slots(unsigned piece);
+
+/* The boot plan of the block (STREAM9, pure). rs_block_cap: heap - leave, 0 when leave >= heap. rs_plan: a whole image that fits with its
+ * cache is resident (returns need, *streamed 0); else *streamed 1 and the block is cap - cache (0 when cache >= cap). */
+unsigned rs_block_cap(unsigned heap, unsigned leave);
+unsigned rs_plan(unsigned cap, unsigned need, unsigned cache, int* streamed);
+
 /* Index of the segment that holds addr, or -1. */
 int rs_find(const RomSeg* segs, unsigned n, uint32_t addr);
 

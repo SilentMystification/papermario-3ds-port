@@ -13,6 +13,21 @@
   },
   "benches": [
 {
+  "name": "song_samples_scan",
+  "kind": "azahar_stream",
+  "speed": "normal",
+  "default": false,
+  "purpose": "STREAM8 SONGSCAN: plays every song of the table in turn and logs each sample list (songsamp lines, real au_song_samples). Log only.",
+  "scenario": "song_samples_scan",
+  "cap": 45,
+  "until": "songscan: done",
+  "tags": [
+    "azahar",
+    "songsamp"
+  ],
+  "gates": []
+},
+{
       "name": "bombette_mim11",
       "kind": "azahar_stream",
       "speed": "normal",

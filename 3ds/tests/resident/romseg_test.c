@@ -99,7 +99,7 @@ static void test_budget(const char* label, uint32_t alloc_kb_or_bytes, int bytes
     RomCache c;
     Walk w;
     unsigned i;
-    n = rs_build(segs, 4096u, keep, nk, pm_rom_hot, PM_ROM_HOT_N, alloc, &used, &hot_used);
+    n = rs_build(segs, rs_cap(nk, PM_ROM_HOT_N), keep, nk, pm_rom_hot, PM_ROM_HOT_N, alloc, &used, &hot_used);
     if (n < 0) {
         CHECK(hot_total() > alloc, "%s: build failed but the hot set (%u) fits the allocation (%u)", label, (unsigned)hot_total(), (unsigned)alloc);
         printf("romseg %s: hot set %u KB does not fit the allocation %u KB: PR_ERR_HOT (build refused)\n", label,
@@ -169,7 +169,7 @@ static void test_too_small(void) {
     RomSeg* segs = malloc(4096u * sizeof(RomSeg));
     uint32_t used = 0, hot_used = 0;
     unsigned nk = sizeof(pm_rom_keep) / sizeof(pm_rom_keep[0]);
-    CHECK(rs_build(segs, 4096u, keep, nk, pm_rom_hot, PM_ROM_HOT_N, KB(500), &used, &hot_used) == -1, "hot set fits 500 KB (it is %u)", (unsigned)hot_total());
+    CHECK(rs_build(segs, rs_cap(nk, PM_ROM_HOT_N), keep, nk, pm_rom_hot, PM_ROM_HOT_N, KB(500), &used, &hot_used) == -1, "hot set fits 500 KB (it is %u)", (unsigned)hot_total());
     CHECK(rs_build(segs, 2u, keep, nk, pm_rom_hot, PM_ROM_HOT_N, KB(60000), &used, &hot_used) == -1, "a too small segment array accepted");
     free(keep); free(segs);
     printf("romseg too small: hot %u bytes against 500 KB refused\n", (unsigned)hot_total());
