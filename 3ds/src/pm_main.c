@@ -245,6 +245,7 @@ void pm_crash_install(void* stack, unsigned size) {
 u64 pm_loop_tick; /* JT: the tick the main loop read in this pass (pm_gpu_end reads it, no svc call of its own) */
 unsigned pm_svc_n; /* EC2: svc tick reads, counted for the empty close count */
 unsigned pm_ticks(void) { pm_svc_n++; return (unsigned)svcGetSystemTick(); }
+unsigned pm_tick_hz(void) { return (unsigned)SYSCLOCK_ARM11; } /* LAGLOG: pm_map.c converts the ticks to ms */
 /* milliseconds since the first call (64 bit tick, the 32 bit pm_ticks wraps every 16 s) */
 unsigned pm_uptime_ms(void) {
     static u64 t0;
@@ -858,6 +859,7 @@ void pm_frame_loop(void) {
         pm_xfer_step(step_start, now); /* MAPX-1: the xfer line of a door or map change */
         if (pace_on && !last_step_skipped) { pace_wk += now - step_start; pace_wkn++; } /* PROF2-6: pacestat work time of a drawn frame */
         if (frame_ms > 50.f) { sp_n++; if (frame_ms > sp_max) sp_max = frame_ms; }
+        { extern void pm_lag_frame(float ms); pm_lag_frame(frame_ms); } /* LAGLOG: the first 30 steps after a map change */
         { /* PT15: steps per second against the retrace (steps * 60 / vblanks, 120 vblanks) and the share of steps that took 3 or more vblanks */
             unsigned vbn = C3D_FrameCounter(0);
             if (!fps_vb0) fps_vb0 = vbn;
