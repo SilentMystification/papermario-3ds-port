@@ -20,17 +20,24 @@ cd "$ROOT" || exit 2
 self="$ROOT/3ds/tests/pipeline/run.sh"
 mode=${1:-real}
 if [ "$mode" = all ]; then
+    # PIPE6: the real run and the 12 seeds run in parallel (xargs -P 13, not the cpu pool: a test grant would wait behind
+    # build jobs of class build). Each run has its own fixture (pt_T); each writes its output and rc to one file.
     rc=0
-    sh "$self" || rc=1
+    od=$(mktemp -d) || exit 2
+    export self od
+    { echo real; for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do echo "${s%%:*}"; done; } \
+        | xargs -P 13 -I{} sh -c 'if [ "$1" = real ]; then sh "$self" > "$od/$1.out" 2>&1; else sh "$self" seed "$1" > "$od/$1.out" 2>&1; fi; echo $? > "$od/$1.rc"' _ {}
+    r=$(cat "$od/real.rc" 2>/dev/null); if [ "$r" = 0 ]; then echo "pipeline e2e real run: ok"; else echo "pipeline e2e real run: rc ${r:-none}"; tail -n 6 "$od/real.out"; rc=1; fi
     for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
         n=${s%%:*}; st=${s#*:}
-        out=$(sh "$self" seed "$n" 2>&1); r=$?
-        if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
+        out=$(cat "$od/$n.out" 2>/dev/null); r=$(cat "$od/$n.rc" 2>/dev/null)
+        if [ "$r" -ne 0 ] 2>/dev/null && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
             echo "seed $n: caught at stage $st"
         else
-            echo "seed $n: NOT caught at stage $st (rc $r)"; printf '%s\n' "$out" | tail -n 6; rc=1
+            echo "seed $n: NOT caught at stage $st (rc ${r:-none})"; printf '%s\n' "$out" | tail -n 6; rc=1
         fi
     done
+    rm -rf "$od"
     echo "pipeline e2e all: rc $rc"
     exit $rc
 fi
@@ -39,7 +46,7 @@ if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|no
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
 
 CUR=setup
-stage() { CUR=$1; }
+stage() { CUR=$1; [ -n "${PT_TIMES:-}" ] && echo "$(date +%s.%N) $1" >> "$PT_TIMES"; }
 ok() { echo "stage $CUR: ok"; }
 die() { echo "PIPELINE FAIL stage $CUR: $*"; exit 1; }
 
@@ -67,7 +74,8 @@ exec sh 3ds/tools/post_merge.sh "$@"
 STUB
 export WT_GC="$pt_T/wt_gc_stub.sh" POSTMERGE_BG="$pt_T/pm_queue_stub.sh" BASE_ADOPT="true"
 
-rm -rf /tmp/pipetest_shared_postmerge
+# the fixed /tmp folder is only the sharedtmp seed's (PIPE6: other runs of the parallel all mode must not remove it)
+[ "$seed" = sharedtmp ] && rm -rf /tmp/pipetest_shared_postmerge
 stage setup
 pt_kit_repo "$pt_T/kitsrc" kit1 >/dev/null || die "fixture: kit repo"
 M="$pt_T/main"
