@@ -81,6 +81,11 @@ static int pm_mc_node(s32 a, s32 m) {
     if (m < 0 || m >= count) return -1;
     return pm_join_node[first + m];
 }
+/* BUDGET7: 1 when the store holds the graph node of gAreas (a, m) */
+static int pm_mc_held_map(s32 a, s32 m) {
+    const int nd = pm_mc_node(a, m);
+    return pm_mc && nd >= 0 && mc_held(pm_mc, (uint16_t)nd);
+}
 /* graph node to its gAreas (area, map) (the first entry that names it) */
 static int pm_mc_area_map(unsigned node, s32* a_out, s32* m_out) {
     s32 a, j;
@@ -276,11 +281,14 @@ void decode_yay0(void* src, void* dst) {
     if (shp) { extern char wMapShapeName[]; memcpy(pm_shape_name, src == last_asset_src ? last_asset_name : wMapShapeName, sizeof pm_shape_name); } /* SEAMFIX: the seamfix log line names the shape (world.c calls its own load_asset_by_name, not the wrap) */
     { /* MAPX-4: the core-1 prefetch loaded this asset (same name and size) at the start of the map change: its bytes, else the load here */
         extern int pm_prefetch_take(const void* src, void* dst, unsigned dec, const char* nds);
-        const int pre = pm_prefetch_take(s, dst, dec, shp ? pm_shape_name : NULL);
-        if (pre) pm_xf.yay_pre++;
-        else if (shp) { if (!shape_load_romfs(dst, dec, pm_shape_name, (u32)(unsigned long)dst)) pm_log_evt("shape load fail %s", pm_shape_name); } /* MAPROMFS: no Yay0 decode of a shape */
-        else if (mch && mc_hit_fill(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec)) mc_filled = 1; /* BUDGET6: the held copy (pre-swap bytes) replaces the decode; the effects below run as before */
-        else if (!yay0_decode(s, bound, dst, dec)) return;
+        /* BUDGET7: the store is checked first. A prefetch that holds this hit would otherwise win and the store would never be read. */
+        if (mch && mc_hit_fill(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec)) mc_filled = 1; /* BUDGET6: the held copy (pre-swap bytes) replaces the decode; the effects below run as before */
+        else {
+            const int pre = pm_prefetch_take(s, dst, dec, shp ? pm_shape_name : NULL);
+            if (pre) pm_xf.yay_pre++;
+            else if (shp) { if (!shape_load_romfs(dst, dec, pm_shape_name, (u32)(unsigned long)dst)) pm_log_evt("shape load fail %s", pm_shape_name); } /* MAPROMFS: no Yay0 decode of a shape */
+            else if (!yay0_decode(s, bound, dst, dec)) return;
+        }
     }
     if (mch && !mc_filled) mc_hit_keep(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec); /* BUDGET6: pre-swap bytes (decoded or prefetched) kept for the next load of this map */
     if (mch) { if (mc_filled) mc_n_hit++; else mc_n_miss++; } /* BUDGET7: counted per load in pm_mc_log */
@@ -466,6 +474,7 @@ static void map_prefetch(void) {
     snprintf(hn, sizeof hn, "%s_hit", gAreas[a].maps[m].id);
     for (int i = 0; i < 2; i++) {
         u32 off, cl, dl;
+        if (i == 1 && pm_mc_held_map(a, m)) continue; /* BUDGET7: the store holds this hit: no prefetch decode of it */
         if (!find_asset(i ? hn : sn, &off, &cl, &dl)) continue;
         src[i] = pm_rom_ptr(off, cl);
         dec[i] = dl; clen[i] = cl;
