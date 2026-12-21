@@ -13,6 +13,7 @@
 #include "pm_port.h"
 #include "pm_qtm.h"
 #include "pm_fpsmode.h"
+#include "pm_pace.h"
 #include "pm_thread.h"
 #include "pm_crash_page.h"
 #include "pm_devtext.h" /* DEVSTATE */
@@ -445,7 +446,10 @@ static int fs1_off, fs1_on_log;
 void pm_fskip_set(int on) { fs1_off = !on || pm_debug_has("fs1off"); } /* options panel row 9: takes effect at the next step */
 /* PC01: vblanks per game step. 2 = 30 fps. A later 60 fps option (F06) changes only this value. Needs more work
  * than a changed number for 1: FrameBegin(SYNCDRAW) then has to stop waiting for the vblank (not done, not in scope). */
-#define PM_VBLANKS_PER_STEP 2
+#define PM_VBLANKS_PER_STEP pm_step_gap
+/* R2d: vblanks from this game step to the next (pm_pace.h). 2 at 30 steps a second (the US schedule, gap 2 on every step). A 25 steps a second
+ * setting (game_fps, PAL) gives gaps of 2 and 3 with mean 2.4. pm_frame_loop sets it once per step. */
+static unsigned pm_step_gap = 2;
 unsigned pm_pace_drawn; /* PT24: all steps with a draw since the start (the pace line prints the difference) */
 static u64 pace_wk; static unsigned pace_wkn; /* PROF2-6: work ticks (step start to frame end, no idle) and count of the drawn frames since the last pace line */
 static void pace_stat(u64 now, u64 hz, unsigned frame) {
@@ -598,6 +602,11 @@ static void kc_census(void) {
 int pm_demo_state(void); /* MOVETEST: src/state_demo.c */
 /* CORE2C-3: the serial mode: the timers and census that read one stack or table from both sides, and det. */
 static int lp_serial(void) { return pm_det_on() || pm_ph_on || pm_ph_cen || pm_fs_on || pm_dcs_on; }
+/* R2d: the next gap. A changed game_fps (options row) restarts the schedule at the new rate. */
+static unsigned pace_next_gap(PmPace* p) {
+    if (p->step_hz != (unsigned)pm_opt.game_fps) pm_pace_init(p, 60, (unsigned)pm_opt.game_fps);
+    return pm_pace_gap(p);
+}
 void pm_frame_loop(void) {
     unsigned frame = 0;
     pm_uptime_ms(); /* start the clock */
@@ -616,6 +625,8 @@ void pm_frame_loop(void) {
     u64 step_start = 0;
     unsigned step_vb = 0; /* vblank counter when the last drawn iteration got past FrameBegin */
     int step_vb_ok = 0;
+    PmPace step_pace; pm_pace_init(&step_pace, 60, (unsigned)pm_opt.game_fps); /* R2d: the step schedule on the 60 Hz panel counter */
+    pm_step_gap = pm_pace_gap(&step_pace);
     int menu_frozen = 0; /* MN1: the Select menu is open and the game is paused */
     int fa_state = 0; /* FADV: 0 off, 1 hold (no game step, no draw, the picture stays), 2 step (one game step runs, then 1 again) */
     extern int pm_fa_get(void); extern int pm_pad_take_step(void);
@@ -777,6 +788,7 @@ void pm_frame_loop(void) {
             fs1_skipped++;
             det_iv = step_vb_ok ? C3D_FrameCounter(0) - step_vb : 0u; /* DET: the vblanks of a skipped step */
             step_vb += PM_VBLANKS_PER_STEP; /* the skipped step used its share of the schedule */
+            pm_step_gap = pace_next_gap(&step_pace);
             PM_WD_PHASE(5);
             pm_lg_hand(&lc, lp_serial());
             pm_lg_show(); /* the step before, when it drew */
@@ -798,6 +810,7 @@ void pm_frame_loop(void) {
             det_iv = step_vb_ok ? vb - step_vb : 0u; /* DET */
             step_vb = vb;
             step_vb_ok = 1;
+            pm_step_gap = pace_next_gap(&step_pace); /* R2d: the gap to the next step */
         }
         PM_WD_PHASE(5);
         hm_post = hm_end ? (unsigned)svcGetSystemTick() - hm_end : 0u;

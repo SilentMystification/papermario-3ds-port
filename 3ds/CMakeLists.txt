@@ -541,6 +541,9 @@ target_link_libraries(pm_3ds pm_shader4_lib pm_shader5_lib citro3d ctru m)
 # HC4f2: build.sh gen_shapes fills /out/romfs/shape. LINKFAST: build.sh copies it into the build volume (/work/romfs, checked by
 # romfs.sha1): 3dsxtool reads it in 0.6 s there, 4.5 s from the C:\ bind mount (FACT oracle FASTLOOP).
 ctr_create_3dsx(pm_3ds SMDH "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" ROMFS /work/romfs)
+# R2: the footer key of the decomp version (build.sh PM_REGION_KEY from region_key.sh; default US). PM_REGION_STR is the header default.
+set(PM_REGION_KEY "US" CACHE STRING "footer region key of the build: US, PAL, JP or CN")
+add_compile_definitions(PM_REGION_STR="${PM_REGION_KEY}")
 # CONCOL: the build number comes from build.sh (-DPM_BUILD_NUM). It is not part of the title names.
 if(NOT PM_BUILD_NUM)
     set(PM_BUILD_NUM "dev")
