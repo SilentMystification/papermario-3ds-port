@@ -59,7 +59,7 @@ pm_one() { # <commit> <cold> <shots>: one check in the worktree $W; prints its o
 }
 
 pm_drain() {
-    while j=$(ls "$Q"/*.job 2>/dev/null | sort | head -n 1); [ -n "$j" ]; do
+    while sh "$(dirname "$SELF")/pm_queue_collapse.sh" "$Q" >> build3ds/out/postmerge_runner.txt 2>&1 && j=$(ls "$Q"/*.job 2>/dev/null | sort | head -n 1); [ -n "$j" ]; do
         touch "$LK/pid"
         c=$(cut -d' ' -f1 "$j"); full=$(cut -s -d' ' -f2 "$j")
         s=$(git rev-parse --short "$c")
@@ -102,6 +102,7 @@ pm_queue() { # [full] <commit>
     c=$(git rev-parse --verify -q "$2^{commit}") || { echo "postmerge: unknown commit $2" >&2; return 2; }
     mkdir -p "$Q"
     printf '%s %s\n' "$c" "$1" > "$Q/.tmp.$$" && mv -f "$Q/.tmp.$$" "$Q/$(date +%s%N).job" || return 2
+    sh "$(dirname "$SELF")/pm_queue_collapse.sh" "$Q" >> build3ds/out/postmerge_runner.txt 2>&1 # QCOLLAPSE: only the newest queued commit stays
     rm -f "build3ds/out/post_merge_$(git rev-parse --short "$c").done"
     nohup nice -n 19 ionice -c 3 sh "$SELF" --run >> build3ds/out/postmerge_runner.txt 2>&1 < /dev/null &
     echo "postmerge: queued $(git rev-parse --short "$c"), $(ls "$Q"/*.job 2>/dev/null | wc -l | tr -d ' ') in the queue; log build3ds/out/postmerge_runner.txt"
