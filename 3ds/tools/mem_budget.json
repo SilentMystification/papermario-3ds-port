@@ -27,7 +27,7 @@
   },
   "devices": {
     "o3ds_xl": {
-      "desc": "O3DS XL 192.168.1.131, Homebrew Launcher started through Download Play (applet mode, APPLICATION region 64 MB)",
+      "desc": "O3DS XL 192.168.1.131, CIA build (user word FACT: 64 MB). The boot lines below are CIA measurements.",
       "commit_kb": {
         "value": 65536,
         "kind": "measured",
@@ -44,6 +44,13 @@
         "src": "O3DS XL boot line, build of main 82ebfebfe (2026-11-08): mem boot: region 65536KB commit 65536KB image 21652KB static 21644KB heap 29548KB cap 26090KB margin 342KB."
       },
       "replace_with": "each later console boot line 'mem boot:' checks these values; update them if the line differs"
+    },
+    "o3ds_xl_3dsx": {
+      "desc": "O3DS XL, 3dsx build (Homebrew) (user word FACT: 48 MB). No boot line is measured yet: the values are the user word and the CIA loader cost (OPEN).",
+      "commit_kb": {"value": 49152, "kind": "user", "src": "user word FACT: 3dsx (Homebrew) run has 48 MB"},
+      "loader_kb": {"value": 8, "kind": "assumed", "src": "OPEN: CIA loader cost (o3ds_xl boot line), no 3dsx boot line yet"},
+      "region_kb": {"value": 49152, "kind": "user", "src": "user word FACT: 3dsx (Homebrew) run has 48 MB"},
+      "replace_with": "the first 3dsx console boot line 'mem boot:' replaces the values (kind measured)"
     }
   }
 }

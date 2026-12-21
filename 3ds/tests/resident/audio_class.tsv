@@ -1,0 +1,13 @@
+# BUDGET3 audio residency classes. Columns: class, group, loader (file:function:line), when (FACT from code read; OPEN = not checked).
+# class hot: loaded once at boot and read for the whole run. class cold: loaded only when its trigger runs.
+# bytes: OPEN for every row (no ROM byte join; see residency_census.py OPEN line).
+hot	boot_init	src/audio/core/engine.c:au_engine_init:225 (au_load_INIT, SBN_ROM_OFFSET)	boot: au_engine_init, called once from src/audio/core/system.c:100
+hot	boot_bk_headers	src/audio/load_banks.c:au_load_BK_headers:4 (au_load_BK_to_bank per init-list entry)	boot: engine.c:248, every bank in bkFileList of the init list
+hot	boot_sef	src/audio/core/engine.c:au_engine_init:249 (dataSEF) and src/audio/sfx_player.c:au_sfx_load_groups_from_SEF:571	boot: engine.c:249-254, sound effect groups
+hot	boot_per	src/audio/core/engine.c:au_engine_init:255 (au_load_PER)	boot: percussion set, engine.c:255
+hot	boot_prg	src/audio/core/engine.c:au_engine_init:258 (au_load_PRG)	boot: program set, engine.c:258
+cold	song_files	src/audio/core/engine.c:au_load_song_files:695 (BGM file and its BK banks, engine.c:718-741)	per song start: snd_interface.c:snd_song_load:447 calls it at line 454
+cold	song_reload	src/audio/core/engine.c:au_reload_song_files:756 (engine.c:768-783)	on resume of a suspended song: bgm_player.c:au_bgm_process_resume:395 calls it at line 416
+cold	ambient_mseq	src/audio/core/engine.c:au_get_snapshot_by_index:795 (SBN_EXTRA_LOOKUP MSEQ and BK, engine.c:802-860)	per ambient sound id, when the ambient sound starts
+cold	aux_bank	src/audio/core/engine.c:au_syn_begin_audio_frame:1328 (au_load_BK_to_bank into auxBanks, engine.c:1338)	per audio frame on request for an aux bank index
+cold	sample_data	src/audio/core/dsp_voice.c:au_song_samples:293 and 3ds/src/pm_dspaud.c cache (3ds/src/pm_dspaud.c:87-210, budget 1536 KB)	on the first voice of a sample (decode from ROM into the DSP cache), or by the battle song pre-decode (pm_prefetch.c:pm_prefetch_song)
