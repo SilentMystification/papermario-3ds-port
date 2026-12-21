@@ -17,6 +17,8 @@ unsigned pm_reserve_floor_bytes(void); /* BUDGET3: pm_mem.c */
 #include "rom_remap.h"
 #include "pm_romload.h"
 #include "pm_romcache.h"
+#include "pm_romseg.h"
+#include "rom_hot.h"
 #include <3ds/synchronization.h>
 #include "pm_region.h"
 #include "pm_romfind.h"
@@ -50,17 +52,23 @@ static int rom_tried;
 static const char* rom_used = "papermario.z64"; /* ASSETS11: the ROM path this boot opened (the auto-found name too) */
 const char* pm_rom_path(void) { return rom_used; }
 static int rom_remap; /* 1: rom_bytes is the packed image (pm_rom_keep), 0: full image */
-/* STREAM2: the resident part of the packed image is rom_res bytes (a prefix of the packed layout). The keep ranges past it stream:
- * a read copies the bytes from the block cache (rc, pm_romcache.c; slots of one SD piece), which reads the ROM file at the ROM
- * address. rc_on 0: everything is resident (rom_res == the image size), no cache. */
-static u32 rom_res;
+/* STREAM3: the block holds the resident segments (pm_romseg.c): the hot ROM ranges (rom_hot.h) and the keep ranges in ROM order up to
+ * the allocation. A byte outside every segment streams: the block cache (rc, pm_romcache.c) fills its slots from the block and the file. */
+static RomSeg* rom_segs;
+static unsigned rom_nseg;
 static RomCache rc;
 static int rc_on;
 static u8* rc_mem;
 #define RC_ASSET_TABLE 0x1E40020u /* ASSET_TABLE_START (below) */
 static LightLock rc_lock; /* the cache is read by the game thread and the audio thread */
 #define RC_TARGET_BYTES (4u * 1024u * 1024u) /* cache size target: slots of one piece, 4 to 64 slots */
-static int rc_reader(void* ctx, u32 addr, u8* out, u32 n) { (void)ctx; return pm_rs_file_read(addr, out, n); }
+static int rc_sd(void* ctx, u32 addr, u8* out, u32 n) { (void)ctx; return pm_rs_file_read(addr, out, n); }
+/* a cache slot fill: resident bytes from the block (after the loader has them), the rest from the file */
+static int rc_reader(void* ctx, u32 addr, u8* out, u32 n) {
+    (void)ctx;
+    pm_rs_need(addr, n);
+    return rs_read_mixed(rom_segs, rom_nseg, rom_bytes, addr, out, n, rc_sd, NULL) == 0 ? (int)n : -1;
+}
 static int rc_read_stream(u32 addr, void* out, u32 n) {
     int r;
     LightLock_Lock(&rc_lock);
@@ -68,17 +76,15 @@ static int rc_read_stream(u32 addr, void* out, u32 n) {
     LightLock_Unlock(&rc_lock);
     return r;
 }
-/* STREAM2: pin the asset table in the cache (find_asset reads it on every map load: a pinned slot never reads the SD again). */
-static void rc_pin_table(void) {
-    u8 hb[0x18];
-    u32 bytes, a, piece = rc.slot_bytes;
-    if (rc_read_stream(RC_ASSET_TABLE, hb, sizeof hb) != 0) return;
-    bytes = ((u32)hb[0x10] << 24) | ((u32)hb[0x11] << 16) | ((u32)hb[0x12] << 8) | hb[0x13];
-    if (bytes < sizeof hb || bytes > 0x20000u) return;
-    LightLock_Lock(&rc_lock);
-    for (a = RC_ASSET_TABLE & ~(piece - 1u); a < RC_ASSET_TABLE + bytes; a += piece)
-        if (rc_pin(&rc, a) != 0) { pm_log_w("rom cache: asset table slot %08x not pinned", (unsigned)a); break; }
-    LightLock_Unlock(&rc_lock);
+/* STREAM3: an identity segment table of the packed image (the block is the packed image): the keep ranges, off = packed offset. */
+static int rom_identity_segs(void) {
+    unsigned k, nk = sizeof(pm_rom_keep) / sizeof(pm_rom_keep[0]);
+    RomSeg* sg = (RomSeg*)malloc(nk * sizeof(RomSeg));
+    if (!sg) return 0;
+    for (k = 0; k < nk; k++) { sg[k].start = pm_rom_keep[k].start; sg[k].len = pm_rom_keep[k].len; sg[k].off = pm_rom_keep[k].packed_off; }
+    rom_segs = sg;
+    rom_nseg = nk;
+    return 1;
 }
 
 /* V26: the N64 counts from the reset, so the game's gRandSeed += osGetCount() (main.c) starts the same on every boot and the demo scenes
@@ -371,8 +377,30 @@ int pm_rom_init(void) {
     char nomem[320];
     snprintf(nomem, sizeof(nomem), "Not enough memory for the ROM: need %u MB, free %u MB", (need + 0xFFFFFu) >> 20, cap >> 20);
     if (alloc == 0 || alloc > cap) { low_mem_hint(nomem, sizeof(nomem), memforce); return rom_fail(f, nomem); }
-    u8* block = (u8*)memalign(16, (size_t)alloc);
-    if (!block) { low_mem_hint(nomem, sizeof(nomem), memforce); return rom_fail(f, nomem); }
+    /* STREAM3: the resident segments (hot first, then the keep ranges in ROM order) fill the block; a hot set that does not fit stops the game */
+    RomSeg* segs = NULL;
+    unsigned nsegs = 0;
+    u32 used = alloc, hot_used = 0;
+    if (!pk) {
+        unsigned nkseg = can_pack ? (unsigned)(sizeof(pm_rom_keep) / sizeof(pm_rom_keep[0])) : 1u;
+        RomSeg* kseg = (RomSeg*)malloc(nkseg * sizeof(RomSeg));
+        unsigned cap_s = nkseg + PM_ROM_HOT_N + 8u;
+        segs = (RomSeg*)malloc(cap_s * sizeof(RomSeg));
+        int ns = -1;
+        if (kseg && segs) {
+            if (can_pack) {
+                for (unsigned k = 0; k < nkseg; k++) { kseg[k].start = pm_rom_keep[k].start; kseg[k].len = pm_rom_keep[k].len; kseg[k].off = 0; }
+            } else {
+                kseg[0].start = 0; kseg[0].len = (u32)sz; kseg[0].off = 0;
+            }
+            ns = rs_build(segs, cap_s, kseg, nkseg, (const uint32_t (*)[2])pm_rom_hot, PM_ROM_HOT_N, alloc, &used, &hot_used);
+        }
+        free(kseg);
+        if (ns < 0) { free(segs); low_mem_hint(nomem, sizeof(nomem), memforce); return rom_fail(f, "Not enough memory for the hot ROM data (the hot set is larger than the budget)."); }
+        nsegs = (unsigned)ns;
+    }
+    u8* block = (u8*)memalign(16, (size_t)(pk ? alloc : used));
+    if (!block) { free(segs); low_mem_hint(nomem, sizeof(nomem), memforce); return rom_fail(f, nomem); }
     if (pk) {
         /* S3: the packed image from romfs:/rom.pak is read whole, no SD stream. Readers see pm_rs_all = 1 (the image is complete). */
         size_t got = fread(block, 1, need, f);
@@ -381,7 +409,7 @@ int pm_rom_init(void) {
         rom_size = PM_ROM_FULL;
         rom_remap = 1;
         rom_bytes = block;
-        rom_res = need;
+        if (!rom_identity_segs()) { free(block); return rom_fail(NULL, "No memory for the ROM segments."); }
         __atomic_store_n(&pm_rs_all, 1, __ATOMIC_RELEASE);
         pm_boot_mark(PMB_ROM_READ, need);
         pm_log_w("rom resident %uKB of %uKB (packed, rom.pak)", need >> 10, (unsigned)(PM_ROM_FULL >> 10));
@@ -392,7 +420,9 @@ int pm_rom_init(void) {
     _Static_assert(sizeof(PmRsSeg) == sizeof(pm_rom_keep[0]), "PmRsSeg is PmRomSeg");
     rom_size = (u32)sz;
     rom_remap = can_pack;
-    rom_res = streamed ? resident : need;
+    rom_segs = segs;
+    rom_nseg = nsegs;
+    rom_bytes = block;
     if (streamed) {
         rc_mem = (u8*)malloc(cache_bytes);
         if (!rc_mem || rc_init(&rc, rc_mem, piece, nslots, rom_size, rc_reader, NULL) != 0) {
@@ -402,16 +432,14 @@ int pm_rom_init(void) {
         LightLock_Init(&rc_lock);
         rc_on = 1;
     }
-    if (!pm_rom_stream_start(path, block, rom_size, can_pack ? (const PmRsSeg*)pm_rom_keep : NULL,
-                             can_pack ? (unsigned)(sizeof(pm_rom_keep) / sizeof(pm_rom_keep[0])) : 0u, rom_res)) {
+    if (!pm_rom_stream_start(path, block, rom_size, (const PmRsSeg*)rom_segs, rom_nseg, 0xFFFFFFFFu)) {
         free(block);
         return rom_fail(NULL, "Cannot read the ROM. Check the SD card.");
     }
-    rom_bytes = block;
-    if (rc_on) rc_pin_table();
-    pm_boot_mark(PMB_ROM_READ, alloc); /* BOOT-1: the stream started */
-    pm_log_w("rom resident %uKB of %uKB%s, cap %uKB, margin %uKB, streamed %uKB, cache %uKB (%u slots of %uKB)", alloc >> 10, rom_size >> 10,
-             can_pack ? " (packed)" : "", cap >> 10, (cap - alloc) >> 10, (need - alloc) >> 10, cache_bytes >> 10, nslots, piece >> 10);
+    pm_boot_mark(PMB_ROM_READ, used); /* BOOT-1: the stream started */
+    pm_log_w("rom resident %uKB of %uKB%s, cap %uKB, margin %uKB, streamed %uKB, hot %uKB in %u segments, cache %uKB (%u slots of %uKB)",
+             used >> 10, rom_size >> 10, can_pack ? " (packed)" : "", cap >> 10, (cap - used) >> 10, (need - used) >> 10, hot_used >> 10,
+             nsegs, cache_bytes >> 10, nslots, piece >> 10);
     pm_log_w("rom mode: RAM resident %.2f MB", (float)need / 1048576.f);
     pm_log_d("ram n64 4MB, rom %uMB, port %uMB", (need + 0xFFFFF) >> 20, pm_linear_bytes() >> 20);
     return 1;
@@ -520,31 +548,22 @@ static void pi_read_raw(u32 rom_addr, void* buf, u32 size) {
         if (dropped && !pm_debug_has("romfull")) {
             memset(out, 0, n);
         } else if (rom_bytes) {
-            u32 off = addr;
-            int in_keep = 0;
-            if (rom_remap && pm_rom_sorted) {
-                int k = rom_keep_find(addr);
-                if (k >= 0) {
-                    in_keep = 1;
-                    off = pm_rom_keep[k].packed_off + (addr - pm_rom_keep[k].start);
-                    if (n > pm_rom_keep[k].start + pm_rom_keep[k].len - addr) n = pm_rom_keep[k].start + pm_rom_keep[k].len - addr;
+            int si = rs_find(rom_segs, rom_nseg, addr);
+            if (si >= 0) {
+                /* a resident segment: the block (the file before the loader has it) */
+                u32 off = rom_segs[si].off + (addr - rom_segs[si].start);
+                if (n > rom_segs[si].start + rom_segs[si].len - addr) n = rom_segs[si].start + rom_segs[si].len - addr;
+                if (__builtin_expect(!__atomic_load_n(&pm_rs_all, __ATOMIC_ACQUIRE), 0) && pm_rs_read_direct(addr, out, n)) {
+                    /* BOOT: the stream has not reached these bytes: read from the file, exact size */
+                } else {
+                    pm_rs_need(addr, n); /* BOOT: the chunks of these bytes are in RAM */
+                    memcpy(out, rom_bytes + off, n);
                 }
-            } else if (rom_remap) {
-                for (unsigned i = 0; i < sizeof(pm_rom_keep) / sizeof(pm_rom_keep[0]); i++)
-                    if (addr >= pm_rom_keep[i].start && addr < pm_rom_keep[i].start + pm_rom_keep[i].len) {
-                        in_keep = 1;
-                        off = pm_rom_keep[i].packed_off + (addr - pm_rom_keep[i].start);
-                        if (n > pm_rom_keep[i].start + pm_rom_keep[i].len - addr) n = pm_rom_keep[i].start + pm_rom_keep[i].len - addr;
-                    }
-            }
-            if (in_keep && off + n > rom_res) {
-                /* STREAM2: a streamed part of the packed image: the block cache reads the ROM file (the same bytes) */
-                if (!rc_on || rc_read_stream(addr, out, n) != 0) { pm_log_e("rom cache: read %08x n %u failed", addr, n); memset(out, 0, n); }
-            } else if (__builtin_expect(!__atomic_load_n(&pm_rs_all, __ATOMIC_ACQUIRE), 0) && pm_rs_read_direct(addr, out, n)) {
-                /* BOOT: the stream has not reached these bytes: read from the file, exact size */
             } else {
-                pm_rs_need(addr, n); /* BOOT: the chunks of these bytes are in RAM */
-                memcpy(out, rom_bytes + off, n);
+                /* streamed: up to the next resident segment, through the block cache */
+                u32 nx = rs_next(rom_segs, rom_nseg, addr);
+                if (n > nx - addr) n = nx - addr;
+                if (!rc_on || rc_read_stream(addr, out, n) != 0) { pm_log_e("rom cache: read %08x n %u failed", addr, n); memset(out, 0, n); }
             }
         } else {
             memset(out, 0, n); /* no resident ROM: pm_rom_init stopped the game */
@@ -573,15 +592,11 @@ const unsigned char* pm_rom_ptr(unsigned addr, unsigned len) {
     if (__builtin_expect(ro_on, 0)) ro_touch(addr, len);
     for (unsigned i = 0; i < sizeof(pm_rom_drop) / sizeof(pm_rom_drop[0]); i++)
         if (addr < pm_rom_drop[i].end && addr + len > pm_rom_drop[i].start) return NULL;
-    if (!rom_remap) { if (addr + len > rom_res) return NULL; pm_rs_need(addr, len); return rom_bytes + addr; }
-    for (unsigned i = 0; i < sizeof(pm_rom_keep) / sizeof(pm_rom_keep[0]); i++)
-        if (addr >= pm_rom_keep[i].start && addr + len <= pm_rom_keep[i].start + pm_rom_keep[i].len) {
-            u32 off = pm_rom_keep[i].packed_off + (addr - pm_rom_keep[i].start);
-            if (off + len > rom_res) return NULL; /* STREAM2: streamed: no pointer, the caller copies (pi_read_raw) or skips */
-            pm_rs_need(addr, len); /* BOOT: the chunks of these bytes are in RAM */
-            return rom_bytes + off;
-        }
-    return NULL;
+    /* STREAM3: a pointer only into one resident segment; a range that streams (or straddles) gives NULL, the caller copies or skips */
+    int si = rs_find(rom_segs, rom_nseg, addr);
+    if (si < 0 || addr + len > rom_segs[si].start + rom_segs[si].len) return NULL;
+    pm_rs_need(addr, len); /* BOOT: the chunks of these bytes are in RAM */
+    return rom_bytes + rom_segs[si].off + (addr - rom_segs[si].start);
 }
 
 /* The map asset table (28-byte entries, see AssetHeader in src/world/world.c) is read by the real load_asset_by_name and
