@@ -62,3 +62,7 @@ The pipeline must refuse to get slower or more fragile, in code, not by promise.
 3. Layer guard in code: 3ds/tools/pipe_layers.py counts the pipeline components (named layers, caches, audits, pools) from one tracked list 3ds/logs/pipe_layers.txt; a commit that adds a layer must add its line with owner, purpose and the test that proves it; a layer with no test, or a cache with no cachecheck, fails the gate. The list is the map of the system.
 4. Health line: pipe_budget.py --status prints one line (gate seconds, load, queue, FAIL file, waiter OK) that the orchestrator runs on every wake and the status.json carries.
 Host tests for each rule: a seeded slow stage must give OVER; a seeded fixture missing a tool script must fail; a layer without a test must fail.
+
+## Parallel work is a requirement (owner order)
+
+Parallel agents (up to the cap of 3 working at once, more waiting on their own jobs) worked before and must work now. Acceptance 8: with 3 agents each running their own build and affected tests, every gate keeps its budget (fast gate under 180 s, core wait under 30 s). The pipeline absorbs the parallel load by design: priority for builds, affected-only tests, shared caches. It never asks agents to stop working.
