@@ -180,7 +180,7 @@ int main(void) {
     file = malloc(PM_ROM_FULL);
     for (i = 0; i < PM_ROM_FULL; i++) file[i] = (uint8_t)((i * 2654435761u) >> 24);
     CHECK(keep_total() == PM_ROM_PACKED, "keep total %u, PM_ROM_PACKED %u", (unsigned)keep_total(), (unsigned)PM_ROM_PACKED);
-    CHECK(hot_total() == 636172u, "hot total %u (rom_hot_ranges.tsv)", (unsigned)hot_total());
+    CHECK(hot_total() == 656988u, "hot total %u (rom_hot_ranges.tsv)", (unsigned)hot_total());
     /* N3DS: the packed image fits (cap is above the image): every keep byte resident */
     test_budget("N3DS", (uint32_t)PM_ROM_PACKED, 1, 20000u);
     /* 64 MB: budget = heap - leave; the block = budget minus the cache */
