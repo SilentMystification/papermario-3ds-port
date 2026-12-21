@@ -306,9 +306,14 @@ void pm_options_flip(int row) {
         pm_opt.wide = pm_opt.wide == 0 ? 2 : pm_opt.wide == 2 ? 1 : 0;
         changed = 1;
         pm_wide_cfg = pm_opt.wide == 1 || pm_debug_has("wide");
-        pm_wide = pm_wide_cfg; /* MENUGEN part 3: live; game_modes.c keeps the 4:3 modes at the next mode change */
         pm_stretch_cfg = pm_opt.wide == 2;
-        pm_stretch = pm_stretch_cfg && !pm_wide; /* Native 0/0, Fullscreen 0/1, Widescreen 1/0 */
+        { /* FSFRONT: live, with the flags of the current mode (front modes stay Fullscreen; pm_aspect_for_mode, game_modes.c) */
+            extern void pm_aspect_for_mode(short mode, int* wide, int* stretch);
+            extern short get_game_mode(void);
+            int w_, s_;
+            pm_aspect_for_mode(get_game_mode(), &w_, &s_);
+            pm_wide = w_; pm_stretch = s_;
+        }
         pm_wout = pm_wide || pm_stretch;
         pm_log("options: live row 1 value %d (%s)", pm_opt.wide, res_name());
         return;

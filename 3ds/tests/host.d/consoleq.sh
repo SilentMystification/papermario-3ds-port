@@ -14,6 +14,8 @@ bad=$(python3 "$C" parse "$T/seed.log"); rc=$?
 case "$bad" in *"until=0"*) ;; *) echo "consoleq: seeded fault gave wrong line: $bad"; exit 1;; esac
 python3 "$C" manifest --scenario mim01_ring_det --out "$T/m.json" >/dev/null || { echo "consoleq: manifest failed"; exit 1; }
 python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['entries'][0]; assert e['timeout_s']==90 and e['collect']==[] and e['until'].startswith('shot'), e" "$T/m.json" || { echo "consoleq: manifest fields wrong"; exit 1; }
+# CONSOLEQ1E: the manifest switches carry logstat and phase (the logstat and PG0 lines), each once, and the scenario words stay.
+python3 -c "import json,sys; sw=json.load(open(sys.argv[1]))['entries'][0]['switches'].split(); assert all(sw.count(w)==1 for w in ('logstat','phase','loglevel=debug')), sw" "$T/m.json" || { echo "consoleq: manifest switches lack logstat or phase, or repeat one"; exit 1; }
 # the manifest keys are the kit's queue schema: devupdate.py line 637 QUEUE_FIELDS (copied here: the host container has no libs/ctr-devkit).
 python3 -c "
 import json, sys

@@ -1,4 +1,5 @@
 #!/bin/sh
+sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin || exit 0  # GAMELOCAL: skipped (not run) when the local game file is missing
 # NPSO2D: the pso table lookup (nd_psolk.c, nd_pso_find, nd_pso_in_eq, nd_pso_fix) against nd_comb_core (the old path) on the ndref states
 # and the table of 3ds/tests/pso. The seeded fault (nd_pso_fix not applied) runs first and must report bad above 0; the real run must report
 # bad 0 with entries above 0.

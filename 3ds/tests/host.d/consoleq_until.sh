@@ -38,4 +38,42 @@ case "$bad" in until=0*) ;; *) echo "consoleq_until: seeded fault gave: $bad"; e
 printf 'shot 23 frame 2801\n' > "$T/b.log"
 b=$("$T/m" "$U" "$T/b.log")
 case "$b" in until=0*) ;; *) echo "consoleq_until: \\b matched frame 2801: $b"; exit 1;; esac
+# CONSOLEQ1D: the until as the manifest writer leaves it (json.dump escapes each backslash: "shot \\d+ frame 280\\b").
+# devupdate.py load_manifest decodes it to one backslash per \d and \b. The matcher gets the decoded text only.
+# The console drain (pm_log.c QHOOK) hands the body after the "#<seq> " prefix. The #155 line carries the prefix.
+J='shot \\d+ frame 280\\b'
+D=$(printf '%s' "$J" | sed 's/\\\\/\\/g')
+[ "$D" = "$U" ] || { echo "consoleq_until: manifest decode gave [$D]"; exit 1; }
+pre=$(grep "^#155 " "$S" | head -1)
+[ -n "$pre" ] || { echo "consoleq_until: no #155 line in $S"; exit 1; }
+body=$(printf '%s\n' "$pre" | sed 's/^#[0-9]* //')
+printf '%s\n' "$body" > "$T/body.log"
+p=$("$T/m" "$D" "$T/body.log")
+case "$p" in until=1*) ;; *) echo "consoleq_until: prefixed #155 body does not match: $p"; exit 1;; esac
+q=$("$T/m" "$J" "$T/body.log")
+case "$q" in until=0*) ;; *) echo "consoleq_until: undecoded manifest until matched: $q"; exit 1;; esac
+# CONSOLEQ1D stat line: stat_format (queue.c, between the STATFMT markers) on sample values, exact bytes. The last lines are cut at 60.
+F=$(awk '/STATFMT-BEGIN/{on=1} on{print} /STATFMT-END/{on=0}' "$Q")
+[ -n "$F" ] || { echo "consoleq_until: no STATFMT block in $Q"; exit 1; }
+{ printf '#include <stdio.h>\n#include <string.h>\n#include <stddef.h>\n'; printf '%s\n' "$F"; cat <<'SEOF'
+int main(void) {
+    char out[400], lng[100];
+    const char* u = "shot \\d+ frame 280\\b";
+    stat_format(out, sizeof out, "pass", u, (unsigned)strlen(u), 7, 160, 158, "shot 22 frame 280", "shot 23 frame 280", 3, 1);
+    puts(out);
+    memset(lng, 'x', 99);
+    lng[99] = '\0';
+    stat_format(out, sizeof out, "f150", u, (unsigned)strlen(u), 7, 150, 140, lng, "", 0, 0);
+    puts(out);
+    return 0;
+}
+SEOF
+} > "$T/stat.c"
+gcc -std=c99 -Wall -Werror -Wno-unused-function -o "$T/s" "$T/stat.c" || { echo "consoleq_until: stat_format build failed"; exit 1; }
+"$T/s" > "$T/stat.out" || { echo "consoleq_until: stat_format run failed"; exit 1; }
+want1='[QUEUE] stat pass n=7 until="shot \d+ frame 280\b" ulen=20 passed=160 compared=158 last="shot 22 frame 280" "shot 23 frame 280" drops=3 abandoned=1'
+x60=$(printf '%060d' 0 | tr 0 x)
+want2='[QUEUE] stat f150 n=7 until="shot \d+ frame 280\b" ulen=20 passed=150 compared=140 last="'"$x60"'" "" drops=0 abandoned=0'
+[ "$(sed -n 1p "$T/stat.out")" = "$want1" ] || { echo "consoleq_until: stat line 1 is [$(sed -n 1p "$T/stat.out")]"; exit 1; }
+[ "$(sed -n 2p "$T/stat.out")" = "$want2" ] || { echo "consoleq_until: stat line 2 is [$(sed -n 2p "$T/stat.out")]"; exit 1; }
 echo "consoleq_until ok ($got)"
