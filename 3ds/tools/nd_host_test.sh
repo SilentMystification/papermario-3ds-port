@@ -175,18 +175,11 @@ done
 HS_INLINE=0; grep -qx inline $HSR/run.txt && HS_INLINE=1
 grep -v -x inline $HSR/run.txt > $HSR/run_hd.txt || true
 echo "hostsel: hit $(grep -c . $HSR/hits.txt) of $(grep -c . $HSR/units.txt) units, run $(grep -c . $HSR/run.txt)$([ "${PM_HOSTSEL:-on}" = all ] && echo ' (PM_HOSTSEL=all: every unit runs)')"
-# BATCH: host.d scripts run in parallel in batches; two scripts share a batch only when they name no common /tmp or build3ds/out path.
+# SCHED (HOSTSPEED): host.d scripts run in parallel in a token-aware pool (3ds/tools/host_sched.py): a script waits only while a running one names a common /tmp or build3ds/out path.
 if [ -s $HSR/run_hd.txt ]; then grep -o -H -E '(/tmp|build3ds/out)/[A-Za-z0-9_./-]*' $(cat $HSR/run_hd.txt) /dev/null > $HSR/tok.txt || true; else : > $HSR/tok.txt; fi
-awk 'FILENAME == ARGV[1] { o[++n] = $0; next } { i = index($0, ":"); f = substr($0, 1, i - 1); k = substr($0, i + 1); if (!((f, k) in seen)) { seen[f, k] = 1; tk[f] = tk[f] " " k } }
-END { for (i = 1; i <= n; i++) print o[i] "|" tk[o[i]] }' $HSR/run_hd.txt $HSR/tok.txt | awk -F'|' '
-{ n = split($2, a, " "); placed = 0
-  for (b = 1; b <= nb && !placed; b++) { if (cnt[b] < 12) { ok = 1; for (i = 1; i <= n; i++) if ((b, a[i]) in tok) { ok = 0; break }
-      if (ok) { for (i = 1; i <= n; i++) tok[b, a[i]] = 1; cnt[b]++; bl[b] = bl[b] " " $1; placed = 1 } } }
-  if (!placed) { nb++; cnt[nb] = 1; for (i = 1; i <= n; i++) tok[nb, a[i]] = 1; bl[nb] = $1 } }
-END { for (b = 1; b <= nb; b++) print bl[b] }' > $HSR/batches.txt
 stage hostsel
 hrc=0
-MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$GE"):/gcache:ro" -v "$ROOT/$HSR:/hso" -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO"'
+MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$GE"):/gcache:ro" -v "$ROOT/$HSR:/hso" -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=4G $( [ "${PM_CACHE:-on}" = off ] && echo "-e CCACHE_DISABLE=1" ) -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO; [ -x /usr/lib/ccache/gcc ] && export PATH=/usr/lib/ccache:\$PATH"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
   mkdir -p /tmp/gconv; cp -r /gcache/. /tmp/gconv/; rm -rf /tmp/gconv/out; rm -f /tmp/gconv/key.txt /tmp/gconv/outs.sha1
@@ -306,18 +299,20 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   stage L79
   /tmp/kcc
   stage L80
-  ) > /tmp/inline.out 2>&1 & wait $! || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
+  ) > /tmp/inline.out 2>&1 & INLPID=$!; fi
   hd=/tmp/hostd; rm -rf $hd; mkdir -p $hd
-  while read -r batch; do
-    for t in $batch; do n=$(echo "$t" | tr / _); ( s=$(date +%s); RT_LOG=/tmp/rt/$n.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ LD_PRELOAD=/tmp/rt/\$PLATFORM/rt.so sh "$t" < /dev/null > "$hd/$n.log" 2>&1; echo $? > "$hd/$n.rc"; echo $(($(date +%s) - s)) > "$hd/$n.s" ) & done
-    wait
-  done < /hso/batches.txt
+  PM_HOST_JOBS=${PM_HOST_JOBS:-8} python3 /work/3ds/tools/host_sched.py /hso/run_hd.txt /hso/tok.txt $hd
+  if [ "$HS_INLINE" = 1 ]; then r=0; wait $INLPID || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
   hdfail=0
   while read -r t; do n=$(echo "$t" | tr / _); { echo "host.d: $t"; cat "$hd/$n.log"; echo "HOSTD $t $(cat "$hd/$n.s" 2>/dev/null) s"; } > "$hd/$n.sec"; cat "$hd/$n.sec"; cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; [ "$(cat "$hd/$n.rc" 2>/dev/null)" = 0 ] || { echo "host.d FAILED: $t"; hdfail=1; }; done < /hso/run_hd.txt
+  ran=0; while read -r t; do n=$(echo "$t" | tr / _); [ -s "$hd/$n.rc" ] && ran=$((ran + 1)); done < /hso/run_hd.txt; echo "host.d ran $ran of $(grep -c . /hso/run_hd.txt)"
   [ "$hdfail" = 0 ] && [ "$(cat /hso/inline.rc 2>/dev/null || echo 0)" = 0 ]
   stage L81
 ' > "$TMPLOG" 2>&1 < $OUT/host_in.tar || hrc=$?
 [ "$hrc" = 0 ] || { av_fault "$hrc" >> "$TMPLOG"; fail=1; }
+# HOSTSPEED: every selected unit must write its rc (a unit that stops the loop fails here): "host.d ran N of M".
+hdm=$(grep -c . $HSR/run_hd.txt); hdn=$(grep -a '^host.d ran ' "$TMPLOG" | tail -n 1 | awk '{print $3}')
+[ "$hdn" = "$hdm" ] || { echo "FAIL host.d ran ${hdn:-0} of $hdm units" >> "$TMPLOG"; fail=1; }
 stage container-end
 # HOSTSEL: store each passing unit that ran (its trace must name its own script: else the trace is broken and nothing is stored).
 : > $HSR/store.txt

@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""HOSTSPEED: runs the host.d units of nd_host_test.sh in a token-aware pool (replaces the 12-unit batch barrier).
+
+Usage: host_sched.py <run list> <token list> <out dir>
+  run list:   one unit path per line (3ds/tests/host.d/<unit>.sh), started in this order when free.
+  token list: "<unit path>:<token>" lines (/tmp or build3ds/out paths the unit names, grep -o of nd_host_test.sh).
+  out dir:    per unit n (path with / changed to _): n.log (output), n.rc (exit code), n.s (seconds).
+A unit starts when fewer than PM_HOST_JOBS units run (default 8) and no running unit holds one of its tokens, so two units
+that name one /tmp path never overlap (the rule the old batches kept). The command is the old batch command.
+Exit 0 once every unit has finished; the unit exit codes are in the .rc files (nd_host_test.sh reads them).
+"""
+import collections, os, queue, subprocess, sys, threading, time
+
+run_file, tok_file, out = sys.argv[1], sys.argv[2], sys.argv[3]
+jobs = int(os.environ.get("PM_HOST_JOBS", "8"))
+
+units = [l.strip() for l in open(run_file) if l.strip()]
+toks = collections.defaultdict(set)
+for line in open(tok_file):
+    f, _, k = line.rstrip("\n").partition(":")
+    if f and k:
+        toks[f].add(k)
+
+
+def cmd_of(unit, n):
+    # The old batch command. \$PLATFORM stays literal for the loader (ld.so expands it); an unescaped $PLATFORM is empty in dash.
+    return ('RT_LOG=/tmp/rt/%s.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ LD_PRELOAD=/tmp/rt/\\$PLATFORM/rt.so sh "%s" < /dev/null > "%s/%s.log" 2>&1'
+            % (n, unit, out, n))
+
+
+done_q = queue.Queue()
+
+
+def work(unit, n):
+    s = time.time()
+    rc = subprocess.call(["sh", "-c", cmd_of(unit, n)])
+    with open(os.path.join(out, n + ".rc"), "w") as f:
+        f.write("%d\n" % rc)
+    with open(os.path.join(out, n + ".s"), "w") as f:
+        f.write("%d\n" % int(time.time() - s))
+    done_q.put(unit)
+
+
+pending = list(units)
+running = {}  # unit -> its tokens
+t0 = time.time()
+while pending or running:
+    locked = set()
+    for r in running.values():
+        locked |= r
+    i = 0
+    while i < len(pending) and len(running) < jobs:
+        u = pending[i]
+        tk = toks.get(u, set())
+        if tk & locked:
+            i += 1
+            continue
+        pending.pop(i)
+        running[u] = tk
+        locked |= tk
+        threading.Thread(target=work, args=(u, u.replace("/", "_")), daemon=True).start()
+    if running:
+        u = done_q.get()
+        running.pop(u, None)
+print("host_sched: %d units, %d jobs, %.0f s" % (len(units), jobs, time.time() - t0), file=sys.stderr)
