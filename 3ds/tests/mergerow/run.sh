@@ -1,7 +1,7 @@
 #!/bin/sh
-# Host test for 3ds/tools/merge_row.sh: eleven cases in temp git repos. Run from the repo root:
+# Host test for 3ds/tools/merge_row.sh: ten cases in temp git repos. Run from the repo root:
 #   sh 3ds/tests/mergerow/run.sh
-# Prints "mergerow: N/11 PASS"; exit 0 only when all pass. wt_gc is a stub (WT_GC). The merge gate (step 4c) runs stubs.
+# Prints "mergerow: N/10 PASS"; exit 0 only when all pass. wt_gc is a stub (WT_GC). The merge gate runs stubs.
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 SCRIPT="$ROOT/3ds/tools/merge_row.sh"
@@ -19,18 +19,7 @@ if [ -d "build3ds/wt/$row" ]; then git worktree remove --force "build3ds/wt/$row
 exit 0
 STUB
 export WT_GC="$T/wt_gc_stub.sh"
-cat > "$T/post_stub.sh" <<'STUB'
-#!/bin/sh
-# stub for post_merge.sh <commit> <cold> <shots>: PM_STUB_RUN: a line for runs.jsonl; PM_STUB_SLEEP: seconds; PM_STUB_FAIL: exit 3
-echo "post_merge stub $*"
-[ -n "${PM_STUB_RUN:-}" ] && printf '%s\n' "$PM_STUB_RUN" >> 3ds/logs/perf/runs.jsonl
-sleep "${PM_STUB_SLEEP:-0}"
-[ -n "${PM_STUB_FAIL:-}" ] && exit 3
-exit 0
-STUB
-export POST_MERGE="$T/post_stub.sh"
-export BASE_ADOPT="echo adopt stub"  # BASEREUSE
-export PM_FG_BUILD="true" PM_FG_C0="echo c0gate calls 0 interp 0 state 0" PM_FG_HOST="true" PM_FG_TESTS="true" # step 4c stubs
+export PM_FG_BUILD="true" PM_FG_C0="echo c0gate calls 0 interp 0 state 0" PM_FG_HOST="true" PM_FG_TESTS="true" # gate stubs
 
 mk() {
     d="$T/r$1"; mkdir -p "$d"; cd "$d" || exit 2
@@ -56,35 +45,36 @@ git checkout -q main; echo m > main.txt; git add main.txt; git commit -q -m "mai
 rc=$(run)
 p=no
 if [ "$rc" = 0 ] && [ -f g.txt ] && [ -z "$(git rev-parse --verify -q refs/heads/X)" ] \
-   && [ "$(git cat-file -p HEAD | grep -c '^parent')" = 2 ] && grep -q "base adopt: adopt stub X --commit $(git rev-parse HEAD) --parent $(git rev-parse HEAD^1)" "$OUT"; then p=yes; fi  # BASEREUSE
+   && [ "$(git cat-file -p HEAD | grep -c '^parent')" = 2 ] && grep -q "merged X as" "$OUT"; then p=yes; fi
 result $p "(a) clean branch merged, branch deleted rc=$rc"
 
-# (b) branch deleted the row file, main edited it: merged, file gone
+# (b) branch deleted the row file, main edited it: a conflict (exit 3), main unchanged, the file is named
 mk b; git checkout -q -b X; git rm -q docs/handoff/row_X.md; echo g > g.txt; git add g.txt; git commit -q -m "X: g, drop row file"
 git checkout -q main; echo edited > docs/handoff/row_X.md; git commit -q -am "main: edit row file"
+before=$(git rev-parse HEAD)
 rc=$(run)
 p=no
-if [ "$rc" = 0 ] && [ ! -e docs/handoff/row_X.md ] && ! git cat-file -e HEAD:docs/handoff/row_X.md 2>/dev/null \
-   && [ -z "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
-result $p "(b) row file deleted on branch, edited on main: merged rc=$rc"
+if [ "$rc" = 3 ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "docs/handoff/row_X.md" "$OUT"; then p=yes; fi
+result $p "(b) row file deleted on branch, edited on main: exit 3, main unchanged rc=$rc"
 
-# (c) real conflict in f.txt: exit 3, main unchanged
+# (c) real conflict in f.txt: exit 3, main unchanged, the file is printed
 mk c; git checkout -q -b X; echo branch > f.txt; git commit -q -am "X: f"
 git checkout -q main; echo main > f.txt; git commit -q -am "main: f"
 before=$(git rev-parse HEAD)
 rc=$(run)
 p=no
-if [ "$rc" = 3 ] && [ "$(git rev-parse HEAD)" = "$before" ] && [ -z "$(git status --porcelain)" ]; then p=yes; fi
+if [ "$rc" = 3 ] && [ "$(git rev-parse HEAD)" = "$before" ] && [ -z "$(git status --porcelain)" ] && grep -q "^  f.txt" "$OUT"; then p=yes; fi
 result $p "(c) real conflict: exit 3, main unchanged rc=$rc"
 
-# (d) branch adds a conflict marker line: exit 4, main unchanged
-mk d; git checkout -q -b X; printf '<<<<<<< HEAD\n' > m2.txt; git add m2.txt; git commit -q -m "X: marker"
-git checkout -q main; echo main > main.txt; git add main.txt; git commit -q -m "main: m"
+# (d) seeded broken change: the host gate fails (exit 11), main byte-unchanged, branch kept
+mk d; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; echo m > main.txt; git add main.txt; git commit -q -m "main: m"
 before=$(git rev-parse HEAD)
-rc=$(run)
+PM_FG_HOST=false sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
 p=no
-if [ "$rc" = 4 ] && [ "$(git rev-parse HEAD)" = "$before" ]; then p=yes; fi
-result $p "(d) marker line on branch: exit 4 rc=$rc"
+if [ "$rc" = 11 ] && [ "$(git rev-parse HEAD)" = "$before" ] && [ -z "$(git status --porcelain)" ] && [ ! -f g.txt ] \
+   && [ -n "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
+result $p "(d) failing gate: exit 11, main unchanged rc=$rc"
 
 # (e) dirty main: exit 2
 mk e; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
@@ -102,12 +92,12 @@ mk f; git worktree add -q build3ds/wt/X -b X main
 rc=$(run)
 p=no
 if [ "$rc" = 0 ] && [ "$(wc -l < 3ds/logs/perf/runs.jsonl | tr -d ' ')" = 3 ] \
-   && [ "$(git log -1 --format=%s)" = "runs.jsonl: X runs" ] \
+   && git log -2 --format=%s | grep -qx "runs.jsonl: X runs" \
    && grep -q "runs lines added 2, known skipped 1" "$OUT" \
    && [ ! -d build3ds/wt/X ]; then p=yes; fi
 result $p "(f) runs.jsonl: 2 appended, 1 known skipped rc=$rc"
 
-# (g) TOOLB4 (S7TEX1): branch and main both edit runs.jsonl: merged, main's version kept, no unmerged file left
+# (g) branch and main both edit runs.jsonl: merged, main's version kept, no unmerged file left
 mk g; git checkout -q -b X; echo g > g.txt; printf '{"run_id":1}\n{"run_id":5,"branch":1}\n' > 3ds/logs/perf/runs.jsonl
 git add g.txt 3ds/logs/perf/runs.jsonl; git commit -q -m "X: g, runs"
 git checkout -q main; printf '{"run_id":1}\n{"run_id":4,"main":1}\n' > 3ds/logs/perf/runs.jsonl
@@ -118,7 +108,7 @@ if [ "$rc" = 0 ] && [ "$(cat 3ds/logs/perf/runs.jsonl)" = "$(printf '{"run_id":1
    && [ -f g.txt ] && [ -z "$(git ls-files -u)" ] && [ -z "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
 result $p "(g) runs.jsonl edited on branch and main: merged, main's version kept rc=$rc"
 
-# (h) PIPE3 S1: a postmerge_FAIL.txt in main does not refuse a merge: merged, rc 0
+# (h) a post-merge FAIL file in main does not refuse a merge: merged, rc 0
 mk h; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
 git checkout -q main; mkdir -p build3ds/out; printf 'commit 0123\nstep 3\n' > build3ds/out/postmerge_FAIL.txt
 rc=$(run)
@@ -126,15 +116,15 @@ p=no
 if [ "$rc" = 0 ] && [ -f g.txt ] && [ -z "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
 result $p "(h) post-merge FAIL file does not refuse a merge rc=$rc"
 
-# (i) PIPE3 S1: a merge queues no post-merge check and waits for none
+# (i) no post-merge queue and no wait: the merge takes under 5 s with stubs
 mk i; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
 git checkout -q main
 t0=$(date +%s); sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?; t1=$(date +%s)
 p=no
-if [ "$rc" = 0 ] && [ $((t1 - t0)) -lt 5 ] && ! grep -q "post_merge" "$OUT" && [ ! -d build3ds/out/postmerge_q ]; then p=yes; fi
+if [ "$rc" = 0 ] && [ $((t1 - t0)) -lt 5 ] && ! grep -q "post_merge" "$OUT"; then p=yes; fi
 result $p "(i) no post-merge queue: merge_row took $((t1 - t0)) s rc=$rc"
 
-# (j) PIPE3 S1: two merges in a row, a FAIL file between them: both land
+# (j) two merges in a row, a FAIL file between them: both land
 mk j; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
 git checkout -q -b Y main; echo y > y.txt; git add y.txt; git commit -q -m "Y: y"; git checkout -q main
 sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
@@ -143,14 +133,6 @@ sh "$SCRIPT" Y "$MSG" > "$T/out2.txt" 2>&1; rc2=$?
 p=no
 if [ "$rc" = 0 ] && [ "$rc2" = 0 ] && [ -f g.txt ] && [ -f y.txt ]; then p=yes; fi
 result $p "(j) merge after a FAIL file lands rc=$rc rc2=$rc2"
-
-# (k) POSTASYNC: a run line left by a check (postmerge_runs.jsonl) reaches main runs.jsonl at the next merge
-mk k; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"; git checkout -q main
-mkdir -p build3ds/out; printf '{"run_id":7}\n' > build3ds/out/postmerge_runs.jsonl
-sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
-p=no
-if [ "$rc" = 0 ] && [ "$(tail -n 1 3ds/logs/perf/runs.jsonl)" = '{"run_id":7}' ] && [ "$(git log -1 --format=%s)" = "runs.jsonl: X runs" ]; then p=yes; fi
-result $p "(k) check run line added to main at the merge rc=$rc"
 
 if [ "$pass" = "$n" ]; then echo "mergerow: $pass/$n PASS"; exit 0; fi
 echo "mergerow: $pass/$n PASS"; exit 1
