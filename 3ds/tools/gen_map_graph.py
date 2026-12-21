@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 EXIT_CALL = re.compile(r"(EVT_EXIT_[A-Z_]+|Goto_MAP|GotoMap)\s*\(")
-MAP_LIT = re.compile(r"\"([a-z0-9]+_[0-9a-z]+)\"")
+MAP_LIT = re.compile(r"\"([a-z0-9]+(?:_[0-9a-z]+)?)\"")
 FLAG_ANY = 1
 FLAG_SPRINTF = 2
 
@@ -68,7 +68,7 @@ def shape_bytes(data_root):
     if not os.path.isdir(geom):
         return out
     for fn in os.listdir(geom):
-        m = re.match(r"^([a-z0-9]+_[0-9a-z]+)_shape\.bin$", fn)
+        m = re.match(r"^([a-z0-9]+(?:_[0-9a-z]+)?)_shape\.bin$", fn)
         if not m:
             continue
         mp = m.group(1)
