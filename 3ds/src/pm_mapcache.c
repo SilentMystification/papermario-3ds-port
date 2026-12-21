@@ -32,6 +32,7 @@ int mc_plan(McStore* s, uint16_t map, uint32_t heap_free, uint32_t reserve_floor
             free(s->data[id]);
             s->data[id] = NULL;
             s->size[id] = 0;
+            s->key[id] = 0u;
         }
         pr_set_loaded(&s->plan, id, 0);
     }
@@ -39,6 +40,10 @@ int mc_plan(McStore* s, uint16_t map, uint32_t heap_free, uint32_t reserve_floor
 }
 
 int mc_put(McStore* s, uint16_t map, const uint8_t* src, uint32_t n) {
+    return mc_put_keyed(s, map, src, n, 0u);
+}
+
+int mc_put_keyed(McStore* s, uint16_t map, const uint8_t* src, uint32_t n, uint32_t key) {
     uint8_t* copy;
     if (map >= s->plan.g->n || !src || n == 0) return PR_ERR_TABLE;
     if (s->data[map]) { /* replace: the same map loaded again */
@@ -46,6 +51,7 @@ int mc_put(McStore* s, uint16_t map, const uint8_t* src, uint32_t n) {
         free(s->data[map]);
         s->data[map] = NULL;
         s->size[map] = 0;
+        s->key[map] = 0u;
     }
     if (s->held_bytes + n > s->budget) return PR_ERR_MANDATORY; /* refused: the caller keeps the decode it has */
     copy = malloc(n);
@@ -53,6 +59,7 @@ int mc_put(McStore* s, uint16_t map, const uint8_t* src, uint32_t n) {
     memcpy(copy, src, n);
     s->data[map] = copy;
     s->size[map] = n;
+    s->key[map] = key;
     s->held_bytes += n;
     pr_set_loaded(&s->plan, map, 1);
     return PR_OK;
@@ -69,6 +76,22 @@ void mc_clear(McStore* s) {
         free(s->data[i]);
         s->data[i] = NULL;
         s->size[i] = 0;
+        s->key[i] = 0u;
     }
     s->held_bytes = 0;
+}
+
+int mc_held(const McStore* s, uint16_t map) {
+    return map < s->plan.g->n && s->data[map] != NULL;
+}
+
+int mc_hit_fill(const McStore* s, uint16_t map, uint32_t key, uint8_t* dst, uint32_t n) {
+    if (map >= s->plan.g->n || !s->data[map] || s->size[map] != n || s->key[map] != key || !dst || !key) return 0;
+    memcpy(dst, s->data[map], n);
+    return 1;
+}
+
+int mc_hit_keep(McStore* s, uint16_t map, uint32_t key, const uint8_t* decoded, uint32_t n) {
+    if (map >= s->plan.g->n || !key || !decoded || s->data[map]) return 0;
+    return mc_put_keyed(s, map, decoded, n, key) == PR_OK;
 }
