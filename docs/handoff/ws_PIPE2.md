@@ -40,3 +40,16 @@ An AUDIT failure writes postmerge_FAIL.txt (unchanged rule: nobody edits it) and
 ## Done when (numbers go in runs.jsonl, not here)
 
 A merge of a one-line change runs: incremental build, affected tests, merge, in under 3 minutes while two other lanes run. The audit runs once and passes. The status file shows each step. No step waits on a held core while another job idles.
+
+## The one goal (owner order, 2026-12-21)
+
+A change lands on main only if the merged result passes a gate that finishes in 3 minutes or less. Nothing slow sits in front of a merge. Nothing broken lands.
+
+Acceptance (all measured on this PC with two other lanes running; numbers go to runs.jsonl):
+1. A seeded broken change (a fixture that lacks a script a tool calls) is refused by merge_row.sh, main is reset, exit 11. Result: main never held the break.
+2. A one-line change merges end to end in 3 minutes or less: incremental build, affected host units, pipeline and kit tests, c0gate.
+3. A no-change rebuild is under 20 s. A first build in a new worktree hits every cache (generators, gconv, ccache) and is under 2 minutes of compile.
+4. The full host set (audit) is 30 s or less with a free pool; the default affected run is 5 s or less.
+5. Builds and the merge gate get cores before host tests and audits; no build waits more than 30 s for cores.
+6. The audit runs once per day on the newest commit and reports; the merge queue never waits for it.
+7. mergeq_check.sh prints OK on every wake; a dead waiter or a stale heartbeat prints FAULT.
