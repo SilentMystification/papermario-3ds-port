@@ -63,7 +63,8 @@ static int rc_on;
 static u8* rc_mem;
 #define RC_ASSET_TABLE 0x1E40020u /* ASSET_TABLE_START (below) */
 static LightLock rc_lock; /* the cache is read by the game thread and the audio thread */
-static int rc_sd(void* ctx, u32 addr, u8* out, u32 n) { (void)ctx; return pm_rs_file_read(addr, out, n); }
+static unsigned rc_sd_n, rc_sd_bytes, rc_warm_n; /* STREAM10: SD reads of the block gaps (under rc_lock), warm slot loads (under rc_lock) */
+static int rc_sd(void* ctx, u32 addr, u8* out, u32 n) { (void)ctx; rc_sd_n++; rc_sd_bytes += n; return pm_rs_file_read(addr, out, n); }
 /* a cache slot fill: resident bytes from the block (after the loader has them), the rest from the file */
 static int rc_reader(void* ctx, u32 addr, u8* out, u32 n) {
     (void)ctx;
@@ -359,6 +360,14 @@ int pm_rom_init(void) {
     unsigned cap = rs_block_cap(heap, leave);
     int memforce = pm_debug_has("memforce"); /* SIZE-4 gate: the low memory path with the applet hint */
     if (memforce) cap = 0;
+    { /* STREAM10 debug only: romcap=<KB> lowers the block cap, so the plan streams on a machine with a big heap (the 48 MB case). */
+        extern int pm_debug_value(const char* key, char* out, unsigned n);
+        char rcv[16];
+        if (pm_debug_value("romcap", rcv, sizeof rcv)) {
+            unsigned rkb = (unsigned)atoi(rcv) * 1024u;
+            if (rkb < cap) cap = rkb;
+        }
+    }
     pm_mem_boot_line(need, leave, cap); /* MEMGATE: every mode, before the fit check */
     /* BOOT: the whole image is allocated here (a ROM that does not fit stops the game here) and streamed from the SD card by
      * pm_romload.c while the game starts. Every reader calls pm_rs_need first. */
@@ -619,6 +628,16 @@ void pm_rom_warm_post(const unsigned (*r)[2], unsigned n) {
     __atomic_store_n(&rcw_pending, 1, __ATOMIC_RELEASE);
     LightLock_Unlock(&rc_lock);
 }
+/* STREAM10: one warn line at the end of each map load (streamed boots only): the block cache counters since boot. hits: game reads served
+ * by a slot. misses: slot loads of the game thread (pins included). warm: slot loads of the warm worker. sd_reads and sd_kb: block gap reads from the file. */
+void pm_rom_stream_log(void) {
+    unsigned h, m, w, sdn, sdb;
+    if (!rc_on) return;
+    LightLock_Lock(&rc_lock);
+    h = rc.hits; m = rc.misses - rc_warm_n; w = rc_warm_n; sdn = rc_sd_n; sdb = rc_sd_bytes;
+    LightLock_Unlock(&rc_lock);
+    pm_log_w("romcache: hits %u misses %u warm %u sd_reads %u sd_kb %u", h, m, w, sdn, sdb >> 10);
+}
 /* The warm worker: loads the queued ranges slot by slot (rc_warm never evicts a protected or pinned slot). Lowest priority. */
 static void rc_warm_main(void* arg) {
     (void)arg;
@@ -635,7 +654,7 @@ static void rc_warm_main(void* arg) {
                 u32 a, e = r[i][0] + r[i][1];
                 for (a = r[i][0] & ~(rc.slot_bytes - 1u); a < e; a += rc.slot_bytes) {
                     LightLock_Lock(&rc_lock);
-                    rc_warm(&rc, a, rc.slot_bytes);
+                    { u32 m0 = rc.misses; rc_warm(&rc, a, rc.slot_bytes); rc_warm_n += rc.misses - m0; }
                     LightLock_Unlock(&rc_lock);
                 }
             }
