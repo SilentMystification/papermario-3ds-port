@@ -57,6 +57,7 @@ s32 create_worker_scene(void (*updateFunc)(void), void (*renderFunc)(void)) {
 
     (*gCurrentWorkerListPtr)[i] = worker = heap_malloc(sizeof(*worker));
     ASSERT(worker != nullptr);
+    worker->serial = pm_interp_serial(); /* FLKRX4: a new interp node per worker, also when the list slot is reused */
 
     worker->flags = WORKER_FLAG_1 | WORKER_FLAG_SKIP_DRAW_UNTIL_UPDATE;
     worker->update = updateFunc;
@@ -88,6 +89,7 @@ s32 create_worker_frontUI(void (*updateFunc)(void), void (*drawFunc)(void)) {
 
     (*gCurrentWorkerListPtr)[i] = worker = heap_malloc(sizeof(*worker));
     ASSERT(worker != nullptr);
+    worker->serial = pm_interp_serial(); /* FLKRX4: a new interp node per worker, also when the list slot is reused */
 
     worker->flags = WORKER_FLAG_1 | WORKER_FLAG_SKIP_DRAW_UNTIL_UPDATE | WORKER_FLAG_FRONT_UI;
     worker->update = updateFunc;
@@ -119,6 +121,7 @@ s32 create_worker_backUI(void (*updateFunc)(void), void (*drawFunc)(void)) {
 
     (*gCurrentWorkerListPtr)[i] = worker = heap_malloc(sizeof(*worker));
     ASSERT(worker != nullptr);
+    worker->serial = pm_interp_serial(); /* FLKRX4: a new interp node per worker, also when the list slot is reused */
 
     worker->flags = WORKER_FLAG_1 | WORKER_FLAG_SKIP_DRAW_UNTIL_UPDATE | WORKER_FLAG_BACK_UI;
     worker->update = updateFunc;
@@ -155,7 +158,7 @@ void render_workers_scene(void) {
         Worker* worker = (*gCurrentWorkerListPtr)[i];
         if (worker != nullptr && !(worker->flags & WORKER_FLAG_SKIP_DRAW_UNTIL_UPDATE)) {
             if (!(worker->flags & WORKER_FLAG_FRONT_UI)) {
-                FI_OPEN("WorkerScene", FI_TAG(0x0F000000, i, (unsigned)worker->draw));
+                FI_OPEN("WorkerScene", worker->serial); /* FLKRX4: the worker serial, not the list slot and draw function */
                 call_worker(worker->draw);
                 FI_CLOSE();
             }
@@ -170,7 +173,7 @@ void render_workers_frontUI(void) {
         Worker* worker = (*gCurrentWorkerListPtr)[i];
         if (worker != nullptr && !(worker->flags & WORKER_FLAG_SKIP_DRAW_UNTIL_UPDATE)) {
             if (worker->flags & WORKER_FLAG_FRONT_UI) {
-                FI_OPEN("WorkerFrontUI", FI_TAG(0x0F000000, i, (unsigned)worker->draw));
+                FI_OPEN("WorkerFrontUI", worker->serial); /* FLKRX4: the worker serial, not the list slot and draw function */
                 call_worker(worker->draw);
                 FI_CLOSE();
             }
@@ -185,7 +188,7 @@ void render_workers_backUI(void) {
         Worker* worker = (*gCurrentWorkerListPtr)[i];
         if (worker != nullptr && !(worker->flags & WORKER_FLAG_SKIP_DRAW_UNTIL_UPDATE)) {
             if (worker->flags & WORKER_FLAG_BACK_UI) {
-                FI_OPEN("WorkerBackUI", FI_TAG(0x0F000000, i, (unsigned)worker->draw));
+                FI_OPEN("WorkerBackUI", worker->serial); /* FLKRX4: the worker serial, not the list slot and draw function */
                 call_worker(worker->draw);
                 FI_CLOSE();
             }

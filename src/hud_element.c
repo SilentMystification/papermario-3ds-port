@@ -726,7 +726,7 @@ void hud_element_draw_rect(HudElement* hudElement, s16 texSizeX, s16 texSizeY, s
 
     baseX = tempX;
     baseY = tempY;
-    pm_anchor_begin(hudElement, dropShadow ? 1 : 0, (s16)renderPosX, (s16)renderPosY); /* INTERP3: the element moves with the interpolated translate; an open outer anchor (shop) keeps its own */
+    pm_anchor_begin("hud_element_anchor", (hudElement->serial << 1) | (dropShadow ? 1u : 0u), (s16)renderPosX, (s16)renderPosY); /* FLKRX4: the element serial, not its heap address */ /* INTERP3: the element moves with the interpolated translate; an open outer anchor (shop) keeps its own */
 
     if (dropShadow) {
         baseX = tempX + 2;

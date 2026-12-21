@@ -76,7 +76,8 @@ typedef struct FlowerFXData {
     /* 0x7C */ f32 unk_7C;
     /* 0x80 */ f32 integrator[4];
     /* 0x90 */ VecXZf vel;
-} FlowerFXData; // size = 0x98
+    /* 0x98 */ u32 serial; /* FLKRX4: spawn serial (pm_interp_serial), the interp node key */
+} FlowerFXData; // size = 0x9C
 
 typedef struct CloudPuffFXData {
     /* 0x00 */ s32 alive;
@@ -1206,7 +1207,8 @@ typedef struct SnowfallFXData {
     /* 0x2C */ s32 unk_2C;
     /* 0x30 */ s32 unk_30;
     s32 wrapEpoch; /* F06-4: part of the interpolation key */
-} SnowfallFXData; // size = 0x34 (+ wrapEpoch)
+    /* FLKRX4 */ u32 serial; /* spawn serial (pm_interp_serial), the interp node key of this particle */
+} SnowfallFXData; // size = 0x38 (+ wrapEpoch)
 
 typedef struct SpinFXData {
     /* 0x00 */ s32 type;
@@ -2169,7 +2171,8 @@ typedef struct PeachStarBeamSpirit {
     /* 0x00 */ s32 flags;
     /* 0x04 */ Vec3f pos;
     /* 0x10 */ Vec3f lockedPos;
-} PeachStarBeamSpirit; // size = 0x1C
+    /* 0x1C */ u32 serial; /* FLKRX4: spawn serial (pm_interp_serial), the interp node key */
+} PeachStarBeamSpirit; // size = 0x20
 
 typedef struct PeachStarBeamFXData {
     /* 0x00 */ s32 type;

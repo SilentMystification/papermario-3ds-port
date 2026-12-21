@@ -19,6 +19,8 @@ NdLst D_E008AA50[] = { NDN(D_09000D50_38DDC0), NDN(D_09000D50_38DDC0) };
 void func_E008A000(SnowfallFXData* data) {
     Camera* camera = &gCameras[gCurrentCameraID];
 
+    data->serial = pm_interp_serial(); /* FLKRX4: a new particle per spawn, also in a reused heap block */
+
     data->unk_08 = (camera->lookAt_eye.x + effect_rand_int(2000)) - 1000.0f;
     data->unk_0C = (camera->lookAt_eye.y + effect_rand_int(2000)) - 1000.0f;
     data->unk_10 = (camera->lookAt_eye.z + effect_rand_int(2000)) - 1000.0f;
@@ -210,7 +212,7 @@ void snowfall_appendGfx(void* effect) {
             NdParts pb;
             nd_parts_begin(&pb, 2, 1);
             for (i = 0; i < unk_2C; i++, data++) {
-                FI_OPEN(data, (uintptr_t) data->wrapEpoch);
+                FI_OPEN("snowfall_part", data->serial * 256u + (data->wrapEpoch & 0xFFu)); /* FLKRX4: spawn serial and wrap epoch, not the address */
                 if (data->unk_30 <= 0 && data->unk_28 != 0) {
                     guTranslateF(sp18, data->unk_08, data->unk_0C, data->unk_10);
                     guMtxF2L(sp18, &gDisplayContext->matrixStack[gMatrixListPos]);

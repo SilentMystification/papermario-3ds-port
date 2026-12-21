@@ -98,6 +98,7 @@ EffectInstance* peach_star_beam_main(s32 type, f32 x, f32 y, f32 z, f32 arg4, s3
         } else {
             part->flags = 1;
         }
+        part->serial = pm_interp_serial(); /* FLKRX4: a new spirit per spawn, also in a reused slot */
     }
     return effect;
 }
@@ -197,7 +198,7 @@ void peach_star_beam_appendGfx(void* effect) {
             }
 
             if (!(data->pos.z < partZ)) {
-                FI_OPEN("star_beam_spirit", (uintptr_t) part);
+                FI_OPEN("star_beam_spirit", part->serial); /* FLKRX4: the spirit serial, not its address */
                 guPositionF(sp20, 0.0f, 0.0f, 0.0f, SPRITE_WORLD_SCALE_F, partX, partY, partZ);
                 guMtxF2L(sp20, &gDisplayContext->matrixStack[gMatrixListPos]);
 
@@ -243,7 +244,7 @@ void peach_star_beam_appendGfx(void* effect) {
             }
 
             if (!(partZ <= data->pos.z)) {
-                FI_OPEN("star_beam_spirit", (uintptr_t) part);
+                FI_OPEN("star_beam_spirit", part->serial); /* FLKRX4: the spirit serial, not its address */
                 guPositionF(sp20, 0.0f, 0.0f, 0.0f, 0.67f, partX, partY, partZ);
                 guMtxF2L(sp20, &gDisplayContext->matrixStack[gMatrixListPos]);
 

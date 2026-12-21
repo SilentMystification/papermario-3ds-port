@@ -6,6 +6,14 @@
  *   reuse:  effect instance in slot 0 is serial 10 (value 0), then serial 11 (value 5) in the same slot. Old: pairs (wrong). New: unpaired.
  *   same:   unchanged scene, serial 1, 2, 3 keep their objects (0, 10, 20 to 2, 12, 22). Old and new pairing output is byte-equal, and
  *           equals the lerp (1 - t) * old + t * new computed here.
+ * FLKRX4 (per pooled type, the slot of a freed object reused in the same tick pair): the old key is the heap address or the slot
+ *   (node name, key) as it was, the new key is the spawn serial. Seeds: object A serial 10 value 0 in the slot, object B serial 11 value 5.
+ *   msg_star:      old ("msg_star", &slot), new ("msg_star", serial). MessagePrintState printer, initialize_printer.
+ *   hud anchor:    old (&element, dropShadow), new ("hud_element_anchor", serial << 1 | dropShadow). HUD element, pm_anchor_begin.
+ *   star_beam:     old ("star_beam_spirit", &spirit), new ("star_beam_spirit", serial). PeachStarBeamSpirit.
+ *   flower_part:   old ("flower_part", &part), new ("flower_part", serial). FlowerFXData, flower_trail and flower_splash.
+ *   snowfall:      old ("snowfall_part", &particle), new ("snowfall_part", serial * 256 + wrapEpoch 0). SnowfallFXData.
+ *   worker:        old ("WorkerScene", slot and draw), new ("WorkerScene", serial). Worker list slot, worker.c.
  * Prints `interp_ident ok` or `interp_ident bad <b>`. Exit 1 when bad > 0. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +46,8 @@ void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
 
 typedef struct { unsigned serial; float v; void* d; } Obj;
+
+
 
 static Mtx d1[3], d2[3], e1[1], e2[1], du1[3], du2[3], dn1[3], dn2[3];
 
@@ -77,6 +87,34 @@ static int want(const void* d, float v) {
     if (!r) return 1;
     return r[3][0] != v;
 }
+
+/* FLKRX4: one freed slot reused by another object in the same tick pair. Step 1 opens (n1, k1) with value 0, step 2 opens (n2, k2)
+ * with value 5 on the same destination. Returns 1 when the step 2 object pairs with the step 1 object (the wrong pair). */
+static int typed_run(unsigned n1, unsigned k1, unsigned n2, unsigned k2) {
+    int res;
+    pm_interp_start();
+    pm_interp_open(n1, k1);
+    rec(&e1[0], 0.f);
+    pm_interp_close();
+    pm_interp_lerp(T_HALF);
+    pm_interp_stop();
+    pm_interp_start();
+    pm_interp_open(n2, k2);
+    rec(&e1[0], 5.f);
+    pm_interp_close();
+    pm_interp_lerp(T_HALF);
+    res = paired(&e1[0]);
+    pm_interp_stop();
+    return res;
+}
+
+#define NAME_MSG 0x4001u
+#define NAME_HUD 0x4002u
+#define NAME_STAR 0x4003u
+#define NAME_FLOWER 0x4004u
+#define NAME_SNOW 0x4005u
+#define NAME_WORKER 0x4006u
+#define SLOT_ADDR ((unsigned)(uintptr_t)&e1[0])
 
 /* Swap case. res[0] = serial 4 paired (old: 1, new: 0). res[1], res[2] = serial 2, 3 not at their lerp (0 when right). */
 static void swap_run(int newpat, int res[3]) {
@@ -177,6 +215,20 @@ int main(void) {
     /* addr: the address key pairs a reused block (the bug). The serial key does not. */
     bad += addr_run(0) != 1;
     bad += addr_run(1) != 0;
+
+    /* FLKRX4 types: the old key pairs a reused slot (the bug), the spawn serial key does not. */
+    bad += typed_run(NAME_MSG, SLOT_ADDR, NAME_MSG, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_MSG, 10u, NAME_MSG, 11u) != 0;
+    bad += typed_run(NAME_HUD, SLOT_ADDR, NAME_HUD, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_HUD, 10u << 1, NAME_HUD, 11u << 1) != 0;
+    bad += typed_run(NAME_STAR, SLOT_ADDR, NAME_STAR, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_STAR, 10u, NAME_STAR, 11u) != 0;
+    bad += typed_run(NAME_FLOWER, SLOT_ADDR, NAME_FLOWER, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_FLOWER, 10u, NAME_FLOWER, 11u) != 0;
+    bad += typed_run(NAME_SNOW, SLOT_ADDR, NAME_SNOW, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_SNOW, 10u * 256u, NAME_SNOW, 11u * 256u) != 0;
+    bad += typed_run(NAME_WORKER, 0x0F000000u, NAME_WORKER, 0x0F000000u) != 1;
+    bad += typed_run(NAME_WORKER, 10u, NAME_WORKER, 11u) != 0;
 
     /* same: unchanged scene, old and new pairing output are byte-equal and equal the lerp formula. */
     same_run(0, du1, du2, out_old);
