@@ -413,6 +413,8 @@ static void convert_one(FILE* rom, u32 rom_len, const u8* tab, u32 tab_len, cons
     s->cap_reloc = 0;
     if (!s->seen) die("out of memory (seen map)", NULL);
     fix_shape(s);
+    free(s->seen); /* fix_shape only: the seen map is not used after it (the seam and dlc passes read the shape) */
+    s->seen = NULL;
 }
 
 static u8* read_file(const char* path, u32* len) {
@@ -478,7 +480,12 @@ static u32 vk_hash(const u8* v) {
 static int vk_same(const u8* a, const u8* b) { return memcmp(a, b, 6) == 0 && memcmp(a + 8, b + 8, 8) == 0; }
 static u32* vk_head;
 static u32* vk_next;
-#define VK_BITS 17u
+/* VK_BITS: the vertex dedup table has 2^VK_BITS heads (4 bytes each). 13 keeps the table at 32 KB on the console; the matches are exact,
+ * so the output does not depend on it (shapevk.sh compares 17 and 13). */
+#ifndef ND_SC_VK_BITS
+#define ND_SC_VK_BITS 13
+#endif
+#define VK_BITS ((u32)ND_SC_VK_BITS)
 static void vk_build(const u8* buf, u32 size) {
     u32 o;
     free(vk_head); free(vk_next);
