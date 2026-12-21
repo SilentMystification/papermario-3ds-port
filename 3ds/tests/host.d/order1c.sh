@@ -1,4 +1,5 @@
 #!/bin/sh
+sh 3ds/tools/game_local.sh need 3ds/tests/corpus/order1_sample.gvin || exit 0  # GAMELOCAL: skipped (not run) when the local game file is missing
 # ORDER1c (GVIN1): the order test on real records. The corpus is a gvin dump (nd_geom.c gvin_dump, switch gvin): 3ds/tests/corpus/order1_sample.gvin
 # (the synthetic records of `nd_order_test --emit`). The orchestrator records the console dumps (switch gvin) for mac_01, mim_01, isk_02, tik_01 and the Kamek intro.
 # Console recording: switches gvin and loglevel=2 (gvin_dump uses pm_log, the info level; the default level is warn).

@@ -64,7 +64,7 @@ if command -v py >/dev/null 2>&1; then PYX="py -3"; else PYX=python3; fi
 # never committed or shipped) and is only rewritten when the picture changes, so ninja rebuilds the banner only then.
 mkdir -p $OUT/disc_art
 BANNER_LOGO=none
-if [ "${PM_DISC_ART:-1}" != 0 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/assets/us/mapfs/title/logotype.png" ]; then
+if [ "${PM_DISC_ART:-1}" != 0 ] && [ "${PM_NOASSET:-0}" != 1 ] && [ "$PM_DEVKIT_V" = 1 ] && [ -f "$ASSET_BASE/assets/us/mapfs/title/logotype.png" ]; then
     BANNER_LOGO="$ASSET_BASE/assets/us/mapfs/title/logotype.png"
 fi
 $PYX 3ds/tools/make_banner.py --logo "$BANNER_LOGO" --fallback libs/ctr-devkit/cmake/art/banner.png --out $OUT/disc_art/banner.new.png >&2
@@ -409,7 +409,10 @@ ws_run() {
     romfs_step() {
     # LINKFAST: the romfs in the build volume. Key: the shape content key. Every build checks the files (romfs.sha1); a new key,
     # a failed check or PM_CACHE=off copies the shape entry again (temp folder, check against the entry, one mv), removes the 3dsx.
-    if [ "$PM_CACHE_V" = off ] || [ "$(cat /work/.romfs_key 2>/dev/null)" != "$SHAPE_E" ] || ! (cd /work/romfs/shape 2>/dev/null && sha1sum -c --status /work/romfs.sha1 2>/dev/null); then
+    # S9 lite (PM_NOASSET_V=1): no romfs shape; the 3dsx gets an empty romfs (the shapes come from the SD data folder, ASSETS5)
+    if [ "$PM_NOASSET_V" = 1 ]; then
+        if [ "$(cat /work/.romfs_key 2>/dev/null)" != lite ]; then rm -rf /work/romfs /work/romfs.tmp /work/romfs.sha1 /work/.romfs_key /work/build/pm_3ds.3dsx; mkdir -p /work/romfs; printf %s lite > /work/.romfs_key; fi
+    elif [ "$PM_CACHE_V" = off ] || [ "$(cat /work/.romfs_key 2>/dev/null)" != "$SHAPE_E" ] || ! (cd /work/romfs/shape 2>/dev/null && sha1sum -c --status /work/romfs.sha1 2>/dev/null); then
         rm -rf /work/romfs /work/romfs.tmp /work/romfs.sha1 /work/.romfs_key /work/.rompak /work/build/pm_3ds.3dsx
         S=/sh/$SHAPE_E
         { [ "$(sha1sum < $S/key.txt 2>/dev/null | cut -c1-40)" = "$SHAPE_E" ] && (cd $S && sha1sum -c --status out.sha1); } || { echo "SHAPE ENTRY MISSING OR BAD: $S" >&2; exit 8; }
@@ -470,6 +473,9 @@ ws_run() {
 # S4: PM_NOASSET=1 (lite): romfill_gen.py writes the zero stubs of the ROM asset arrays into $OUT/lite (the container mounts it at /lite;
 # CMake puts it first in the include and .incbin paths). Off: the folder is empty and the build is the default one.
 rm -rf "$OUT/lite"; mkdir -p "$OUT/lite"
+# S9: the build stamps package.sh checks (variant = lite or full, header n3ds or o3ds). Stale stamps go.
+if [ "${PM_NOASSET:-0}" = 1 ]; then printf lite > "$OUT/noasset.stamp"; else rm -f "$OUT/noasset.stamp"; fi
+printf %s "$PM_HEADER" > "$OUT/header.stamp"
 if [ "${PM_NOASSET:-0}" = 1 ]; then
     python3 3ds/tools/romfill_gen.py --root . --assets "$ASSET_BASE" --lite "$OUT/lite" --lite-only || { echo "ROMFILL LITE FAILED" >&2; exit 1; }
 fi
