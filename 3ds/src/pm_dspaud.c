@@ -7,6 +7,9 @@
 #include <string.h>
 #include "pm_port.h"
 #include "pm_dspaud.h"
+#include "pm_cachecap.h" /* BUDGET5 */
+unsigned pm_heap_free_kb(void); /* pm_mem.c */
+unsigned pm_reserve_floor_bytes(void); /* pm_mem.c */
 
 /* AUDDSP A3: the 24 N64 voices play on ndsp channels 0 to 22 as mono PCM16 (dsp_voice.c gives a voice the lowest free channel at its start). The CPU decodes the VADPCM once, when a sample first plays,
  * into a cache in linear memory. Channel 23 plays the effect return. See docs/plans/AUD_DSP.md. */
@@ -29,7 +32,7 @@ typedef struct {
     int loopCount, looped;
 } Ent;
 static Ent ents[MAXENT];
-static unsigned cache_budget = 1536u * 1024u, cache_used, cache_peak;
+static unsigned cache_budget = PM_DSP_CACHE_OLD, cache_used, cache_peak;
 static unsigned c_hit, c_miss, c_evict, c_fail, c_late, dec_us_sum, dec_us_max, dec_n;
 /* BTLWIPE: decodes since boot (count, us, never reset) and the longest one since pm_dspa_dec_mark, for the xfer3 line (pm_xfer.c). */
 static volatile unsigned xd_n, xd_us, xd_max;
@@ -501,9 +504,10 @@ int pm_dspa_init(void) {
     const char* kb = NULL;
     (void)kb;
     char kv[16];
-    unsigned want = pm_debug_value("dspcache", kv, sizeof kv) > 0 ? (unsigned)atoi(kv) : 1536u;
-    if (want < 256) want = 256;
-    cache_budget = want * 1024u;
+    /* BUDGET5: no fixed size. 1/16 of the heap free above the reserve floor, never below 1536 KB (the old size). dspcache=KB (debug switch) sets it. */
+    unsigned want = pm_debug_value("dspcache", kv, sizeof kv) > 0 ? (unsigned)atoi(kv) : 0u;
+    if (want) { if (want < 256) want = 256; cache_budget = want * 1024u; }
+    else cache_budget = pm_cap_share(pm_heap_free_kb() << 10, pm_reserve_floor_bytes(), PM_CAP_SHIFT_SHARE, PM_DSP_CACHE_OLD);
     LightLock_Init(&fx_lock);
     fxmem = (s16*)pm_linear_memalign(FXR_BUFS * FXFRAME * 4, 128);
     if (!fxmem) { pm_log_e("dspaudio: linearAlloc for the effect return failed"); return 0; }

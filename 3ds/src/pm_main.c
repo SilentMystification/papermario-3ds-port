@@ -1187,6 +1187,7 @@ static void game_thread(void* arg) {
     { extern void pm_sd_probe(void); pm_sd_probe(); } /* SDPROBE: one-time SD read rates in the log */
     pm_mem_log("boot");
     pm_zbuf_reserve(); /* PAUSEC: the pause picture, while the heap is whole (after the ROM, so the ROM check is unchanged) */
+    { extern void pm_fxgfx_set_budget(unsigned heap_free, unsigned floor); extern unsigned pm_heap_free_kb(void); extern unsigned pm_reserve_floor_bytes(void); pm_fxgfx_set_budget(pm_heap_free_kb() << 10, pm_reserve_floor_bytes()); } /* BUDGET5: the effect copy cap, after the ROM like the texture and audio budgets */
     nd_rec_reserve(); /* HWFIX: stream chunks 0 and 1 of both contexts, while the heap is whole */
     pm_game_bind();
     pm_log("boot_main");
