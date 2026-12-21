@@ -61,7 +61,8 @@ static void pff_run(void) { if (!__atomic_load_n(&pff_busy, __ATOMIC_ACQUIRE)) r
         if (f && n > 0 && fseek(f, 0, SEEK_SET) == 0 && (pff_buf[i] = malloc((size_t)n)) && fread(pff_buf[i], 1, (size_t)n, f) == (size_t)n) pff_len[i] = (unsigned)n;
         else { free(pff_buf[i]); pff_buf[i] = NULL; pff_len[i] = 0; } if (f) fclose(f); }
     __atomic_store_n(&pff_busy, 0, __ATOMIC_RELEASE); LightEvent_Signal(&pff_done); }
-static void pff_wait(void) { while (__atomic_load_n(&pff_busy, __ATOMIC_ACQUIRE)) { LightEvent_WaitTimeout(&pff_done, 16000000LL); pm_audio_pump(); /* AUHITCH */ } }
+extern unsigned pm_lag_pf_t; /* LAGLOG: pm_map.c, ticks of the prefetch waits of one map change */
+static void pff_wait(void) { if (!__atomic_load_n(&pff_busy, __ATOMIC_ACQUIRE)) return; const unsigned t0 = pm_ticks(); while (__atomic_load_n(&pff_busy, __ATOMIC_ACQUIRE)) { LightEvent_WaitTimeout(&pff_done, 16000000LL); pm_audio_pump(); /* AUHITCH */ } pm_lag_pf_t += pm_ticks() - t0; }
 void pm_prefetch_files_release(void) { pff_wait(); for (int i = 0; i < PFF_N; i++) { free(pff_buf[i]); pff_buf[i] = NULL; pff_len[i] = 0; pff_path[i][0] = 0; } }
 static int pf_start(void); void pm_prefetch_files(const char* shape) { static const char* const ext[PFF_N] = { "nds", "seam", "dlc" }; pm_prefetch_files_release(); if (!pf_start()) return;
     for (int i = 0; i < PFF_N; i++) snprintf(pff_path[i], sizeof pff_path[i], "%s/%s.%s", pm_shape_dir, shape, ext[i]);

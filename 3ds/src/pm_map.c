@@ -62,47 +62,68 @@ static void swap_u32s(void* p, int n) {
 /* HC4f2: the shape loader. romfs:/shape/<name>.nds is written by nd_shape_conv.c (HC4f1): "NDSH", version u32 = 2,
  * size u32, n_reloc u32, reloc[n_reloc] u32 (offsets into data), data[size]. Pointer fields hold shape offsets, so the
  * loader copies data into buf and adds buf to every reloc field. Returns 0 when the file is missing or does not fit buf. */
+/* LAGLOG: the timers of one map change (ticks, pm_ticks). Summed by the core that loads; read by pm_lag_frame at the 30th step.
+ * One line per change at the default loglevel (warn): the phases in ms, the total of load_map_by_IDs and the max and mean of the
+ * frame time of the first 30 steps after the change (pm_main.c frame_ms). */
+unsigned pm_lag_shape_t, pm_lag_dlc_t, pm_lag_pf_t, pm_lag_load_t;
+static unsigned lag_left, lag_n; static float lag_max, lag_sum;
+unsigned pm_tick_hz(void); /* pm_main.c: the system ticks of a second (SYSCLOCK_ARM11) */
+static float lag_ms(unsigned t) { return (float)t * 1000.f / (float)pm_tick_hz(); }
+void pm_lag_begin(void) { lag_left = 30; lag_n = 0; lag_max = lag_sum = 0.f; } /* the phase timers run from the previous log: a prefetch at the fade start counts */
+void pm_lag_frame(float ms) {
+    if (!lag_left) return;
+    if (ms > lag_max) lag_max = ms;
+    lag_sum += ms; lag_n++;
+    if (--lag_left) return;
+    pm_log_w("map change ms: load %.1f shape %.1f dlc %.1f prefetch_wait %.1f; first %u steps frame max %.1f mean %.1f",
+             lag_ms(pm_lag_load_t), lag_ms(pm_lag_shape_t), lag_ms(pm_lag_dlc_t), lag_ms(pm_lag_pf_t), lag_n, lag_max, lag_n ? lag_sum / (float)lag_n : 0.f);
+    pm_lag_shape_t = pm_lag_dlc_t = pm_lag_pf_t = 0;
+}
+static int shape_load_raw(u8* buf, u32 size, const char* name, u32 base);
 static int shape_load_romfs(u8* buf, u32 size, const char* name, u32 base) {
+    const unsigned t0 = pm_ticks();
+    const int ok = shape_load_raw(buf, size, name, base);
+    pm_lag_shape_t += pm_ticks() - t0;
+    return ok;
+}
+static int shape_load_raw(u8* buf, u32 size, const char* name, u32 base) { /* SDREAD: one read of the reloc list, one forward pass over the data, no seek back */
     char path[64];
     u8 hdr[16];
     u32 dsize, n_reloc, k;
+    u32* rl = NULL;
     FILE* f;
     snprintf(path, sizeof path, "%s/%s.nds", pm_shape_dir, name);
     f = fopen(path, "rb");
     if (!f) return 0;
-    setvbuf(f, NULL, _IOFBF, 0x10000); /* MAPROMFS: a few FS reads, not one per 1 KB */
+    setvbuf(f, NULL, _IOFBF, 0x10000); /* MAPROMFS: the header and the list come from this buffer */
     if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "NDSH", 4) != 0) goto bad;
     if (hdr[4] != 2 || hdr[5] || hdr[6] || hdr[7]) goto bad; /* HC4f3: version 2, typed list words */
     dsize = (u32)hdr[8] | ((u32)hdr[9] << 8) | ((u32)hdr[10] << 16) | ((u32)hdr[11] << 24);
     n_reloc = (u32)hdr[12] | ((u32)hdr[13] << 8) | ((u32)hdr[14] << 16) | ((u32)hdr[15] << 24);
     if (dsize != size) goto bad;
-    if (fseek(f, (long)(16 + n_reloc * 4), SEEK_SET) != 0) goto bad;
-    for (k = 0; k < size; ) { /* AUHITCH: in parts, with the audio ticks between them */
-        const u32 c = size - k < 0x10000u ? size - k : 0x10000u;
+    if (n_reloc) { rl = malloc((size_t)n_reloc * 4u); if (!rl) goto bad; }
+    if (n_reloc && fread(rl, 4, n_reloc, f) != n_reloc) goto bad; /* the file position is now at the data */
+    for (k = 0; k < size; ) { /* AUHITCH: in parts of 256 KB (above the 64 KB buffer: a direct read), with the audio ticks between them */
+        const u32 c = size - k < 0x40000u ? size - k : 0x40000u;
         if (fread(buf + k, 1, c, f) != c) goto bad;
         k += c;
         pm_audio_pump();
     }
-    if (fseek(f, 16, SEEK_SET) != 0) goto bad;
-    for (k = 0; k < n_reloc; ) { /* the reloc list in chunks of 64 words: no heap, no full copy */
-        u32 rb[64];
-        u32 c = n_reloc - k < 64 ? n_reloc - k : 64;
-        u32 j;
-        if (fread(rb, 4, c, f) != c) goto bad;
-        for (j = 0; j < c; j++) {
-            u32 r = rb[j];
-            u32 v;
-            if (r > size - 4) goto bad;
-            memcpy(&v, buf + r, 4);
-            v += base;
-            memcpy(buf + r, &v, 4);
-        }
-        k += c;
-    }
     fclose(f);
+    f = NULL;
+    for (k = 0; k < n_reloc; k++) {
+        const u32 r = rl[k];
+        u32 v;
+        if (r > size - 4) goto bad;
+        memcpy(&v, buf + r, 4);
+        v += base;
+        memcpy(buf + r, &v, 4);
+    }
+    free(rl);
     return 1;
 bad:
-    fclose(f);
+    if (f) fclose(f);
+    free(rl);
     return 0;
 }
 int pm_shape_load_nds(unsigned char* buf, unsigned size, const char* name) { return shape_load_romfs(buf, size, name, (u32)(unsigned long)pm_shape_buf); } /* MAPROMFS: the prefetch thread loads into a side buffer, relocated for pm_shape_buf */
@@ -164,7 +185,7 @@ void decode_yay0(void* src, void* dst) {
     /* ROM data is big-endian. The real loaders read these two kinds of file in place, so convert them here, once. */
     if (shp) {
         { extern unsigned pm_dlc_gen; pm_dlc_gen++; } /* DLC1: the shape file is final now */
-        { void pm_walk_drain(const char* why); void pm_dlc_preload(void); pm_walk_drain("dlcpre"); pm_dlc_preload(); } /* MAPLAG (b): the seam table and the .dlc file of the new shape load here (logic thread, core 1); the drain first runs the queued shape invalidation (pm_tex.c:1252 bumps pm_dlc_gen on the walker) */
+        { void pm_walk_drain(const char* why); void pm_dlc_preload(void); const unsigned tdl = pm_ticks(); pm_walk_drain("dlcpre"); pm_dlc_preload(); pm_lag_dlc_t += pm_ticks() - tdl; } /* MAPLAG (b): the seam table and the .dlc file of the new shape load here (logic thread, core 1); the drain first runs the queued shape invalidation (pm_tex.c:1252 bumps pm_dlc_gen on the walker) */
     } else if (src == last_asset_src) {
         u32 n = strlen(last_asset_name);
         if (n > 4 && strcmp(last_asset_name + n - 4, "_hit") == 0) swap_hit_file(dst, dec);
@@ -494,9 +515,10 @@ void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
         }
         pm_mapdata_probe(gAreas[pa].maps[pmap].id); /* slice MS01 debug switch dataprobe */
     }
+    pm_lag_begin();
     { const unsigned ht0 = pm_ticks(); /* HITCH */
       __real_load_map_by_IDs(areaID, mapID, loadType);
-      pm_hitch_add(HT_MAP, pm_ticks() - ht0); }
+      pm_hitch_add(HT_MAP, pm_ticks() - ht0); pm_lag_load_t = pm_ticks() - ht0; }
     pm_maplag_hold = PM_MAPLAG_HOLD; /* MAPLAG (a): the fade-in of a map change keeps full cover PM_MAPLAG_HOLD more steps */
     if (pm_xf.on) pm_xf.load_t += pm_ticks() - xt0;
     pm_xfer_map_load(loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID, loadType == LOAD_FROM_MAP ? mapID : gGameStatusPtr->mapID);
