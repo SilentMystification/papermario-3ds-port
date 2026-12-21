@@ -27,6 +27,14 @@ PIPE3A-C,E (gate, content keys, host keys, audit), PIPE4 (simple merge), PIPE5 (
 6. Env vars still live: see `docs/handoff/pipeline_env.md`. Internal scripts not moved to `pm.d` yet.
 7. REGION2: 50 Hz display cadence not wired; per-region `rom_remap` parked (`ws_REGION2.md`).
 
+## 3b. RAM design and lag work (FACT, 2026-12-22 04:10 JST, main d817df3471 builds; binchk ok)
+
+Merged: HOSTFAIL1 (failing unit now fails the run), LAG1M (map-change timing message, 256 KB shape reads, SD probe `sdprobe.txt`), LAG1W (winding cached per palette entry; host harness copies the batch rule, not the real GPU stream), ASSETS11 (x87 vs SSE fix, lite boot ROM path), BUDGET2-8 (hot class, map cache wired, runtime caps, scenario `mapcache_return`: returns hit), STREAM1-6 (resident plan, ROM block cache, hot ranges 636 KB, warm worker, no render-thread SD read).
+In flight: SDPACK1 (one pack per map; row gate = spot_mac01_det byte compare), STREAM8 (song sample table from an emulator run, then host unit).
+Next rows: UI joins (msg, pause, filemenu, logos, level_up, inspect_icon, charset; ROM start = ld __romPos sums); texture slots per map-to-area join; neighbour distance 2+ prefetch; console numbers (SD MB/s, map-change ms) decide the next lag step.
+Not proven on a device: all ROM streaming code, the warm worker, the pack reader. First O3DS boot test needs the user.
+O3DS memcheck margin now 198 KB (safety 256 KB).
+
 ## 4. Rules that cost time this session
 
 - Never end a turn with idle agents and no next action. Max 3 agents, a waiting agent counts. Stop an agent only after a handoff.
