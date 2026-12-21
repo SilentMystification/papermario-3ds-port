@@ -81,12 +81,76 @@ FILE* pm_pf_fopen(const char* path, const char* mode) { /* a posted path from me
     for (int i = 0; i < PFF_N; i++) if (pff_path[i][0] && strcmp(path, pff_path[i]) == 0) { pff_wait(); if (pff_buf[i]) { pm_xf.pff_n++; return fmemopen(pff_buf[i], pff_len[i], mode); } break; }
     return fopen(path, mode); }
 static void bs_maps(void); /* BTLSTG: the battle staging job (below) */
+/* BUDGET6: neighbour hits for the map cache (pm_mapcache.c). The game thread posts up to PM_NB_N ROM sources of the exits of the
+ * map it loaded; this thread decodes them (pm_yay0_raw, the same bytes as the game's yay0_decode) into heap buffers; the game thread
+ * takes them at the next map load (pm_prefetch_nb_wait) and keeps them in the store, only when the store has room.
+ * Shared state: the game thread writes a slot only before the post and after the wait; the worker writes only its slot results. */
+#define PM_NB_N 16
+typedef struct { unsigned node; unsigned key; const unsigned char* src; unsigned dec; unsigned char* buf; int st; } PmNbSlot; /* st: 0 empty, 1 posted, 2 ready, 3 failed */
+static PmNbSlot nb_slot[PM_NB_N];
+static int nb_n;
+static volatile int nb_busy, nb_claim;
+static LightEvent nb_done;
+static void nb_run(void) {
+    for (int i = 0; i < nb_n; i++) {
+        PmNbSlot* s = &nb_slot[i];
+        if (s->st != 1) continue;
+        s->buf = malloc(s->dec);
+        s->st = (s->buf && pm_yay0_raw(s->src, 0x100000u, s->buf, s->dec)) ? 2 : 3;
+        if (s->st == 3) { free(s->buf); s->buf = NULL; }
+    }
+    __atomic_store_n(&nb_busy, 0, __ATOMIC_RELEASE);
+    LightEvent_Signal(&nb_done);
+}
+static void nb_maps(void) { /* the prefetch thread's share: claims the posted job once */
+    if (!__atomic_load_n(&nb_busy, __ATOMIC_ACQUIRE)) return;
+    if (__atomic_exchange_n(&nb_claim, 1, __ATOMIC_ACQ_REL)) return;
+    nb_run();
+}
+/* game thread: post n ROM sources (src[i], decoded size dec[i]); a job still pending is waited for first */
+void pm_prefetch_nb_wait(void);
+void pm_prefetch_nb_post(int n, const unsigned* node, const unsigned* key, const unsigned char* const* src, const unsigned* dec) {
+    pm_prefetch_nb_wait();
+    if (n <= 0 || !pf_start()) return;
+    if (n > PM_NB_N) n = PM_NB_N;
+    for (int i = 0; i < n; i++) {
+        nb_slot[i].node = node[i];
+        nb_slot[i].key = key[i];
+        nb_slot[i].src = src[i];
+        nb_slot[i].dec = dec[i];
+        nb_slot[i].buf = NULL;
+        nb_slot[i].st = (src[i] && dec[i]) ? 1 : 0;
+    }
+    nb_n = n;
+    LightEvent_Clear(&nb_done);
+    __atomic_store_n(&nb_claim, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&nb_busy, 1, __ATOMIC_RELEASE);
+    LightEvent_Signal(&pf_go);
+}
+/* game thread: waits for the posted job (a job no thread has claimed runs here, as pf_wait) */
+void pm_prefetch_nb_wait(void) {
+    while (__atomic_load_n(&nb_busy, __ATOMIC_ACQUIRE)) {
+        if (!__atomic_exchange_n(&nb_claim, 1, __ATOMIC_ACQ_REL)) { nb_run(); break; }
+        LightEvent_WaitTimeout(&nb_done, 16000000LL); pm_audio_pump();
+    }
+}
+/* game thread, after the wait: the slots of the last job (st 2 ready with buf, st 3 failed); the caller frees each buf it takes */
+int pm_prefetch_nb_count(void) { return nb_n; }
+unsigned char* pm_prefetch_nb_take(int i, unsigned* node, unsigned* key, const unsigned char** src, unsigned* dec, int* ok) {
+    PmNbSlot* s = &nb_slot[i];
+    unsigned char* b = s->buf;
+    *node = s->node; *key = s->key; *src = s->src; *dec = s->dec; *ok = s->st == 2;
+    s->buf = NULL;
+    return b;
+}
+
 static void pf_main(void* arg) {
     (void)arg;
     for (;;) {
         LightEvent_Wait(&pf_go);
         pf_maps();
         bs_maps();
+        nb_maps(); /* BUDGET6 */
         pff_run(); /* MTX2 */
         int song = __atomic_exchange_n(&pf_song, -1, __ATOMIC_ACQ_REL);
         if (song < 0) continue;
@@ -105,6 +169,7 @@ static int pf_start(void) { /* 0 when the thread cannot run (the caller does the
         LightEvent_Init(&pf_done, RESET_STICKY);
         LightEvent_Init(&pff_done, RESET_STICKY); /* MTX2 */
         LightEvent_Init(&bs_done, RESET_STICKY); /* BTLSTG */
+        LightEvent_Init(&nb_done, RESET_STICKY); /* BUDGET6 */
         pf_th = pm_thread_create(pf_main, NULL, 16 * 1024, 0x3F, 1, "prefetch"); /* MAPROMFS: stdio and FS calls on this thread now */
         if (!pf_th) { pf_th = (Thread)1; pm_log_w("prefetch: no core-1 thread, the game thread decodes"); }
     }

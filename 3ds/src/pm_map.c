@@ -37,6 +37,97 @@ u8 pm_shape_buf[0x40000] __asm__("gMapShapeData") __attribute__((aligned(16)));
  * On the N64 it is the start of the expansion RAM. Here the next symbol is AuHeapBase (audio heap), so the cache overran it. */
 u8 pm_hud_aux_cache[0x38000] __asm__("D_80200000") __attribute__((aligned(0x1000)));
 
+/* BUDGET6: the map cache (pm_mapcache.c). The store is heap (McStore is large, not static: the O3DS image margin). Tables: the
+ * generated game images pm_map_tab.c (graph) and pm_map_join_tab.c (gAreas index to graph node). The store is used on the game thread;
+ * the neighbour hits are decoded by the prefetch thread (pm_prefetch.c) and kept by the game thread at the next map load. */
+#include "pm_mapcache.h"
+extern const PrGraph pm_map_graph;
+extern const uint8_t* const pm_map_kb;
+extern const uint16_t pm_join_areas;
+extern const uint16_t pm_join_area_first[];
+extern const uint16_t pm_join_node[];
+unsigned pm_reserve_floor_bytes(void); /* pm_mem.c */
+unsigned pm_heap_free_kb(void);        /* pm_mem.c */
+void pm_prefetch_nb_post(int n, const unsigned* node, const unsigned* key, const unsigned char* const* src, const unsigned* dec);
+void pm_prefetch_nb_wait(void);
+int pm_prefetch_nb_count(void);
+unsigned char* pm_prefetch_nb_take(int i, unsigned* node, unsigned* key, const unsigned char** src, unsigned* dec, int* ok);
+#define PM_NB_N 16
+static McStore* pm_mc;
+static int mc_cur_node = -1;     /* the map being loaded (graph node), -1 none */
+static char mc_cur_hit[24];      /* its hit asset name: "<map id>_hit" */
+static int find_asset(const char* name, u32* rom_off, u32* comp_len, u32* dec_len); /* below */
+static u32 mc_key(const char* name) { u32 off, cl, dl; return find_asset(name, &off, &cl, &dl) ? off : 0u; }
+
+static int pm_mc_init(void) {
+    u32* bytes;
+    u16 i;
+    if (pm_mc) return 1;
+    pm_mc = malloc(sizeof *pm_mc);
+    bytes = malloc(sizeof(u32) * pm_map_graph.n);
+    if (!pm_mc || !bytes) { free(pm_mc); pm_mc = NULL; free(bytes); return 0; }
+    for (i = 0; i < pm_map_graph.n; i++) bytes[i] = (u32)pm_map_kb[i] << 10;
+    if (mc_init(pm_mc, &pm_map_graph, bytes) != PR_OK) { free(pm_mc); pm_mc = NULL; free(bytes); return 0; }
+    free(bytes); /* mc_init copies the sizes into the plan */
+    return 1;
+}
+/* gAreas index and map index to the graph node (-1: not a graph node) */
+static int pm_mc_node(s32 a, s32 m) {
+    s32 first, count;
+    if (a < 0 || a >= (s32)pm_join_areas || a >= (s32)ARRAY_COUNT(gAreas) - 1) return -1;
+    first = pm_join_area_first[a];
+    count = pm_join_area_first[a + 1] - first;
+    if (m < 0 || m >= count) return -1;
+    return pm_join_node[first + m];
+}
+/* graph node to its gAreas (area, map) (the first entry that names it) */
+static int pm_mc_area_map(unsigned node, s32* a_out, s32* m_out) {
+    s32 a, j;
+    for (a = 0; a < (s32)pm_join_areas; a++) {
+        for (j = pm_join_area_first[a]; j < pm_join_area_first[a + 1]; j++) {
+            if (pm_join_node[j] == node) { *a_out = a; *m_out = j - pm_join_area_first[a]; return 1; }
+        }
+    }
+    return 0;
+}
+/* the neighbour hits (the exits of the loaded map, not held) go to the prefetch thread; the first load after keeps them */
+static void pm_mc_commit(void) {
+    const unsigned char* src;
+    unsigned node, key, dec;
+    int ok, i, n;
+    if (!pm_mc) return;
+    pm_prefetch_nb_wait();
+    n = pm_prefetch_nb_count();
+    for (i = 0; i < n; i++) {
+        unsigned char* b = pm_prefetch_nb_take(i, &node, &key, &src, &dec, &ok);
+        if (ok && b) mc_put_keyed(pm_mc, (uint16_t)node, b, dec, key);
+        free(b);
+    }
+}
+static void pm_mc_plan(int node) {
+    uint32_t heap = (pm_heap_free_kb() << 10) + pm_mc->held_bytes; /* held copies are heap too: they count as free for the plan */
+    if (mc_plan(pm_mc, (uint16_t)node, heap, pm_reserve_floor_bytes()) != PR_OK) mc_clear(pm_mc); /* must-have does not fit: nothing held */
+}
+static void pm_mc_post(int node) {
+    const unsigned char* src[PM_NB_N];
+    unsigned dec[PM_NB_N], nodes[PM_NB_N], keys[PM_NB_N];
+    int n = 0;
+    unsigned e;
+    for (e = pm_map_graph.first[node]; e < pm_map_graph.first[node + 1] && n < PM_NB_N; e++) {
+        unsigned nb = pm_map_graph.edge[e];
+        s32 a, m;
+        char hn[24];
+        u32 off, cl, dl;
+        if (mc_held(pm_mc, (uint16_t)nb) || !pm_mc_area_map(nb, &a, &m)) continue;
+        snprintf(hn, sizeof hn, "%s_hit", gAreas[a].maps[m].id);
+        if (!find_asset(hn, &off, &cl, &dl) || !off) continue;
+        src[n] = pm_rom_ptr(off, cl);
+        dec[n] = dl; nodes[n] = nb; keys[n] = off;
+        n++;
+    }
+    pm_prefetch_nb_post(n, nodes, keys, src, dec);
+}
+
 static const void* last_asset_src;
 static char last_asset_name[24];
 char pm_shape_name[24] = "none"; /* SEAMFIX: the asset name of the shape file in pm_shape_buf */
@@ -170,14 +261,19 @@ void decode_yay0(void* src, void* dst) {
     { pm_walk_read("decode", pm_walk_stamp()); } /* MTX1: the reader entries only */ /* CORE2-3b: the decode writes RAM that the last walk may have read */
     unsigned xt0 = pm_xf.on ? pm_ticks() : 0u;
     const int shp = dst == (void*)pm_shape_buf;
+    const int mch = !shp && mc_cur_node >= 0 && src == last_asset_src && strcmp(last_asset_name, mc_cur_hit) == 0; /* BUDGET6: this map's hit */
+    const u32 mkey = mch ? mc_key(mc_cur_hit) : 0u;
+    int mc_filled = 0;
     if (shp) { extern char wMapShapeName[]; memcpy(pm_shape_name, src == last_asset_src ? last_asset_name : wMapShapeName, sizeof pm_shape_name); } /* SEAMFIX: the seamfix log line names the shape (world.c calls its own load_asset_by_name, not the wrap) */
     { /* MAPX-4: the core-1 prefetch loaded this asset (same name and size) at the start of the map change: its bytes, else the load here */
         extern int pm_prefetch_take(const void* src, void* dst, unsigned dec, const char* nds);
         const int pre = pm_prefetch_take(s, dst, dec, shp ? pm_shape_name : NULL);
         if (pre) pm_xf.yay_pre++;
         else if (shp) { if (!shape_load_romfs(dst, dec, pm_shape_name, (u32)(unsigned long)dst)) pm_log_evt("shape load fail %s", pm_shape_name); } /* MAPROMFS: no Yay0 decode of a shape */
+        else if (mch && mc_hit_fill(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec)) mc_filled = 1; /* BUDGET6: the held copy (pre-swap bytes) replaces the decode; the effects below run as before */
         else if (!yay0_decode(s, bound, dst, dec)) return;
     }
+    if (mch && !mc_filled) mc_hit_keep(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec); /* BUDGET6: pre-swap bytes (decoded or prefetched) kept for the next load of this map */
     if (pm_xf.on) { pm_xf.yay_n++; pm_xf.yay_b += dec; pm_xf.yay_t += pm_ticks() - xt0; } /* MAPX-1 */
     /* The decode overwrote RAM that cached PICA textures were built from (the background raster and palette sit at one
      * fixed address for every map). The cache keys on address and size, so drop what the decode replaced. */
@@ -516,9 +612,23 @@ void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
         pm_mapdata_probe(gAreas[pa].maps[pmap].id); /* slice MS01 debug switch dataprobe */
     }
     pm_lag_begin();
+    { /* BUDGET6: commit the last neighbour hits, plan this map (evicts by distance then LRU), name its hit */
+        s16 ca = loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID, cm = loadType == LOAD_FROM_MAP ? mapID : gGameStatusPtr->mapID;
+        int node = pm_mc_node(ca, cm);
+        mc_cur_node = -1;
+        if (pm_mc_init()) {
+            pm_mc_commit();
+            if (node >= 0) {
+                pm_mc_plan(node);
+                mc_cur_node = node;
+                snprintf(mc_cur_hit, sizeof mc_cur_hit, "%s_hit", gAreas[ca].maps[cm].id);
+            }
+        }
+    }
     { const unsigned ht0 = pm_ticks(); /* HITCH */
       __real_load_map_by_IDs(areaID, mapID, loadType);
       pm_hitch_add(HT_MAP, pm_ticks() - ht0); pm_lag_load_t = pm_ticks() - ht0; }
+    if (mc_cur_node >= 0) pm_mc_post(mc_cur_node); /* BUDGET6: the exits' hits, decoded on the prefetch thread for the next load */
     pm_maplag_hold = PM_MAPLAG_HOLD; /* MAPLAG (a): the fade-in of a map change keeps full cover PM_MAPLAG_HOLD more steps */
     if (pm_xf.on) pm_xf.load_t += pm_ticks() - xt0;
     pm_xfer_map_load(loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID, loadType == LOAD_FROM_MAP ? mapID : gGameStatusPtr->mapID);
