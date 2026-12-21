@@ -12,6 +12,7 @@
 #include "sprite.h"
 #include "sprite/player.h"
 #include "pm_interp_fi.h"
+#include "pm_port.h"
 #include "nd_cmd.h"
 #include "nd_geo.h"
 #include "nd_tx.h"
@@ -429,6 +430,7 @@ s32 make_item_entity(s32 itemID, f32 x, f32 y, f32 z, s32 itemSpawnMode, s32 pic
     gCurrentItemEntities[id] = item = heap_malloc(sizeof(*item));
     ItemEntitiesCreated++;
     ASSERT(item != nullptr);
+    item->serial = pm_interp_serial(); /* FLKRX3: a new interp node per spawn, also when the heap block is reused */
 
     item->renderGroup = (itemID & 0xF0000) >> 16;
     if (item->renderGroup == VIS_GROUP_5) {
@@ -705,6 +707,7 @@ s32 make_item_entity_at_player(s32 itemID, s32 category, s32 pickupMsgFlags) {
     gCurrentItemEntities[id] = item = heap_malloc(sizeof(*item));
     ItemEntitiesCreated++;
     ASSERT(item != nullptr);
+    item->serial = pm_interp_serial(); /* FLKRX3: a new interp node per spawn, also when the heap block is reused */
 
     itemID &= 0xFFFF;
     item->renderGroup = -1;
@@ -1118,7 +1121,7 @@ void render_item_entities(void) {
             if ((item->flags != 0)) {
                 if (!(item->flags & ITEM_ENTITY_FLAG_HIDDEN)) {
                     if ((item->flags & ITEM_ENTITY_FLAG_INVISIBLE)) {
-                        FI_OPEN("item_entity", (uintptr_t)item);
+                        FI_OPEN("item_entity", item->serial); /* FLKRX3: the spawn serial, not the heap address */
                         if (!(item->flags & ITEM_ENTITY_FLAG_FULLSIZE)) {
                             offsetY = -4;
                         } else {

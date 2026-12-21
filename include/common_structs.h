@@ -580,7 +580,7 @@ typedef struct Entity {
     /* 0x6C */ f32 shadowPosY;
     /* 0x70 */ Matrix4f inverseTransformMatrix; /* world-to-local */
     /* 0xB0 */ f32 effectiveSize;
-    /* 0xB4 */ char unk_B4[4];
+    /* 0xB4 */ u32 serial; /* FLKRX3: spawn serial (pm_interp_serial), the interp node key of this entity */
     /* 0xB8 */ Mtx transformMatrix;
 } Entity; // size = 0xF8
 
@@ -614,7 +614,7 @@ typedef struct Shadow {
     /* 0x10 */ Vec3f pos;
     /* 0x1C */ Vec3f scale;
     /* 0x28 */ Vec3f rot;
-    /* 0x34 */ char unk_34[0x4];
+    /* 0x34 */ u32 serial; /* FLKRX3: spawn serial (pm_interp_serial), the interp node key of this shadow */
     /* 0x38 */ Mtx transformMatrix;
 } Shadow; // size = 0x78
 
@@ -1204,7 +1204,8 @@ typedef struct ItemEntity {
     /* 0x50 */ PAL_PTR sparklePalette;
     /* 0x54 */ s32 sparkleWidth;
     /* 0x58 */ s32 sparkleHeight;
-} ItemEntity; // size = 0x5C
+    /* 0x5C */ u32 serial; /* FLKRX3: spawn serial (pm_interp_serial), the interp node key of this item */
+} ItemEntity; // size = 0x60
 
 #if VERSION_JP
 #define PRINT_BUFFER_SIZE 1024

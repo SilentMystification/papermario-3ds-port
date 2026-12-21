@@ -3,6 +3,7 @@ void nd_c0fb_note(unsigned src, unsigned why); /* NAT5D: nd_direct.c */
 #include "nd_gtab.h"
 #include "sprite/player.h"
 #include "pm_interp_fi.h"
+#include "pm_port.h"
 #include "nd_cmd.h"
 #include "nd_op.h"
 #include "nd_api.h"
@@ -507,7 +508,7 @@ void spr_draw_component(s32 drawOpts, SpriteComponent* component, SpriteAnimComp
     f32 rotX, rotY, rotZ;
     f32 inX, inY, inZ;
 
-    FI_OPEN("sprite_component", (uintptr_t)component);
+    FI_OPEN("sprite_component", component->serial); /* FLKRX3: the spawn serial, not the heap address */
     if (component->initialized && component->curRaster != -1) {
         rotX = SpriteCurBaseRot[0];
         rotY = SpriteCurBaseRot[1];
