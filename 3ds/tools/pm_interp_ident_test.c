@@ -14,6 +14,7 @@
  *   flower_part:   old ("flower_part", &part), new ("flower_part", serial). FlowerFXData, flower_trail and flower_splash.
  *   snowfall:      old ("snowfall_part", &particle), new ("snowfall_part", serial * 256 + wrapEpoch 0). SnowfallFXData.
  *   worker:        old ("WorkerScene", slot and draw), new ("WorkerScene", serial). Worker list slot, worker.c.
+ *   model, group, animator (FLKRX5): old (slot, tree id) as in model.c and animator.c, new serial << 8. See the cases in main.
  * Prints `interp_ident ok` or `interp_ident bad <b>`. Exit 1 when bad > 0. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,6 +115,9 @@ static int typed_run(unsigned n1, unsigned k1, unsigned n2, unsigned k2) {
 #define NAME_FLOWER 0x4004u
 #define NAME_SNOW 0x4005u
 #define NAME_WORKER 0x4006u
+#define NAME_MODEL 0x4007u
+#define NAME_GROUP 0x4008u
+#define NAME_ANIM 0x4009u
 #define SLOT_ADDR ((unsigned)(uintptr_t)&e1[0])
 
 /* Swap case. res[0] = serial 4 paired (old: 1, new: 0). res[1], res[2] = serial 2, 3 not at their lerp (0 when right). */
@@ -229,6 +233,14 @@ int main(void) {
     bad += typed_run(NAME_SNOW, 10u * 256u, NAME_SNOW, 11u * 256u) != 0;
     bad += typed_run(NAME_WORKER, 0x0F000000u, NAME_WORKER, 0x0F000000u) != 1;
     bad += typed_run(NAME_WORKER, 10u, NAME_WORKER, 11u) != 0;
+    /* FLKRX5: model, group and animator. Old key = (slot, id) with the same id in the same slot: a model freed and created again
+     * with the same tree id pairs. New key = the spawn serial << 8. Seeds: slot 5, id 7, serials 10 and 11. */
+    bad += typed_run(NAME_MODEL, 0x40000000u | (5u << 16) | (7u << 8), NAME_MODEL, 0x40000000u | (5u << 16) | (7u << 8)) != 1;
+    bad += typed_run(NAME_MODEL, 10u << 8, NAME_MODEL, 11u << 8) != 0;
+    bad += typed_run(NAME_GROUP, 0xF0000000u | (5u << 16) | (7u << 8), NAME_GROUP, 0xF0000000u | (5u << 16) | (7u << 8)) != 1;
+    bad += typed_run(NAME_GROUP, 10u << 8, NAME_GROUP, 11u << 8) != 0;
+    bad += typed_run(NAME_ANIM, 0xB0000000u | (5u << 16) | (0u << 8), NAME_ANIM, 0xB0000000u | (5u << 16) | (0u << 8)) != 1;
+    bad += typed_run(NAME_ANIM, 10u << 8, NAME_ANIM, 11u << 8) != 0;
 
     /* same: unchanged scene, old and new pairing output are byte-equal and equal the lerp formula. */
     same_run(0, du1, du2, out_old);

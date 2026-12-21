@@ -1147,7 +1147,7 @@ typedef struct ModelAnimator {
     /* 0x2D0 */ s32 savedTreePos;
     /* 0x2D4 */ void (*fpRenderCallback)(void*);
     /* 0x2D8 */ void* renderCallbackArg;
-    /* 0x2DC */ char unk_2DC[4];
+    /* 0x2DC */ u32 serial; /* FLKRX5: spawn serial (pm_interp_serial), the interp node key of this animator */
 } ModelAnimator; // size = 0x2E0
 
 typedef ModelAnimator* AnimatedMeshList[MAX_ANIMATED_MESHES];

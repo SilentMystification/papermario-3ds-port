@@ -2206,6 +2206,7 @@ void mdl_create_model(ModelBlueprint* bp, s32 unused) {
     (*gCurrentModels)[modelIdx] = model = heap_malloc(sizeof(*model));
     model->flags = bp->flags | MODEL_FLAG_VALID;
     model->modelID = TreeIterPos;
+    model->serial = pm_interp_serial(); /* FLKRX5: a new interp node per model, also when the list slot is reused */
     model->modelNode = bp->mdlNode;
     model->groupData = bp->groupData;
     model->matrixFreshness = 0;
@@ -2358,7 +2359,7 @@ void mdl_update_transform_matrices(void) {
     for (i = 0; i < ARRAY_COUNT(*gCurrentModels); i++) {
         model = (*gCurrentModels)[i];
         if (model != nullptr && (model->flags != 0) && !(model->flags & MODEL_FLAG_INACTIVE)) {
-            FI_OPEN("model_matrix", FI_TAG(0x40000000, i, model->modelID) |
+            FI_OPEN("model_matrix", (model->serial << 8) | /* FLKRX5: the model serial, not the slot and modelID */
                     mdl_interp_epoch(&ModelInterpPrevPos[i], &ModelInterpEpoch[i], &ModelInterpHasPrev[i], model->userTransformMtx));
             if (!(model->flags & MODEL_FLAG_MATRIX_DIRTY)) {
                 if (model->matrixFreshness != 0) {
@@ -2420,7 +2421,7 @@ void mdl_update_transform_matrices(void) {
     for (i = 0; i < ARRAY_COUNT((*gCurrentTransformGroups)); i++) {
         mtg = (*gCurrentTransformGroups)[i];
         if (mtg != nullptr && mtg->flags != 0 && !(mtg->flags & TRANSFORM_GROUP_FLAG_INACTIVE)) {
-            FI_OPEN("group_matrix", FI_TAG(0xF0000000, i, mtg->groupModelID) |
+            FI_OPEN("group_matrix", (mtg->serial << 8) | /* FLKRX5: the group serial, not the slot and groupModelID */
                     mdl_interp_epoch(&GroupInterpPrevPos[i], &GroupInterpEpoch[i], &GroupInterpHasPrev[i], mtg->userTransformMtx));
             if (!(mtg->flags & TRANSFORM_GROUP_FLAG_MATRIX_DIRTY)) {
                 if (mtg->matrixFreshness != 0) {
@@ -3334,6 +3335,7 @@ void mdl_make_transform_group(u16 modelID) {
 
         (*gCurrentTransformGroups)[i] = newMtg = heap_malloc(sizeof(*newMtg));
         newMtg->flags = TRANSFORM_GROUP_FLAG_VALID;
+        newMtg->serial = pm_interp_serial(); /* FLKRX5 */
         newMtg->groupModelID = modelID;
         newMtg->minChildModelIndex = get_model_list_index_from_tree_index(mtg_MinChild);
         newMtg->maxChildModelIndex = get_model_list_index_from_tree_index(mtg_MaxChild);
@@ -3433,6 +3435,7 @@ void clone_model(u16 srcModelID, u16 newModelID) {
     (*gCurrentModels)[i] = newModel = heap_malloc(sizeof(*newModel));
     *newModel = *srcModel;
     newModel->modelID = newModelID;
+    newModel->serial = pm_interp_serial(); /* FLKRX5: the copy is a new object, not the source */
 }
 
 void mdl_group_set_visibility(u16 treeIndex, s32 flags, s32 mode) {
