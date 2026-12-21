@@ -93,3 +93,20 @@ uint32_t rs_next(const RomSeg* segs, unsigned n, uint32_t addr) {
     }
     return lo < n ? segs[lo].start : 0xFFFFFFFFu;
 }
+
+unsigned rs_cap(unsigned nkeep, unsigned nhot) { return nkeep + 2u * nhot; }
+
+unsigned rs_cache_slots(unsigned piece) {
+    unsigned nslots = 4;
+    while (nslots < RS_CACHE_MAX && nslots * piece < RS_CACHE_TARGET) nslots <<= 1;
+    return nslots;
+}
+
+unsigned rs_block_cap(unsigned heap, unsigned leave) { return heap > leave ? heap - leave : 0; }
+
+unsigned rs_plan(unsigned cap, unsigned need, unsigned cache, int* streamed) {
+    if (streamed) *streamed = 0;
+    if (need + cache <= cap) return need;
+    if (streamed) *streamed = 1;
+    return cap > cache ? cap - cache : 0;
+}

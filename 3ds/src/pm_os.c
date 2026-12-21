@@ -63,7 +63,6 @@ static int rc_on;
 static u8* rc_mem;
 #define RC_ASSET_TABLE 0x1E40020u /* ASSET_TABLE_START (below) */
 static LightLock rc_lock; /* the cache is read by the game thread and the audio thread */
-#define RC_TARGET_BYTES (4u * 1024u * 1024u) /* cache size target: slots of one piece, 4 to 64 slots */
 static int rc_sd(void* ctx, u32 addr, u8* out, u32 n) { (void)ctx; return pm_rs_file_read(addr, out, n); }
 /* a cache slot fill: resident bytes from the block (after the loader has them), the rest from the file */
 static int rc_reader(void* ctx, u32 addr, u8* out, u32 n) {
@@ -357,7 +356,7 @@ int pm_rom_init(void) {
     /* ROMFIT: heap left for the game after packed ROM alloc (3584KB was 94KB short of PM_ROM_PACKED on O3DS). */
     unsigned leave = pm_reserve_floor_bytes(); /* BUDGET3: one floor for every runtime budget (pm_mem.c) */
     unsigned heap = pm_heap_bytes();
-    unsigned cap = heap > leave ? heap - leave : 0;
+    unsigned cap = rs_block_cap(heap, leave);
     int memforce = pm_debug_has("memforce"); /* SIZE-4 gate: the low memory path with the applet hint */
     if (memforce) cap = 0;
     pm_mem_boot_line(need, leave, cap); /* MEMGATE: every mode, before the fit check */
@@ -368,12 +367,11 @@ int pm_rom_init(void) {
     /* STREAM2 plan: the packed image is resident up to the budget less the cache; the rest of the keep ranges streams. */
     unsigned piece = 0, nslots = 0, cache_bytes = 0, resident = need;
     int streamed = 0;
-    if (can_pack && !pk) {
+    if (can_pack && !pk) { /* STREAM9: the plan is pure (pm_romseg.c rs_plan, host unit romboot) */
         piece = pm_rs_piece_boot();
-        nslots = 4;
-        while (nslots < RC_MAX && nslots * piece < RC_TARGET_BYTES) nslots <<= 1;
+        nslots = rs_cache_slots(piece);
         cache_bytes = nslots * piece;
-        if (need + cache_bytes > cap) { streamed = 1; resident = cap > cache_bytes ? cap - cache_bytes : 0; }
+        resident = rs_plan(cap, need, cache_bytes, &streamed);
     }
     unsigned alloc = streamed ? resident : need;
     char nomem[320];
@@ -386,7 +384,7 @@ int pm_rom_init(void) {
     if (!pk) {
         unsigned nkseg = can_pack ? (unsigned)(sizeof(pm_rom_keep) / sizeof(pm_rom_keep[0])) : 1u;
         RomSeg* kseg = (RomSeg*)malloc(nkseg * sizeof(RomSeg));
-        unsigned cap_s = nkseg + PM_ROM_HOT_N + 8u;
+        unsigned cap_s = rs_cap(nkseg, PM_ROM_HOT_N); /* STREAM9: the bound (pm_romseg.h) */
         segs = (RomSeg*)malloc(cap_s * sizeof(RomSeg));
         int ns = -1;
         if (kseg && segs) {
