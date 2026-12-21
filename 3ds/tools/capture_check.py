@@ -16,7 +16,15 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-RUNS = REPO / "3ds" / "logs" / "perf" / "runs.jsonl"
+def store_file(name):
+    """build3ds/store/<name> of the main folder (PIPE4 B: bench files are untracked, one copy for every worktree)."""
+    try:
+        gcd = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             capture_output=True, text=True).stdout.strip()
+    except OSError:  # the host test image has no git
+        gcd = ""
+    return (Path(gcd).parent if gcd else REPO) / "build3ds" / "store" / name
+RUNS = store_file("runs.jsonl")
 GATE = "options: levels run log_on=1"  # pm_options.c:249, dropped when the log gate is off
 
 

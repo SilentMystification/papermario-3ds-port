@@ -79,8 +79,8 @@ dirty (run record, true | false | null for old runs): true when git status shows
 Default: a bench with "default": false is listed after the others by list (absent = true).
 
 Hosts: azahar, o3ds (Old 3DS, XL included; the old value o3dsxl is read as o3ds), n3ds, host (host tests).
-Files: 3ds/tools/bench_defs.json (benches, tracked, hand edited). 3ds/logs/perf/runs.jsonl (one JSON line per run, append only,
-the source of truth, tracked; each run holds its windows with map, area, mode, story, battle, entry, pos0, pos).
+Files: 3ds/tools/bench_defs.json (benches, tracked, hand edited). build3ds/store/runs.jsonl of the main folder (one JSON line per run, append only,
+the source of truth, untracked: git ignores it; each run holds its windows with map, area, mode, story, battle, entry, pos0, pos).
 3ds/logs/perf/bench.db (SQLite index, untracked, rebuilt after every write: tables bench, build, run, metric, sample).
 sample has one row per window (win "f<frame> w<size>"; ts is the run wall time; frame is the window frame number). A run with
 a window count and no window records (imported history) gets one row with win "agg" and extra_json agg_windows = count.
@@ -100,7 +100,6 @@ SCEN = HERE / "azt_scenarios.json"
 BENCH_DIR = HERE / "bench.d"  # REGDIR2: one <row>.json per row, {"benches": [...]}, merged after DEFS
 AZT_DIR = HERE / "azt.d"  # REGDIR2: one <row>.json per row, {"scenarios": [...]}, merged after SCEN
 PERF = REPO / "3ds" / "logs" / "perf"
-RUNS = Path(os.environ["PM_RUNS_FILE"]) if os.environ.get("PM_RUNS_FILE") else PERF / "runs.jsonl"  # PM_RUNS_FILE: a read-only query of another copy (slow)
 DB = PERF / "bench.db"
 PUSHED = PERF / "pushed_builds.txt"
 CSV = REPO / "docs" / "handoff" / "perf_history.csv"
@@ -1253,23 +1252,12 @@ def main_folder():
     return REPO
 
 
+# PIPE4 B: runs.jsonl lives in build3ds/store of the main folder (git ignores it; no merge touches it). PM_RUNS_FILE: a read-only query of another copy (slow)
+RUNS = Path(os.environ["PM_RUNS_FILE"]) if os.environ.get("PM_RUNS_FILE") else main_folder() / "build3ds" / "store" / "runs.jsonl"
+
 def all_tree_runs_files():
-    """runs.jsonl of the main folder and of every worktree (each tree appends to its own copy until a merge)."""
-    files = [main_folder() / "3ds" / "logs" / "perf" / "runs.jsonl"]
-    try:
-        out = subprocess.run(["git", "-C", str(REPO), "worktree", "list", "--porcelain"], capture_output=True, text=True, timeout=20).stdout
-        for ln in out.splitlines():
-            if ln.startswith("worktree "):
-                files.append(Path(ln[9:].strip()) / "3ds" / "logs" / "perf" / "runs.jsonl")
-    except (OSError, subprocess.SubprocessError):
-        pass
-    seen, uniq = set(), []
-    for f in files:
-        k = str(f.resolve()).lower()
-        if k not in seen and f.exists():
-            seen.add(k)
-            uniq.append(f)
-    return uniq
+    """The one runs.jsonl: build3ds/store of the main folder, shared by every worktree (no per-tree copies since PIPE4 B)."""
+    return [RUNS] if RUNS.exists() else []
 
 
 def qstats(vals):

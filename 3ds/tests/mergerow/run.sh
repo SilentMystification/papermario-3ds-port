@@ -1,7 +1,7 @@
 #!/bin/sh
-# Host test for 3ds/tools/merge_row.sh: ten cases in temp git repos. Run from the repo root:
+# Host test for 3ds/tools/merge_row.sh: eleven cases in temp git repos. Run from the repo root:
 #   sh 3ds/tests/mergerow/run.sh
-# Prints "mergerow: N/10 PASS"; exit 0 only when all pass. wt_gc is a stub (WT_GC). The merge gate runs stubs.
+# Prints "mergerow: N/11 PASS"; exit 0 only when all pass. wt_gc is a stub (WT_GC). The merge gate runs stubs.
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 SCRIPT="$ROOT/3ds/tools/merge_row.sh"
@@ -27,9 +27,7 @@ mk() {
     mkdir -p docs/handoff 3ds/logs/perf
     echo "row X" > docs/handoff/row_X.md
     echo base > f.txt
-    printf '{"run_id":1}\n' > 3ds/logs/perf/runs.jsonl
     printf 'build3ds/\n' > .gitignore
-    mkdir -p 3ds/tools; printf '#!/bin/sh\nexit 0\n' > 3ds/tools/wt_sync.sh  # WTSYNC stub (merge_row step 1 calls it on main)
     git add -A && git commit -q -m base
 }
 run() { sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; r=$?; echo $r; }
@@ -85,28 +83,33 @@ p=no
 if [ "$rc" = 2 ] && [ "$(git rev-parse HEAD)" = "$before" ]; then p=yes; fi
 result $p "(e) dirty main: exit 2 rc=$rc"
 
-# (f) runs.jsonl: worktree copy has run_id 1 (known), 2 and 3 (new); 2 appended, 1 skipped
+# (f) PIPE4 B: the bench store of a worktree is the one build3ds/store of the main folder; a merge leaves it alone
 mk f; git worktree add -q build3ds/wt/X -b X main
-( cd build3ds/wt/X && echo g > g.txt && git add g.txt && git commit -q -m "X: g" \
-  && printf '{"run_id":1}\n{"run_id":2}\n{"run_id":3}\n' > 3ds/logs/perf/runs.jsonl )
+mkdir -p build3ds/store; printf '{"run_id":1}\n' > build3ds/store/runs.jsonl
+got=$(cd build3ds/wt/X && sh "$ROOT/3ds/tools/store_path.sh" runs.jsonl)
+want="$(cd "$T/rf/build3ds/store" && pwd -P)/runs.jsonl"
+( cd build3ds/wt/X && echo g > g.txt && git add g.txt && git commit -q -m "X: g" )
 rc=$(run)
 p=no
-if [ "$rc" = 0 ] && [ "$(wc -l < 3ds/logs/perf/runs.jsonl | tr -d ' ')" = 3 ] \
-   && git log -2 --format=%s | grep -qx "runs.jsonl: X runs" \
-   && grep -q "runs lines added 2, known skipped 1" "$OUT" \
-   && [ ! -d build3ds/wt/X ]; then p=yes; fi
-result $p "(f) runs.jsonl: 2 appended, 1 known skipped rc=$rc"
+if [ "$rc" = 0 ] && [ "$(cd "$(dirname "$got")" && pwd -P)/runs.jsonl" = "$want" ] && [ "$(cat build3ds/store/runs.jsonl)" = '{"run_id":1}' ] \
+   && [ -z "$(git ls-files -- 3ds/logs/perf/runs.jsonl build3ds/store)" ] && [ ! -d build3ds/wt/X ]; then p=yes; fi
+result $p "(f) store path of a worktree is the main store; merge leaves it alone rc=$rc"
 
-# (g) branch and main both edit runs.jsonl: merged, main's version kept, no unmerged file left
-mk g; git checkout -q -b X; echo g > g.txt; printf '{"run_id":1}\n{"run_id":5,"branch":1}\n' > 3ds/logs/perf/runs.jsonl
-git add g.txt 3ds/logs/perf/runs.jsonl; git commit -q -m "X: g, runs"
-git checkout -q main; printf '{"run_id":1}\n{"run_id":4,"main":1}\n' > 3ds/logs/perf/runs.jsonl
-git commit -q -am "main: runs"
+# (g) PIPE4 B: the bench files are not in git: a merge never conflicts on them (store and tracked copy)
+mk g; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; echo m > main.txt; git add main.txt; git commit -q -m "main: m"
 rc=$(run)
 p=no
-if [ "$rc" = 0 ] && [ "$(cat 3ds/logs/perf/runs.jsonl)" = "$(printf '{"run_id":1}\n{"run_id":4,"main":1}')" ] \
-   && [ -f g.txt ] && [ -z "$(git ls-files -u)" ] && [ -z "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
-result $p "(g) runs.jsonl edited on branch and main: merged, main's version kept rc=$rc"
+if [ "$rc" = 0 ] && [ -f g.txt ] && [ -z "$(git ls-files -u)" ]; then p=yes; fi
+result $p "(g) bench files untracked: merge with main rc=$rc"
+
+# (k) PIPE4 B: main still tracks runs.jsonl and the store has no copy: refused (exit 2), main unchanged
+mk k; mkdir -p 3ds/logs/perf; printf "{\"run_id\":1}\n" > 3ds/logs/perf/runs.jsonl; git add -f 3ds/logs/perf/runs.jsonl; git commit -q -m "track bench file"; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; before=$(git rev-parse HEAD)
+rc=$(run)
+p=no
+if [ "$rc" = 2 ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "build3ds/store/runs.jsonl missing" "$OUT"; then p=yes; fi
+result $p "(k) tracked bench file without a store copy: refused rc=$rc"
 
 # (h) a post-merge FAIL file in main does not refuse a merge: merged, rc 0
 mk h; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"

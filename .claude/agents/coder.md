@@ -22,7 +22,7 @@ Standard answers (do not stop for these):
 - A base is not stored: run `bench.py base <bench>` once (two runs, stored automatically). Base runs are not charged to the budget.
 - `hotset_size` reports a stale name (M2 stale) that your own cold or inline change caused: delete that one `*(.text.<name>)` line from 3ds/ld/hot_order.ld and rerun. Any other stale name: hand back.
 - STALE BUILD after your own commit or a merge: commit first, rebuild with `PM_ROW=<id> PM_LANE=<id> sh 3ds/build.sh`, then rerun.
-- runs.jsonl: commit your worktree copy with `git add -f 3ds/logs/perf/runs.jsonl` before any `git merge main` (never checkout it). If only runs.jsonl conflicts (binary): `git checkout --ours -- 3ds/logs/perf/runs.jsonl`, `git add -f`, commit. `runs.lock held`: another lane holds it, retry.
+- runs.jsonl is not in git (PIPE4 B): bench.py writes the one copy in build3ds/store of the main folder. Never add or merge it. `runs.lock held`: another lane holds it, retry.
 - dschk_base.txt: a row whose page asks for it replaces the file with its gate grep (the user allowed this write).
-- The Azahar budget file is the worktree copy 3ds/logs/test_budget.csv. Only the orchestrator resets it.
+- The Azahar budget file is build3ds/store/test_budget.csv of the main folder (untracked). Only the orchestrator resets it.
 - The gate commit deletes your goal page (docs/handoff/ws_<ROW>.md) on your branch.

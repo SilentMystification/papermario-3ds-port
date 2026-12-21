@@ -66,9 +66,19 @@ def build(row):
         fail("gold %s: build exit %d" % (row, r.returncode))
 
 
+def gold_store_root():
+    """The main folder (its build3ds/store holds runs.jsonl, PIPE4 B); the repo root when git is missing."""
+    try:
+        gcd = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        gcd = ""
+    return Path(gcd).parent if gcd else REPO
+
+
 def last_log_path(row, bench):
     found = None
-    with open(REPO / "3ds/logs/perf/runs.jsonl", encoding="utf-8") as fh:
+    gcd = gold_store_root()
+    with open(gcd / "build3ds" / "store" / "runs.jsonl", encoding="utf-8") as fh:
         for ln in fh:
             ln = ln.strip()
             if not ln:

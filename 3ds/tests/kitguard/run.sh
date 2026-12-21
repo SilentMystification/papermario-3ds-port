@@ -48,7 +48,6 @@ mkrepo() {
     mkdir -p docs/handoff 3ds/logs/perf 3ds/tools
     . "$ROOT/3ds/tests/lib/fixture_tools.sh" && fx_copy_tools "$ROOT" "$d" || exit 2 # FIXTOOLS: every tracked tool; the stubs below replace two
     echo "row X" > docs/handoff/row_X.md
-    printf '#!/bin/sh\nexit 0\n' > 3ds/tools/wt_sync.sh
     printf '#!/bin/sh\nexit 0\n' > 3ds/tools/game_local.sh
     printf 'build3ds/\n' > .gitignore
     echo base > f.txt

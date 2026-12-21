@@ -44,7 +44,7 @@ make_tree() {
         touch -d "$k hours ago" build3ds/basebin/b$k build3ds/basebin/b$k/f.bin
         k=$((k + 1))
     done
-    echo '{"commit": "b7"}' > 3ds/logs/perf/runs.jsonl
+    mkdir -p build3ds/store; echo '{"commit": "b7"}' > build3ds/store/runs.jsonl # PIPE4 B: the store, not a tracked file
     # everything old by 3 days, except the fresh entries
     for e in build3ds/lane-main build3ds/lane-OLD build3ds/wt/MERGEDW/build3ds/lane-MERGEDW build3ds/wt/MERGEDW/build3ds/out/hk_old \
         build3ds/wt/OPENW/build3ds/lane-OPENW build3ds/wt/OPENW/build3ds/out/hk_old build3ds/azt/shots/oldrow; do
