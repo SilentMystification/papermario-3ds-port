@@ -281,6 +281,7 @@ void pm_sd_probe(void) {
         if (!f) { free(blk); return; }
     }
     fseek(f, 0, SEEK_END); /* the size of an older file is not checked: a short file is read as far as it goes */
+    double rate256 = 0.0; /* STREAM1: the 256 KB call rate, kept in sdprobe.txt for the ROM piece size (pm_romload.c) */
     for (int i = 0; i < 4; i++) {
         unsigned got = 0, t0, t1;
         double mbs;
@@ -295,9 +296,10 @@ void pm_sd_probe(void) {
         t1 = pm_ticks();
         mbs = t1 > t0 ? (double)got / (1024.0 * 1024.0) / ((double)(t1 - t0) / (double)pm_tick_hz()) : 0.0;
         pm_log_w("sd probe read %u KB per call: %.2f MB/s (%u bytes)", sz[i] / 1024u, mbs, got);
+        if (i == 2) rate256 = mbs;
     }
     fclose(f);
     free(blk);
     f = fopen(PM_PROBE_MARK, "wb");
-    if (f) { fputs("probe done\n", f); fclose(f); }
+    if (f) { fprintf(f, "probe done\nrate_bps %u\n", (unsigned)(rate256 * 1048576.0)); fclose(f); }
 }

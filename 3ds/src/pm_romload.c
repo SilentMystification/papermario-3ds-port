@@ -4,6 +4,7 @@
 #include "pm_port.h"
 #include "pm_thread.h"
 #include "pm_romload.h"
+#include "pm_resident.h"
 
 /* BOOT: the ROM image is streamed from the SD card while the game starts. pm_rom_init checks the header, allocates the image and
  * calls pm_rom_stream_start; the game starts at once. A loader thread (core 0, priority 0x2F) reads the image in 128 KB chunks of
@@ -20,7 +21,7 @@
 #define RS_SHIFT 17u
 #define RS_CHUNK (1u << RS_SHIFT)
 #define RS_N (0x02800000u >> RS_SHIFT) /* PM_ROM_FULL: 320 chunks */
-#define RS_PIECE 0x8000u /* 32 KB per loader read (about 6 ms at 5 MB/s) */
+/* STREAM1: the loader read size is runtime (pr_piece_bytes): 32 KB until the SD probe rate is known, up to 256 KB at 12.5 MB/s. */
 #define RS_GUARD 256u /* bytes past each access that must be ready too (prefetch and look-ahead reads of the decoders) */
 
 volatile int pm_rs_all; /* 1: every chunk is ready (or the image was never streamed) */
@@ -38,6 +39,7 @@ static u64 rs_t0, rs_tdone;
 static volatile u32 rs_demand, rs_waits, rs_direct;
 static volatile u32 rs_wait_ms;
 static u32 rs_bytes;
+static u32 rs_piece = PR_PIECE_MIN; /* bytes per SD read, set once in pm_rom_stream_start before the loader starts */
 static Thread rs_game; /* the thread that started the stream: the game thread, which may show the fatal screen */
 
 extern volatile int pm_io_quiet; /* pm_log.c: the app is suspended or asleep */
@@ -62,8 +64,8 @@ static int rs_read_chunk(unsigned c) {
         if (e <= lo) continue;
         if (s >= hi) break; /* the table is sorted by start */
         u32 a = s > lo ? s : lo, b = e < hi ? e : hi;
-        while (a < b) { /* RS_PIECE reads: a direct read of the game waits behind one piece at most */
-            u32 len = b - a < RS_PIECE ? b - a : RS_PIECE, n = 0;
+        while (a < b) { /* rs_piece reads: a direct read of the game waits behind one piece at most */
+            u32 len = b - a < rs_piece ? b - a : rs_piece, n = 0;
             if (!rs_io_enter()) return -2;
             Result r = FSFILE_Read(rs_fh, &n, a, rs_block + rs_keep[i].packed_off + (a - s), len);
             rs_io_leave();
@@ -186,6 +188,21 @@ int pm_rs_read_direct(unsigned addr, void* out, unsigned n) {
     return 1;
 }
 
+/* STREAM1: the SD rate of the last probe (pm_sd_probe, pm_setup.c writes "rate_bps <n>" in sdprobe.txt). The probe runs after the
+ * ROM stream starts, so the rate comes from the file of an earlier boot. No line or no file: 0 (the piece floor). */
+static u32 pm_sd_rate_bps(void) {
+    char line[64];
+    u32 rate = 0;
+    FILE* f = fopen("sdmc:/3ds/PaperMario/data/sdprobe.txt", "r");
+    if (!f) return 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned v;
+        if (sscanf(line, "rate_bps %u", &v) == 1) rate = (u32)v;
+    }
+    fclose(f);
+    return rate;
+}
+
 int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, const PmRsSeg* keep, unsigned nkeep) {
     static PmRsSeg whole;
     char p[64];
@@ -201,6 +218,11 @@ int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, c
     }
     rs_block = block; rs_size = size; rs_keep = keep; rs_nkeep = nkeep;
     rs_game = threadGetCurrent();
+    {
+        u32 rate = pm_sd_rate_bps();
+        rs_piece = pr_piece_bytes(rate);
+        pm_log_w("rom stream piece %u KB (sd rate %u KB/s)", rs_piece >> 10, rate >> 10);
+    }
     rs_t0 = svcGetSystemTick();
     rs_th = pm_thread_create(rs_loader, NULL, 8 * 1024, 0x2F, 0, "rs_loader");
     if (!rs_th) { /* no thread: the game reads every chunk on demand; nothing else changes */
