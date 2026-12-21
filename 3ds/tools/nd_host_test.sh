@@ -56,7 +56,7 @@ IMG_ID=$(docker image inspect -f '{{.Id}}' pm3ds-host:1 2>/dev/null || echo none
 SELF=$(sha1sum 3ds/tools/nd_host_test.sh | cut -d' ' -f1)
 # VOLHOST: HOST_IN is every file a host test reads (gtin.sh reads 3ds/build.sh, captool.sh 3ds/push_3ds.sh, maplag.sh
 # 3ds/CMakeLists.txt). It is the key list and the tar list. The asset files are AHASH (asset_manifest).
-HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c"
+HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c libs/ctr-devkit/devupdate/files.c libs/ctr-devkit/devupdate/internal.h libs/ctr-devkit/include"
 HOST_AV='mkdir -p /work/ver/us; tar -xf - -C /work; (cd /a/c && sha1sum -c --status out.sha1) || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }; ln -s /a/c/assets /work/assets; ln -s /a/c/ver/us/build /work/ver/us/build'
 OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT; : > $OUT/busy
 ASSET_BASE=$AR; ASSET_DIRS="assets/us ver/us/build"; IMG=pm3ds-host:1
@@ -258,6 +258,10 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   /tmp/tkd
   # ASSETS S7: manifest parse and the redo rule (pm_assetfmt.h)
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/paft 3ds/tools/pm_assetfmt_test.c && /tmp/paft || { echo "FAIL pm_assetfmt test"; fail=1; }
+  # ASSETS10: devupdate data/ name mapping (kit files.c), push_data (fake devlink), push_variant (stubs)
+  sh 3ds/tools/du_path_test.sh > /dev/null || { echo "FAIL du_path_test"; fail=1; }
+  sh 3ds/tools/push_data_test.sh > /dev/null || { echo "FAIL push_data_test"; fail=1; }
+  sh 3ds/tools/push_variant_test.sh > /dev/null || { echo "FAIL push_variant_test"; fail=1; }
   # ASSETS S4: romfill (synthetic ROM, a wrong size must fail) and the table generator selftest
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/pmrf 3ds/tools/pm_romfill_test.c 3ds/src/pm_romfill.c && /tmp/pmrf || { echo "FAIL pm_romfill test"; fail=1; }
   # ASSETS S9: ROM auto-find (seeded heads, region table rules; 64-bit host build: the test uses stdio and dirent)

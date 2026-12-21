@@ -137,7 +137,8 @@ echo "$CA" > "$M/build3ds/out/postmerge_q/001.job"; echo "$CB" > "$M/build3ds/ou
 (cd "$M" && POST_MERGE="$pt_T/post_kit.sh" sh 3ds/tools/postmerge_bg.sh --run > "$pt_T/runner.txt" 2>&1); r=$?
 sA=$(pt_git -C "$M" rev-parse --short "$CA"); sB=$(pt_git -C "$M" rev-parse --short "$CB")
 [ "$r" = 0 ] || die "postmerge_bg.sh --run rc $r (output $pt_T/runner.txt)"
-grep -q "rc 0 " "$M/build3ds/out/post_merge_$sA.done" 2>/dev/null || die "fresh-worktree job $sA did not pass: $(tr '\n' ' ' < "$M/build3ds/wt/postmerge/build3ds/out/post_smoke.txt" 2>/dev/null | tail -c 400)"
+grep -q "dropped" "$M/build3ds/out/postmerge_runner.txt" 2>/dev/null || die "queue collapse: the older job $sA was not dropped for the newer $sB (runner log $M/build3ds/out/postmerge_runner.txt)"
+[ ! -f "$M/build3ds/out/post_merge_$sA.done" ] || die "the dropped job $sA ran anyway"
 grep -q "rc 0 " "$M/build3ds/out/post_merge_$sB.done" 2>/dev/null || die "reused-worktree job $sB did not pass (done file $M/build3ds/out/post_merge_$sB.done)"
 [ "$(pt_kit_head "$M/build3ds/wt/postmerge")" = "$(pt_gitlink "$M" "$CB")" ] || die "kit of the postmerge worktree is not the gitlink of $sB"
 for st in gen prebuild check host; do
@@ -183,7 +184,7 @@ ok
 stage wtgc
 # wt_gc.sh (real, copied into the fixture): an unmerged row (commit not in main) is kept although its .wt_keep is there; a merged
 # row is removed. The tool's dry run does not change the folder; --apply does.
-cp "$ROOT/3ds/tools/wt_gc.sh" "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" add 3ds/tools/wt_gc.sh && pt_git -C "$M" commit -q -m "wt_gc fixture" || die "fixture: wt_gc"
+[ -f "$M/3ds/tools/wt_gc.sh" ] || die "fixture: wt_gc (pt_main copies every tracked tool, FIXTOOLS)"
 if [ "$seed" = wtgc ]; then
     sed -i 's/if \[ "\$b" != DETACHED \] \&\& ! git merge-base/if false \&\& ! git merge-base/' "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" commit -q -am "seed wtgc" || die "fixture: seed wtgc"
 fi

@@ -335,7 +335,7 @@ def shape_key(lines, idm, himg, romsha):
     except SystemExit as e:
         rc = e.code
     if rc != 0:
-        keep = ["include", "3ds/include", "3ds/stub_include", "3ds/tools/yay0_test.c", "3ds/tools/nd_shape_conv.c", "3ds/src/nd_yay0.c", "3ds/src/nd_seam.c", "3ds/src/nd_dlc.c"]
+        keep = ["include", "3ds/include", "3ds/stub_include", "3ds/tools/yay0_test.c", "3ds/tools/nd_shape_conv_main.c", "3ds/src/nd_shape_conv.c", "3ds/src/nd_yay0.c", "3ds/src/nd_seam.c", "3ds/src/nd_dlc.c"]
         write_lines(src, [ln.split("\t", 1)[0] for ln in in_pick(lines, keep, set(E["GEN_FILES"].split()) | {"3ds/include/pm_build.h"})])
     reads = [ln for ln in Path(src).read_text(encoding="utf-8").splitlines() if ln]
     miss = [p for p in reads if p not in idm]

@@ -75,7 +75,10 @@ build_slot_take() {
                     BUILD_SLOT=$k; BUILD_SLOT_DIR=$s; BUILD_SLOT_SHELL=${BASHPID:-$$}
                     export BUILD_SLOT
                     echo "buildslot: slot $k taken"
-                    pc_take "$PM_JOB_CPUS" || return 1
+                    # PIPE3D: the class of the take (cpu_pool.sh): a host test pool (hostslots) is test, a build is build;
+                    # PM_POOL_CLASS (gate, audit) overrides it
+                    pcls=build; case "$dir" in */hostslots) pcls=test ;; esac; [ -n "${PM_POOL_CLASS:-}" ] && pcls=$PM_POOL_CLASS
+                    pc_take "$PM_JOB_CPUS" "$pcls" || return 1
                     return 0
                 fi
                 build_slot_newtk || { echo "buildslot: cannot write $BUILD_SLOT_TK" >&2; return 1; } # an older taker wrote over it

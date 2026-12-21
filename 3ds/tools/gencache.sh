@@ -72,7 +72,8 @@ gc_put() {
         fi
     fi
     [ -d "$d" ] && return 0
-    t="$d.tmp.$$"; rm -rf "$t"; mkdir -p "$t" || return 1
+    mkdir -p "$(dirname "$d")" || return 1
+    t=$(mktemp -d "$d.tmp.XXXXXX") || return 1 # $$ is the PID of the parent in a subshell: parallel puts would share one temp folder
     for p in "$@"; do f=${p#*:}; [ -f "$f" ] || { rm -rf "$t"; return 1; }; cp -f "$f" "$t/${p%%:*}"; done
     printf '%s' "$k" > "$t/key.txt"
     (cd "$t" && for p in "$@"; do sha1sum "${p%%:*}"; done > out.sha1)
@@ -110,7 +111,8 @@ gc_put_dir() {
         fi
     fi
     if [ ! -d "$d" ]; then
-        t="$d.tmp.$$"; rm -rf "$t"; mkdir -p "$t/f" || return 1
+        mkdir -p "$(dirname "$d")" || return 1
+        t=$(mktemp -d "$d.tmp.XXXXXX") || return 1; mkdir -p "$t/f" || return 1
         cp -l "$3"/* "$t/f/" 2>/dev/null || cp -f "$3"/* "$t/f/"
         printf '%s' "$2" > "$t/key.txt"
         (cd "$t" && sha1sum f/* > out.sha1)
