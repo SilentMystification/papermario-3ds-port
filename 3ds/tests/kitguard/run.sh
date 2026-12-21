@@ -46,6 +46,7 @@ mkrepo() {
     mkdir -p docs/handoff 3ds/logs/perf 3ds/tools
     echo "row X" > docs/handoff/row_X.md
     printf '#!/bin/sh\nexit 0\n' > 3ds/tools/wt_sync.sh
+    printf '#!/bin/sh\nexit 0\n' > 3ds/tools/game_local.sh
     printf 'build3ds/\n' > .gitignore
     echo base > f.txt
     git add -A && git commit -q -m base
