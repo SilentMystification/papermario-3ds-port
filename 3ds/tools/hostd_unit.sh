@@ -31,5 +31,22 @@ report)
         if [ "$r" != 0 ]; then echo "host.d FAILED: $t (rc ${r:-missing})"; fails=1; fi
     done < "$list"
     exit $fails ;;
-*) echo "usage: hostd_unit.sh run <unit> <folder> <name> | report <folder> <list>" >&2; exit 2 ;;
+verdict)
+    # UNITFAIL: the container's exit status. Exit 1 when a unit of <list> has no rc 0 in <folder>, or the inline block's rc
+    # file (<inline rc>, missing = 0) is not 0. nd_host_test.sh ends its container with this (a PASS never follows a failed unit).
+    hd=${2:?folder}; list=${3:?list}; inl=${4:-}; fails=0
+    while read -r t; do
+        [ -n "$t" ] || continue
+        n=$(echo "$t" | tr / _)
+        r=$(cat "$hd/$n.rc" 2>/dev/null)
+        [ "$r" = 0 ] || { echo "HOST VERDICT: unit $t rc ${r:-missing}"; fails=1; }
+    done < "$list"
+    if [ -n "$inl" ] && [ "$(cat "$inl" 2>/dev/null || echo 0)" != 0 ]; then echo "HOST VERDICT: inline block rc $(cat "$inl")"; fails=1; fi
+    [ "$fails" = 0 ] || echo "HOST VERDICT FAIL"
+    exit $fails ;;
+logfail)
+    # UNITFAIL: exit 1 when a log (<file>) holds a "host.d FAILED" line (report output, or a replayed hit's stored output).
+    grep -q "^host.d FAILED: " "${2:?log}" && exit 1
+    exit 0 ;;
+*) echo "usage: hostd_unit.sh run <unit> <folder> <name> | report <folder> <list> | verdict <folder> <list> [inline rc] | logfail <log>" >&2; exit 2 ;;
 esac

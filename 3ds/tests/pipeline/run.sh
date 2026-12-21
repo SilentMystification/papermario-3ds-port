@@ -21,11 +21,11 @@ if [ "$mode" = all ]; then
     rc=0
     od=$(mktemp -d) || exit 2
     export self od
-    { echo real; for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do echo "${s%%:*}"; done; } \
+    { echo real; for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload unitfail:unitfail; do echo "${s%%:*}"; done; } \
         | xargs -P 13 -I{} sh -c 'if [ "$1" = real ]; then sh "$self" > "$od/$1.out" 2>&1; else sh "$self" seed "$1" > "$od/$1.out" 2>&1; fi; echo $? > "$od/$1.rc"' _ {}
     r=$(cat "$od/real.rc" 2>/dev/null); if [ "$r" = 0 ]; then echo "pipeline e2e real run: ok"; else echo "pipeline e2e real run: rc ${r:-none}"; tail -n 6 "$od/real.out"; rc=1; fi
     nseed=0; ncaught=0
-    for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
+    for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload unitfail:unitfail; do
         n=${s%%:*}; st=${s#*:}; nseed=$((nseed + 1))
         out=$(cat "$od/$n.out" 2>/dev/null); r=$(cat "$od/$n.rc" 2>/dev/null)
         if [ "$r" -ne 0 ] 2>/dev/null && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
@@ -287,6 +287,26 @@ PM_HOSTD_UNIT="$P/runner.sh" PM_HOST_TIMES="$P/times.txt" PM_HOST_JOBS=2 python3
 cl=$(echo "$P/clean.sh" | tr / _); bd=$(echo "$P/bad.sh" | tr / _)
 [ "$(cat "$P/out/$cl.rc" 2>/dev/null)" = 0 ] || die "a clean unit has no rc 0"
 [ "$(cat "$P/out/$bd.rc" 2>/dev/null)" = 1 ] || die "a unit log with a cannot-be-preloaded line does not fail (rc $(cat "$P/out/$bd.rc" 2>/dev/null))"
+ok
+
+stage unitfail
+# UNITFAIL (HOSTFAIL1): a failing unit must fail the container verdict (hostd_unit.sh verdict: rc 1, "HOST VERDICT FAIL"), and a log
+# with a "host.d FAILED" line (a unit that ran, or a replayed hit's stored output) must fail logfail. A passing set stays rc 0.
+# Seed unitfail: the verdict ignores the unit rc, so it passes a failing unit and the check fails.
+UH="$ROOT/3ds/tools/hostd_unit.sh"
+[ "$seed" = unitfail ] && { sed 's/\[ "\$r" = 0 \] ||/true ||/' "$UH" > "$pt_T/hostd_verdict_seed.sh"; UH="$pt_T/hostd_verdict_seed.sh"; }
+UF="$pt_T/unitfail"; mkdir -p "$UF/hd" "$UF/bad"
+printf 'echo always fails\nexit 1\n' > "$UF/bad/fail.sh"; printf 'echo ok\nexit 0\n' > "$UF/bad/pass.sh"
+for u in fail pass; do HOSTD_CAP=5 sh "$ROOT/3ds/tools/hostd_unit.sh" run "$UF/bad/$u.sh" "$UF/hd" "$(echo "$UF/bad/$u.sh" | tr / _)"; done
+printf '%s\n' "$UF/bad/fail.sh" "$UF/bad/pass.sh" > "$UF/list.txt"
+out=$(sh "$UH" report "$UF/hd" "$UF/list.txt" 2>&1); printf '%s\n' "$out" > "$UF/report.txt"
+sh "$UH" verdict "$UF/hd" "$UF/list.txt"  > "$UF/verdict.txt" 2>&1; vr=$?
+[ "$vr" = 1 ] || die "verdict rc $vr for a failing unit, want 1 (output $UF/verdict.txt)"
+grep -q "HOST VERDICT FAIL" "$UF/verdict.txt" || die "verdict prints no FAIL line"
+printf 'ND HOST TESTS PASS\nhost.d FAILED: %s (rc 1)\n' "$UF/bad/fail.sh" > "$UF/log_bad.txt"
+sh "$UH" logfail "$UF/log_bad.txt" && die "logfail passes a log with a host.d FAILED line"
+printf 'host.d: x\nHOSTD x 0 s\n' > "$UF/log_ok.txt"
+sh "$UH" logfail "$UF/log_ok.txt" || die "logfail fails a clean log"
 ok
 
 echo "pipeline e2e ok: seed ${seed:-none}"

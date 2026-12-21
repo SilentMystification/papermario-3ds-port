@@ -69,7 +69,7 @@ IMG_ID=$(docker image inspect -f '{{.Id}}' pm3ds-host:1 2>/dev/null || echo none
 SELF=$(sha1sum 3ds/tools/nd_host_test.sh | cut -d' ' -f1)
 # VOLHOST: HOST_IN is every file a host test reads (gtin.sh reads 3ds/build.sh, captool.sh 3ds/push_3ds.sh, maplag.sh
 # 3ds/CMakeLists.txt). It is the key list and the tar list. The asset files are AHASH (asset_manifest).
-HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/pm docs/pipeline.md 3ds/build.sh3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c libs/ctr-devkit/devupdate/files.c libs/ctr-devkit/devupdate/internal.h libs/ctr-devkit/include"
+HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/pm docs/pipeline.md 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c libs/ctr-devkit/devupdate/files.c libs/ctr-devkit/devupdate/internal.h libs/ctr-devkit/include"
 HOST_AV='mkdir -p /work/ver/us; tar -xf - -C /work; (cd /a/c && sha1sum -c --status out.sha1) || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }; ln -s /a/c/assets /work/assets; ln -s /a/c/ver/us/build /work/ver/us/build'
 OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT; : > $OUT/busy
 ASSET_BASE=$AR; ASSET_DIRS="assets/us ver/us/build"; IMG=pm3ds-host:1
@@ -224,7 +224,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i
   while read -r t; do n=$(echo "$t" | tr / _); cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/ 2>/dev/null; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; done < /hso/run_hd.txt
   ran=0; while read -r t; do n=$(echo "$t" | tr / _); [ -s "$hd/$n.rc" ] && ran=$((ran + 1)); done < /hso/run_hd.txt; echo "host.d ran $ran of $(grep -c . /hso/run_hd.txt)"
   rm -rf "$hd"
-  [ "$hdfail" = 0 ] && [ "$(cat /hso/inline.rc 2>/dev/null || echo 0)" = 0 ]
+  sh /work/3ds/tools/hostd_unit.sh verdict /hso/hd /hso/run_hd.txt /hso/inline.rc || { echo "HOST VERDICT: a host.d unit or the inline block failed (container rc 1)"; exit 1; } # UNITFAIL: was lost (the stage line below set rc 0)
   stage L81
 ' > "$TMPLOG" 2>&1 < $OUT/host_in.tar || hrc=$?
 fi
@@ -271,6 +271,8 @@ if grep -a -q "cannot be preloaded" "$TMPLOG"; then echo "FAIL: a unit log has a
     docker run --rm -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache pm3ds-host:1 ccache -C > /dev/null 2>&1 || true; fi
 # TOOLDET: a gencache CACHECHECK FAIL line sets no fail in this script; it must fail the host PASS.
 grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }
+# UNITFAIL: a "host.d FAILED" line (a unit that ran, or the stored output of a hit) fails the PASS whatever the container rc said.
+sh 3ds/tools/hostd_unit.sh logfail "$TMPLOG" || { echo "FAIL: a host.d unit failed (host.d FAILED line)" >> "$TMPLOG"; fail=1; }
 cat "$TMPLOG"
 if [ "$fail" = 0 ]; then
     echo "ND HOST TESTS PASS"
