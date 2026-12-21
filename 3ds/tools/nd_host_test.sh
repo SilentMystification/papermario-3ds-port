@@ -313,7 +313,7 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   # PIPETEST: each unit runs by 3ds/tools/hostd_unit.sh (rc file always written, timeout rc 124); the report prints no cp error
   PM_HOST_JOBS=${PM_HOST_JOBS:-8} python3 /work/3ds/tools/host_sched.py /hso/run_hd.txt /hso/tok.txt "$hd"
   if [ "$HS_INLINE" = 1 ]; then r=0; wait $INLPID || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
-  sh /work/3ds/tools/hostd_unit.sh report "$hd" /hso/run_hd.txt; hdfail=$?
+  hdfail=0; sh /work/3ds/tools/hostd_unit.sh report "$hd" /hso/run_hd.txt || hdfail=$? # set -e: a failing unit must not stop the count below
   while read -r t; do n=$(echo "$t" | tr / _); cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/ 2>/dev/null; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; done < /hso/run_hd.txt
   ran=0; while read -r t; do n=$(echo "$t" | tr / _); [ -s "$hd/$n.rc" ] && ran=$((ran + 1)); done < /hso/run_hd.txt; echo "host.d ran $ran of $(grep -c . /hso/run_hd.txt)"
   rm -rf "$hd"
