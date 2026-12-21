@@ -420,7 +420,8 @@ def cmd_pre():
         print("texkey_bake: cache hit", file=sys.stderr)
     env["SHAPE_E"] = se = shape_key(lines, idm, ids[1][1], romsha)
     sh_hit = CACHE == "on" and (Path(GC_ROOT) / "shapevol" / se).is_file()
-    env["SH_MISS"] = 0 if sh_hit or (E.get("PM_KEY_ONLY") and CACHE != "check") else 1
+    # S9: the lite build (PM_NOASSET=1) has no romfs shape, so no shape job
+    env["SH_MISS"] = 0 if sh_hit or (E.get("PM_KEY_ONLY") and CACHE != "check") or E.get("PM_NOASSET") == "1" else 1
     if sh_hit:
         print("gen_shapes: cache hit", file=sys.stderr)
     k0 = gt_k0(lines, ids[1][1], ahash)
