@@ -11,7 +11,7 @@ cat > "$T/fake_merge.sh" <<'EOF'
 case "$FAKE_MERGE" in
   conflict) echo "merge_row: conflicts in:" >&2; echo "  3ds/src/x.c" >&2; exit 3 ;;
   kit) echo "merge_row: conflicts in:" >&2; echo "  libs/ctr-devkit" >&2; exit 3 ;;
-  fail) echo "merge_row: refused: the post-merge check of main failed" >&2; exit 8 ;;
+  fail) echo "merge_row: refused: merged-tree gate failed" >&2; exit 11 ;;
   hang) sleep 4; exit 0 ;;
   *) echo "merged $1"; exit 0 ;;
 esac
@@ -69,9 +69,9 @@ run_case kit kit kit 3
 grep -q 'STOP kit_conflict' "$o/status.json" || { echo "FAIL kit: reason"; exit 1; }
 chk=$(sh "$CHK" "$o/status.json") && { echo "FAIL kit: check passed"; exit 1; }
 
-# FAIL file: merge_row refuses with exit 8 -> stop with postmerge_fail, check FAULT
+# gate fail: merge_row refuses with exit 11 -> stop with merge_gate, check FAULT
 run_case fail fail clean 3
-grep -q 'STOP postmerge_fail' "$o/status.json" || { echo "FAIL fail: reason"; exit 1; }
+grep -q 'STOP merge_gate' "$o/status.json" || { echo "FAIL fail: reason"; exit 1; }
 chk=$(sh "$CHK" "$o/status.json") && { echo "FAIL fail: check passed"; exit 1; }
 
 # killed process: stop the queue while merge_row hangs; the pid is dead and the check prints FAULT

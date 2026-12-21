@@ -110,8 +110,8 @@ EOF2
 REV=${PM_BUILD_REV:-HEAD}
 BN=$((V0 + $(git rev-list --count "$REV") - C0))
 if [ -n "$PM_LANE" ]; then BN="$BN-$PM_LANE"; elif [ -z "$PM_BUILD_REV" ] && [ "$(git branch --show-current)" = "lane-b" ]; then BN="$BN-laneB"; fi
-# AZT9c-1: a lane build carries a time tag (the boot line proves the new ROM); a PM_BUILD_REV build has none (same bytes cold).
-if [ -n "$PM_LANE" ] && [ -z "$PM_BUILD_REV" ]; then BN="${BN}_$(date +%H%M%S)$$"; fi
+# PIPE3B: no time tag in BN. A tag in pm_build.h and PM_BUILD_NUM changed the cmake cache and the sources on every build (configure
+# and relink for a no-change build). The time of a build goes to $OUT/build_time.txt after the link.
 
 # SLOT: a build slot is taken only for docker work (a generator miss or the build), never for the key or a skip.
 SLOT_HELD=0
@@ -215,7 +215,7 @@ gt_run() {
     [ -s $G/nd_gfx_tab.c ] && [ -s $G/nd_ntab_descs.c ] || { echo "gen_gfx_tab failed: no output" >&2; exit 1; }
     gen_put $G/nd_gfx_tab.c 3ds/src/nd_gfx_tab.c; gen_put $G/nd_ntab_descs.c 3ds/src/nd_ntab_descs.c
     rk_reads $OUT/rk_gen_gfx_tab.log $OUT/rk_gfx_tab_paths.txt $OUT/rk_gfx_tab_reads.txt 3ds/tools/gen_gfx_tab.sh 3ds/tools/nd_gfx_conv.c 3ds/include/nd_rmdef.h
-    gc_put "$GT_RKDIR" "$(rk_full "$(cat $OUT/gt_k0.txt)" $OUT/in_now.txt $OUT/rk_gfx_tab_reads.txt)" $GT_OUT reads.txt:$OUT/rk_gfx_tab_reads.txt || true
+    gc_put "$GT_RKDIR" "$(RK_PATHS=$OUT/rk_gfx_tab_paths.txt rk_full "$(cat $OUT/gt_k0.txt)" $OUT/in_now.txt $OUT/rk_gfx_tab_reads.txt)" $GT_OUT reads.txt:$OUT/rk_gfx_tab_reads.txt || true
     gc_trim gfx_tab
 }
 # NPSO3: the build-time pipeline table (3ds/tools/gen_pso_tab.py) -> 3ds/src/nd_pso_tab.c (git-ignored), and the imgfx anim units
@@ -232,9 +232,9 @@ pt_run() {
     G=$OUT/gen_out_gen_pso_tab
     [ -s $G/nd_pso_tab.c ] && [ -s $G/nd_imgfx_tab.c ] || { echo "gen_pso_tab failed: no output" >&2; exit 1; }
     gen_put $G/nd_pso_tab.c 3ds/src/nd_pso_tab.c; gen_put $G/nd_imgfx_tab.c 3ds/src/nd_imgfx_tab.c
-    awk -F'\t' '!($1 ~ /^python/ && $2 ~ /^(src|3ds\/src)\/.*\.c$/)' $OUT/rk_gen_pso_tab.log > $OUT/rk_pso_tab_log2.txt
+    awk -F'\t' '!($1 ~ /^python/ && $2 ~ /^(src|3ds\/src)\/.*(\.c|\/)$/)' $OUT/rk_gen_pso_tab.log > $OUT/rk_pso_tab_log2.txt
     rk_reads $OUT/rk_pso_tab_log2.txt $OUT/rk_pso_tab_paths.txt $OUT/rk_pso_tab_reads.txt 3ds/tools/gen_pso_tab.py 3ds/tools/gen_imgfx_tab.py 3ds/tools/gen_pso_main.c 3ds/src/nd_decide.c 3ds/src/nd_psokey.c
-    gc_put "$PT_RKDIR" "$(rk_full "$(cat $OUT/pt_k0.txt)" $OUT/in_now.txt $OUT/rk_pso_tab_reads.txt)" nd_pso_tab.c:3ds/src/nd_pso_tab.c nd_imgfx_tab.c:3ds/src/nd_imgfx_tab.c reads.txt:$OUT/rk_pso_tab_reads.txt || true
+    gc_put "$PT_RKDIR" "$(RK_PATHS=$OUT/rk_pso_tab_paths.txt rk_full "$(cat $OUT/pt_k0.txt)" $OUT/in_now.txt $OUT/rk_pso_tab_reads.txt)" nd_pso_tab.c:3ds/src/nd_pso_tab.c nd_imgfx_tab.c:3ds/src/nd_imgfx_tab.c reads.txt:$OUT/rk_pso_tab_reads.txt || true
     gc_trim pso_tab
 }
 
@@ -524,6 +524,7 @@ if [ "$rc" -eq 7 ]; then docker volume rm $AVOL >/dev/null 2>&1 || true; echo "B
 if [ "$rc" -ne 0 ]; then echo "BUILD FAILED exit $rc (container $NAME; stage timings above; memory limit $MEM, $JOBS jobs: a \"Killed signal\" above is an out-of-memory kill)" >&2; exit "$rc"; fi
 TB=$(date +%s)
 if [ -z "$PM_BUILD_REV" ]; then sha1sum < $OUT/pm_3ds.3dsx | cut -c1-40 > $OUT/build_out.sha1; echo "$KEY" > $KEY_FILE; fi
+echo "$BN $(date +%Y%m%d_%H%M%S)" > $OUT/build_time.txt # PIPE3B: the time tag of a build, written after the link and in no key
 # HW5: keep the ELF of each build under its build number (crash dumps: 3ds/tools/decode_dump.py). CLEANB: the newest 3 pairs stay.
 if [ -f $OUT/pm_3ds.elf ]; then
     mkdir -p 3ds/logs/builds

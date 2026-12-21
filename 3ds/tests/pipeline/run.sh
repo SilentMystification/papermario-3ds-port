@@ -4,12 +4,12 @@
 #   sh 3ds/tests/pipeline/run.sh          the real run: stages below, each prints "stage <name>: ok"
 #   sh 3ds/tests/pipeline/run.sh seed <name>   the real run with one seeded fault; it must fail at the named stage
 #   sh 3ds/tests/pipeline/run.sh all      the real run, then every seed (each must fail at its stage)
-# Seeds added for past failures: stale (gc_ok accepts an entry without the hash check: cache), otherkit (the kit blobs of the key come from the kit folder,
-# not the gitlink commit: key). Kit only in a worktree store = nofetch (merge).
+# Seeds added for past failures: stale (gc_ok accepts an entry without the hash check: cache), otherkit (the kit blobs of the key come
+# from the kit folder, not the gitlink commit: key). Kit only in a worktree store = nofetch (merge).
 # Stages: wt (wt_new.sh row, commit, kit commit in the worktree), dirty (merge_row refuses a dirty main, rc 2), lostkit
-# (merge_row refuses a row whose kit gitlink is in no store, rc 9), merge (merge_row merges; main's kit = the row kit),
-# failfile (merge_row refuses while postmerge_FAIL.txt exists, rc 8).
-# Seeds: dirty (stage merge), leftover (merge), nofetch (merge: the kit commit is not fetched into main), stale, otherkit (see below).
+# (merge_row refuses a row whose kit gitlink is in no store, rc 9), merge (merge_row merges; main's kit = the row kit).
+# Seeds: dirty (stage merge), brokenfixture (a gate that skips the fixture check accepts a broken row), nofetch (merge: the kit
+# commit is not fetched into main), stale, otherkit (see below).
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -18,7 +18,7 @@ mode=${1:-real}
 if [ "$mode" = all ]; then
     rc=0
     sh "$self" || rc=1
-    for s in dirty:merge leftover:merge nofetch:merge stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun; do
+    for s in dirty:merge brokenfixture:brokenfixture nofetch:merge stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
         n=${s%%:*}; st=${s#*:}
         out=$(sh "$self" seed "$n" 2>&1); r=$?
         if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
@@ -31,7 +31,7 @@ if [ "$mode" = all ]; then
     exit $rc
 fi
 seed=""
-if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|leftover|nofetch|stale|otherkit>}; fi
+if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|nofetch|stale|otherkit|wtgc|setE|norc|nopre>}; fi
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
 
 CUR=setup
@@ -39,6 +39,8 @@ stage() { CUR=$1; }
 ok() { echo "stage $CUR: ok"; }
 die() { echo "PIPELINE FAIL stage $CUR: $*"; exit 1; }
 
+# FASTGATE: the merge gate (merge_row.sh step 4c) runs stubs here: build, c0gate (all 0), host units
+export PM_FG_BUILD="true" PM_FG_C0="echo c0gate calls 0 interp 0 state 0" PM_FG_HOST="true" PM_FG_TESTS="true"
 export PIPE_DOCTOR_FREE_KB=99999999 # the disk rule is tested in doctor.sh; the fixture folder is small
 cat > "$pt_T/wt_gc_stub.sh" <<'STUB'
 #!/bin/sh
@@ -47,9 +49,7 @@ row=$3
 if [ -d "build3ds/wt/$row" ]; then git worktree remove --force "build3ds/wt/$row"; fi
 exit 0
 STUB
-printf '#!/bin/sh\nexit 0\n' > "$pt_T/pm_queue_stub.sh"
-export WT_GC="$pt_T/wt_gc_stub.sh" POSTMERGE_BG="$pt_T/pm_queue_stub.sh" BASE_ADOPT="true"
-
+export WT_GC="$pt_T/wt_gc_stub.sh" BASE_ADOPT="true"
 stage setup
 pt_kit_repo "$pt_T/kitsrc" kit1 >/dev/null || die "fixture: kit repo"
 M="$pt_T/main"
@@ -86,7 +86,6 @@ ok
 stage merge
 case "$seed" in
     dirty) : > "$M/dirty.txt" ;;
-    leftover) printf 'seeded\n' > "$M/build3ds/out/postmerge_FAIL.txt" ;;
     nofetch) sed -i '/fetch -q "\$wgd"/d' "$M/3ds/tools/merge_row.sh" && pt_git -C "$M" commit -q -am "seed nofetch" || die "fixture: seed nofetch" ;;
 esac
 (cd "$M" && sh 3ds/tools/merge_row.sh rowA > "$pt_T/merge.txt" 2>&1); r=$?
@@ -96,20 +95,59 @@ esac
 pt_git -C "$M/libs/ctr-devkit" cat-file -e "$KA" || die "kit commit $KA is not in main's store after the merge"
 ok
 
-stage failfile
-printf 'seeded for failfile\n' > "$M/build3ds/out/postmerge_FAIL.txt"
-(cd "$M" && sh 3ds/tools/wt_new.sh rowB > "$pt_T/wtB.txt" 2>&1) || die "wt_new.sh rowB rc $?: $(tr '\n' ' ' < "$pt_T/wtB.txt" | cut -c1-400)"
-printf 'row B\n' > "$M/build3ds/wt/rowB/rowB.txt" && pt_git -C "$M/build3ds/wt/rowB" add rowB.txt && pt_git -C "$M/build3ds/wt/rowB" commit -q -m "row B" || die "commit row B"
-(cd "$M" && sh 3ds/tools/merge_row.sh rowB > "$pt_T/mfail.txt" 2>&1); r=$?
-[ "$r" = 8 ] || die "merge_row with a FAIL file: rc $r, want 8 (output $pt_T/mfail.txt)"
-rm -f "$M/build3ds/out/postmerge_FAIL.txt"
-(cd "$M" && sh 3ds/tools/merge_row.sh rowB > "$pt_T/mfail2.txt" 2>&1); r=$?
-[ "$r" = 0 ] || die "merge_row after the FAIL file is removed: rc $r (output $pt_T/mfail2.txt)"
+stage gatefail
+# FASTGATE: a failing gate (the host units, seeded by PM_FG_HOST=false) resets main to its pre-merge HEAD and refuses (rc 11)
+H1=$(pt_git -C "$M" rev-parse HEAD)
+(cd "$M" && pt_git checkout -q -b rowG main && printf 'row G\n' > rowG.txt && pt_git add rowG.txt && pt_git commit -q -m "row G" && pt_git checkout -q main) || die "fixture: row G"
+(cd "$M" && PM_FG_HOST=false sh 3ds/tools/merge_row.sh rowG > "$pt_T/mgate.txt" 2>&1); r=$?
+[ "$r" = 11 ] || die "merge_row with a failing gate: rc $r, want 11 (output $pt_T/mgate.txt)"
+[ "$(pt_git -C "$M" rev-parse HEAD)" = "$H1" ] || die "main not reset to its pre-merge HEAD after a failing gate"
+[ ! -e "$M/rowG.txt" ] || die "row G file on main after a failing gate"
 ok
 
-stage revs
-CA=$(pt_git -C "$M" rev-parse HEAD)
-pt_kit_commit "$M" kitB >/dev/null || die "fixture: kit commit B on main"
+stage brokenfixture
+# PIPE3 S2: the gate runs the fixture check on the merged tree. A row whose tool calls a script that no tracked file holds
+# (the ASSETGIT break: wt_new.sh called game_local.sh, a hand-list fixture lacked it) is refused: rc 11, main unchanged.
+# The control row (tool and helper both tracked) merges. Seed brokenfixture: a gate whose tests step accepts anything.
+cat > "$pt_T/fixcheck.sh" <<'STUB'
+#!/bin/sh
+# the fixture check of the merged tree: every tracked tool is copied, then the caller tool must run
+. 3ds/tests/lib/fixture_tools.sh
+d=$(mktemp -d) || exit 1
+git init -q "$d" && fx_copy_tools . "$d" && sh "$d/3ds/tools/fx_caller.sh" > /dev/null 2>&1; r=$?
+rm -rf "$d"; exit $r
+STUB
+mkrow() { # <row> <with helper 0|1>
+    (cd "$M" && pt_git checkout -q -b "$1" main && mkdir -p 3ds/tests/lib && cp "$ROOT/3ds/tests/lib/fixture_tools.sh" 3ds/tests/lib/ \
+        && cp "$pt_T/fixcheck.sh" 3ds/tests/fixcheck.sh && printf '#!/bin/sh\nsh "$(dirname "$0")/fx_helper.sh"\n' > 3ds/tools/fx_caller.sh \
+        && { [ "$2" = 0 ] || printf '#!/bin/sh\nexit 0\n' > 3ds/tools/fx_helper.sh; } \
+        && pt_git add -A && pt_git commit -q -m "row $1" && pt_git checkout -q main) || die "fixture: row $1"
+}
+FT="sh 3ds/tests/fixcheck.sh"; [ "$seed" = brokenfixture ] && FT=true
+H2=$(pt_git -C "$M" rev-parse HEAD)
+mkrow rowBF 0
+(cd "$M" && PM_FG_TESTS="$FT" sh 3ds/tools/merge_row.sh rowBF > "$pt_T/mbf.txt" 2>&1); r=$?
+[ "$r" = 11 ] || die "merge_row accepted a row with a tool that calls a missing script: rc $r, want 11 (output $pt_T/mbf.txt)"
+[ "$(pt_git -C "$M" rev-parse HEAD)" = "$H2" ] || die "main not reset after the broken fixture row"
+mkrow rowGF 1
+(cd "$M" && PM_FG_TESTS="$FT" sh 3ds/tools/merge_row.sh rowGF > "$pt_T/mgf.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row refused the control row: rc $r (output $pt_T/mgf.txt)"
+ok
+
+stage gatescope
+# PIPE3 S2 scope: the gate runs the pipeline tests and kitguard only when the merge changes a tool, a test, the kit, build.sh or docker.
+# A src-only merge writes the build, c0gate, host outputs only; a tools merge also writes merge_fg_tests_<row>.txt (build3ds/out).
+scope_row() { # <row> <file>
+    (cd "$M" && pt_git checkout -q -b "$1" main && mkdir -p "$(dirname "$2")" && printf 'scope\n' > "$2" && pt_git add -A && pt_git commit -q -m "$1" && pt_git checkout -q main) || die "fixture: $1"
+}
+scope_row rowSRC 3ds/src/scope_one.c
+(cd "$M" && sh 3ds/tools/merge_row.sh rowSRC > "$pt_T/mscope_src.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row of a src-only row: rc $r (output $pt_T/mscope_src.txt)"
+[ -f "$M/build3ds/out/merge_fg_host_rowSRC.txt" ] && [ ! -e "$M/build3ds/out/merge_fg_tests_rowSRC.txt" ] || die "src-only merge ran the tests stage"
+scope_row rowTOOL 3ds/tools/scope_one.sh
+(cd "$M" && sh 3ds/tools/merge_row.sh rowTOOL > "$pt_T/mscope_tool.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row of a tools row: rc $r (output $pt_T/mscope_tool.txt)"
+[ -f "$M/build3ds/out/merge_fg_tests_rowTOOL.txt" ] || die "tools merge did not run the tests stage"
 ok
 
 stage cache
@@ -148,7 +186,7 @@ ok
 stage wtgc
 # wt_gc.sh (real, copied into the fixture): an unmerged row (commit not in main) is kept although its .wt_keep is there; a merged
 # row is removed. The tool's dry run does not change the folder; --apply does.
-cp "$ROOT/3ds/tools/wt_gc.sh" "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" add 3ds/tools/wt_gc.sh && pt_git -C "$M" commit -q -m "wt_gc fixture" || die "fixture: wt_gc"
+[ -f "$M/3ds/tools/wt_gc.sh" ] || die "fixture: wt_gc (pt_main copies every tracked tool, FIXTOOLS)"
 if [ "$seed" = wtgc ]; then
     sed -i 's/if \[ "\$b" != DETACHED \] \&\& ! git merge-base/if false \&\& ! git merge-base/' "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" commit -q -am "seed wtgc" || die "fixture: seed wtgc"
 fi
@@ -199,6 +237,29 @@ printf '%s\n' "$out" | grep -qi "cp:" && die "report printed a cp error"
 rm -f "$pt_T/hdA/$(echo "$U/pass.sh" | tr / _).rc"
 out=$(sh "$HU" report "$pt_T/hdA" "$LST" 2>&1)
 printf '%s\n' "$out" | grep -q "^host.d FAILED: $U/pass.sh (rc missing)" || die "a missing .rc is not a fail line naming the unit"
+ok
+
+stage preload
+# PRELOAD (PIPE2 rule 4): a unit log with a "cannot be preloaded" line (the trace shim was missing: no read trace, or a ccache
+# entry that replays the line) must give the unit rc 1 in host_sched.py; a clean unit stays rc 0. Seed nopre: the check is cut out.
+HS="$ROOT/3ds/tools/host_sched.py"
+[ "$seed" = nopre ] && { python3 - "$HS" "$pt_T/hs_seed.py" <<'PYEOF'
+import sys, re
+s = open(sys.argv[1]).read()
+s = s.replace('"cannot be preloaded" in', 'False and "cannot be preloaded" in')
+open(sys.argv[2], "w").write(s)
+PYEOF
+HS="$pt_T/hs_seed.py"; }
+P="$pt_T/pre"; mkdir -p "$P/out"
+printf 'echo clean\n' > "$P/clean.sh"
+printf 'echo "ERROR: ld.so: object x from LD_PRELOAD cannot be preloaded (cannot open shared object file): ignored." >&2\n' > "$P/bad.sh"
+printf '%s\n%s\n' "$P/clean.sh" "$P/bad.sh" > "$P/run.txt"; : > "$P/tok.txt"; : > "$P/times.txt"
+# the runner stub has no shim (the host has none): it runs the unit and writes rc and s, as hostd_unit.sh does
+printf 'ur=0; sh "$2" < /dev/null > "$3/$4.log" 2>&1 || ur=$?; echo $ur > "$3/$4.rc"; echo 0 > "$3/$4.s"\n' > "$P/runner.sh"
+PM_HOSTD_UNIT="$P/runner.sh" PM_HOST_TIMES="$P/times.txt" PM_HOST_JOBS=2 python3 "$HS" "$P/run.txt" "$P/tok.txt" "$P/out" > /dev/null 2>&1
+cl=$(echo "$P/clean.sh" | tr / _); bd=$(echo "$P/bad.sh" | tr / _)
+[ "$(cat "$P/out/$cl.rc" 2>/dev/null)" = 0 ] || die "a clean unit has no rc 0"
+[ "$(cat "$P/out/$bd.rc" 2>/dev/null)" = 1 ] || die "a unit log with a cannot-be-preloaded line does not fail (rc $(cat "$P/out/$bd.rc" 2>/dev/null))"
 ok
 
 echo "pipeline e2e ok: seed ${seed:-none}"

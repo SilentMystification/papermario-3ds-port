@@ -5,6 +5,7 @@
 # and with a seeded fault in the tool copy (the kit step skipped; must fail). Fixture: 3ds/tests/pipetest/fixture.sh.
 # Prints "pipetest kit: N PASS, M FAIL" lines. Exit 1 on any FAIL.
 . 3ds/tests/pipetest/fixture.sh
+export PM_SMOKE_E2E=0 # the smoke step runs the e2e in a real tree (the fixture has no run.sh)
 export PIPE_DOCTOR_FREE_KB=99999999 # the disk rule is tested in doctor.sh; the fixture folder is small
 cat > "$pt_T/wt_gc_stub.sh" <<'STUB'
 #!/bin/sh
@@ -13,8 +14,8 @@ row=$3
 if [ -d "build3ds/wt/$row" ]; then git worktree remove --force "build3ds/wt/$row"; fi
 exit 0
 STUB
-printf '#!/bin/sh\nexit 0\n' > "$pt_T/pm_stub.sh"
-export WT_GC="$pt_T/wt_gc_stub.sh" POSTMERGE_BG="$pt_T/pm_stub.sh" BASE_ADOPT="true"
+export WT_GC="$pt_T/wt_gc_stub.sh" BASE_ADOPT="true"
+export PM_FG_BUILD="true" PM_FG_C0="echo c0gate calls 0 interp 0 state 0" PM_FG_HOST="true" PM_FG_TESTS="true" # merge gate stubs
 
 # route_wt <seed 0|1> <tag>: wt_new.sh of a row from main whose gitlink moved (the kit folder is at the old commit)
 route_wt() {

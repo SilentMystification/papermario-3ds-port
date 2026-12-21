@@ -1,140 +1,132 @@
 #!/bin/sh
-# merge_row.sh <row> <message-file>: merge the finished row branch <row> into main, append its new runs.jsonl lines,
-# then remove the row worktree and the branch. Run in the main folder (Git Bash):
-#   sh 3ds/tools/merge_row.sh <row> [<message-file>]   (no file: the message is built from the commit texts of the branch)
-# Exit: 0 merged (summary printed); 2 refused (main dirty, branch missing, not on main); 3 conflict other than the row
-# file and runs.jsonl (or merge-tree failed); 4 conflict marker line added on the branch; 5 merge failed and aborted (or
-# runs commit failed); 6 branch kept (not merged, or still checked out); 7 merged, but the post-merge check was not queued;
-# 8 refused: the post-merge check of main failed (build3ds/out/postmerge_FAIL.txt, POSTASYNC).
-# 9 refused: a submodule commit the row sets is not in main's module store (KITGUARD: fetched first when the row has it).
-# 10 merged, but a kit folder of main is not at the gitlink of the merged HEAD (PIPETEST: step 4b updates it).
-# WT_GC: a wt_gc.sh replacement read by the host test (run as: sh "$WT_GC" --apply --only <row>).
-# POSTMERGE_BG: a postmerge_bg.sh path read by the host test (run as: sh "$POSTMERGE_BG" --queue <commit>).
-# BASE_ADOPT: a bench.py base --adopt replacement read by the host test (BASEREUSE; run as: <cmd> <row> --commit <c> --parent <p>).
+# merge_row.sh <row> [<message-file>]: merge the finished branch <row> into main. Run in the main folder:
+#   sh 3ds/tools/merge_row.sh <row> [<message-file>]
+# The merge and its gate run in a throwaway worktree of main (build3ds/mg_<row>). main moves (ff-only) only when the gate passes.
+# Exit: 0 merged; 2 refused (main dirty or moved, branch missing, not on main); 3 conflict (files printed, main untouched);
+# 9 refused: a submodule commit the row sets is in no store; 10 merged, but a kit folder of main is not at its gitlink;
+# 11 refused: a gate stage failed (output: build3ds/out/merge_fg_<stage>_<row>.txt; main untouched).
+# Gate: build, c0gate (0 0 0), host units; pipeline and kitguard too when tools, tests, kit, build.sh or docker changed.
+# PM_FG_BUILD, PM_FG_C0, PM_FG_HOST, PM_FG_TESTS: the four gate commands (tests). WT_GC: a wt_gc.sh replacement (tests).
+# Run lines of the row worktree copy (3ds/logs/perf/runs.jsonl) are appended in the gate tree: commit "runs.jsonl: <row> runs".
 set -u
 row=${1:-}; msg=${2:-}
-if [ -z "$row" ]; then echo "usage: sh 3ds/tools/merge_row.sh <row> [<message-file>]" >&2; exit 2; fi
+[ -n "$row" ] || { echo "usage: sh 3ds/tools/merge_row.sh <row> [<message-file>]" >&2; exit 2; }
 here=$(pwd)
-if [ -n "$msg" ]; then case "$msg" in /*|[A-Za-z]:*) ;; *) msg="$here/$msg" ;; esac; fi
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "merge_row: refused: not in a git repo" >&2; exit 2; }
 cd "$top" || exit 2
-rowfile="docs/handoff/row_$row.md"
+t0=$(date +%s)
 tmpd=$(mktemp -d) || exit 2
-trap 'rm -rf "$tmpd"' EXIT
+gwt="$top/build3ds/mg_$row"
+out="$top/build3ds/out"; mkdir -p "$out"
+cleanup_gwt() { git worktree remove --force "$gwt" >/dev/null 2>&1; rm -rf "$gwt"; git worktree prune >/dev/null 2>&1; }
+trap 'cleanup_gwt; rm -rf "$tmpd"' EXIT
+if [ -n "$msg" ]; then case "$msg" in /*|[A-Za-z]:*) ;; *) msg="$here/$msg" ;; esac; fi
 
-# 0. no message file: build it from the branch (subject of the head commit, then the commit texts, 60 lines at most)
-if [ -z "$msg" ]; then
-    msg="$tmpd/msg"
-    {
-        printf 'Merge %s (ws_%s): %s
-
-' "$row" "$row" "$(git log -1 --format=%s "refs/heads/$row" 2>/dev/null | cut -c1-200)"
-        git log --reverse --format='%h %s%n%b' "main..refs/heads/$row" 2>/dev/null | awk 'NF' | head -60
-    } > "$msg"
-fi
-
-# 1. refuse. WTSYNC: the two bench-tool files (test_budget.csv, runs.jsonl) dirty on main are committed as the tool wrote them
-# (wt_sync.sh --files, fixed message) first, so a tool write alone does not refuse the merge.
-if [ "$(git symbolic-ref --short -q HEAD || true)" = main ]; then
+# 1. refuse
+if [ "$(git symbolic-ref --short -q HEAD || true)" = main ]; then # WTSYNC (stage B removes it): the bench-tool files are committed first
     sh 3ds/tools/wt_sync.sh --files || { echo "merge_row: refused: the bench-tool files could not be committed" >&2; exit 2; }
 fi
-if [ -n "$(git status --porcelain)" ]; then
-    echo "merge_row: refused: main folder has uncommitted or untracked files" >&2; exit 2
-fi
-# POSTASYNC: a failed post-merge check stops the merge lane until a full check passes on a newer main commit (postmerge_bg.sh)
-if [ -f build3ds/out/postmerge_FAIL.txt ]; then
-    echo "merge_row: refused: the post-merge check of main failed (build3ds/out/postmerge_FAIL.txt):" >&2
-    sed 's/^/  /' build3ds/out/postmerge_FAIL.txt >&2; exit 8
-fi
-if ! git rev-parse --verify -q "refs/heads/$row" >/dev/null; then
-    echo "merge_row: refused: branch $row does not exist" >&2; exit 2
-fi
-cur=$(git symbolic-ref --short -q HEAD || true)
-if [ "$cur" != main ]; then
-    echo "merge_row: refused: current branch is '$cur', not main" >&2; exit 2
+[ -z "$(git status --porcelain)" ] || { echo "merge_row: refused: main folder has uncommitted or untracked files" >&2; exit 2; }
+git rev-parse --verify -q "refs/heads/$row" >/dev/null || { echo "merge_row: refused: branch $row does not exist" >&2; exit 2; }
+[ "$(git symbolic-ref --short -q HEAD || true)" = main ] || { echo "merge_row: refused: not on main" >&2; exit 2; }
+pre=$(git rev-parse HEAD)
+if [ -z "$msg" ]; then
+    msg="$tmpd/msg"; printf 'Merge %s (ws_%s): %s\n' "$row" "$row" "$(git log -1 --format=%s "refs/heads/$row" | cut -c1-200)" > "$msg"
 fi
 
-# 2. conflict check without touching the tree
-git merge-tree --write-tree --name-only main "$row" > "$tmpd/mt" 2>/dev/null; rc=$?
-case $rc in
-    0) ;;
-    1)
-        conf=$(awk 'NR>1 && /^$/ {exit} NR>1 {print}' "$tmpd/mt")
-        n=$(printf '%s\n' "$conf" | awk 'NF {n++} END {print n+0}')
-        # TOOLB4 (S7TEX1): runs.jsonl may conflict; step 4 takes main's version of it and step 5 appends the row lines
-        bad=$(printf '%s\n' "$conf" | awk -v r="$rowfile" -v j=3ds/logs/perf/runs.jsonl 'NF && $0 != r && $0 != j')
-        if [ "$n" -lt 1 ] || [ -n "$bad" ]; then
-            echo "merge_row: conflicts in:" >&2
-            printf '%s\n' "$conf" | sed 's/^/  /' >&2
-            exit 3
-        fi ;;
-    *) echo "merge_row: merge-tree failed rc=$rc" >&2; exit 3 ;;
-esac
-
-# 2b. KITGUARD: each submodule gitlink the row sets (base..row, new mode 160000) must be a commit of main's module store
-# before the merge. The row worktree's submodule holds the commit (its module store goes away with the worktree): fetch it
-# into main's store as branch row-<row>. Refused (exit 9) while the commit is still missing.
-base=$(git merge-base main "$row" 2>/dev/null) || base=
-if [ -n "$base" ]; then
-    git diff --raw --no-abbrev "$base" "$row" | awk -F'\t' '{ split($1, a, " "); if (a[2] == "160000" && a[4] !~ /^0+$/) print a[4] "\t" $2 }' > "$tmpd/subs"
-else
-    : > "$tmpd/subs"
-fi
+# 2. KITGUARD: each submodule gitlink the row sets must be a commit of main's module store. The row worktree holds it
+# (its module store goes away with the worktree): fetch it into main's store as branch row-<row>. Exit 9 while it is missing.
+base=$(git merge-base main "$row") || base=
+git diff --raw --no-abbrev "$base" "$row" | awk -F'\t' '{ split($1, a, " "); if (a[2] == "160000" && a[4] !~ /^0+$/) print a[4] "\t" $2 }' > "$tmpd/subs"
 while IFS='	' read -r sha spath; do
     [ -n "$sha" ] || continue
     if [ ! -e "$top/$spath/.git" ]; then
         echo "merge_row: refused: submodule $spath is not checked out in main (cannot hold $sha)" >&2; exit 9
     fi
     if ! git -C "$top/$spath" cat-file -e "$sha^{commit}" 2>/dev/null; then
-        wsub="$top/build3ds/wt/$row/$spath"
-        wgd=$(git -C "$wsub" rev-parse --absolute-git-dir 2>/dev/null) || wgd=
+        wgd=$(git -C "$top/build3ds/wt/$row/$spath" rev-parse --absolute-git-dir 2>/dev/null) || wgd=
         if [ -z "$wgd" ] || ! git -C "$wgd" cat-file -e "$sha^{commit}" 2>/dev/null; then
             echo "merge_row: refused: submodule $spath commit $sha is not in the row worktree or main" >&2; exit 9
         fi
         git -C "$wgd" branch -f "row-$row" "$sha" >/dev/null 2>&1 || true
         git -C "$top/$spath" fetch -q "$wgd" "+refs/heads/row-$row:refs/heads/row-$row" >/dev/null 2>&1 || true
-        if ! git -C "$top/$spath" cat-file -e "$sha^{commit}" 2>/dev/null; then
-            echo "merge_row: refused: submodule $spath commit $sha is not in main's module store after fetch" >&2; exit 9
-        fi
-        echo "merge_row: submodule $spath commit $sha fetched into main's store (branch row-$row)"
+        git -C "$top/$spath" cat-file -e "$sha^{commit}" 2>/dev/null || {
+            echo "merge_row: refused: submodule $spath commit $sha is not in main's module store after fetch" >&2; exit 9; }
     fi
 done < "$tmpd/subs"
 
-# 3. conflict markers added on the branch
-marks=$(git diff "main...$row" | awk '/^\+\+\+ /{f=$2; sub(/^b\//,"",f)} /^\+(<<<<<<<|=======|>>>>>>>)( |$)/{print f": "substr($0,2)}')
-if [ -n "$marks" ]; then
-    echo "merge_row: conflict marker lines added on $row:" >&2
-    printf '%s\n' "$marks" >&2
-    exit 4
-fi
-
-# 4. merge (the row file deleted on the branch and edited on main is the one conflict allowed; TOOLB4 (S7TEX1): runs.jsonl
-# conflicts are resolved with main's version, the row lines come in step 5)
-if ! git merge --no-ff -F "$msg" "$row" > "$tmpd/merge" 2>&1; then
+# 3. merge in the throwaway worktree of main
+cleanup_gwt; git worktree add -q --detach "$gwt" "$pre" || { echo "merge_row: refused: worktree of main failed" >&2; exit 2; }
+cd "$gwt" || exit 2
+runs=3ds/logs/perf/runs.jsonl
+if ! git merge --no-ff -q -F "$msg" "$row" > "$tmpd/merge" 2>&1; then
     unm=$(git diff --name-only --diff-filter=U)
-    runs=3ds/logs/perf/runs.jsonl
-    other=$(printf '%s\n' "$unm" | awk -v r="$rowfile" -v j="$runs" 'NF && $0 != r && $0 != j')
-    res=ok
-    [ -n "$unm" ] && [ -z "$other" ] || res=fail
-    if [ "$res" = ok ] && printf '%s\n' "$unm" | grep -qx "$runs"; then
-        git checkout -q --ours -- "$runs" && git add -f -- "$runs" || res=fail
+    other=$(printf '%s\n' "$unm" | grep -vx -e "$runs" -e '' || true)
+    if [ -z "$unm" ] || [ -n "$other" ]; then
+        echo "merge_row: conflicts in:" >&2; printf '%s\n' "$unm" | grep -v '^$' | sed 's/^/  /' >&2
+        exit 3
     fi
-    if [ "$res" = ok ] && printf '%s\n' "$unm" | grep -qx "$rowfile"; then
-        git rm -q "$rowfile" || res=fail
-    fi
-    if [ "$res" = ok ] && git commit -q --no-edit -F "$msg"; then
-        :
-    else
-        cat "$tmpd/merge" >&2
-        git merge --abort
-        echo "merge_row: merge of $row failed, aborted; unmerged: $(printf '%s' "$unm" | tr '\n' ' ')" >&2
-        exit 5
+    # runs.jsonl: main's version (step 4 appends the row lines)
+    git checkout -q --ours -- "$runs" && git add -f -- "$runs" && git commit -q --no-edit || {
+        cat "$tmpd/merge" >&2; echo "merge_row: merge of $row failed" >&2; exit 3; }
+fi
+mt=$(date +%s)
+
+# 4. runs.jsonl: lines of the row worktree copy whose run_id the merged tree does not have, appended in file order
+wrun="$top/build3ds/wt/$row/$runs"; mrun="$gwt/$runs"
+added=0; skipped=0
+if [ -f "$wrun" ] && [ -s "$wrun" ]; then
+    awk -v sk="$tmpd/skip" '
+        function rid(s,  v) {
+            if (match(s, /"run_id":[^,}]*/)) { v = substr(s, RSTART + 9, RLENGTH - 9); gsub(/\r/, "", v); return v }
+            return ""
+        }
+        FNR == NR { r = rid($0); if (r != "") known[r] = 1; else seen[$0] = 1; next }
+        $0 == "" || $0 == "\r" { next }
+        { r = rid($0)
+          if (r == "") { if (!($0 in seen)) { print; seen[$0] = 1 } else skip++ }
+          else if (!(r in known)) { print; known[r] = 1 }
+          else skip++ }
+        END { print skip + 0 > sk }
+    ' "$mrun" "$wrun" > "$tmpd/new"
+    added=$(awk 'END {print NR}' "$tmpd/new"); skipped=$(cat "$tmpd/skip")
+    if [ "$added" -gt 0 ]; then
+        last=$(tail -c 1 "$mrun" | od -An -tx1 | tr -d ' ')
+        if [ -s "$mrun" ] && [ "$last" != 0a ]; then printf '\n' >> "$mrun"; fi
+        cat "$tmpd/new" >> "$mrun"
+        git add -- "$runs" && git commit -q -m "runs.jsonl: $row runs" || { echo "merge_row: runs.jsonl commit failed" >&2; exit 2; }
     fi
 fi
-mhash=$(git rev-parse --short HEAD)
+git -c protocol.file.allow=always submodule update -q >/dev/null 2>&1 || true
 
-# PIPETEST: the kit folder of main is the gitlink of the merged HEAD (git merge does not move a submodule checkout). Its commit is
-# in main's store (step 2b). Refused after the merge: exit 10 (merged, the kit folder is not at its gitlink).
+# 5. gate on the merged tree (stage seconds: build, c0gate, host, tests). Scope: pipeline and kitguard only when a tool, a test,
+# the kit, build.sh or docker changed.
+gate() { # <stage> <command>
+    s=$(date +%s)
+    PM_ROW=merge PM_LANE=merge sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1 || {
+        echo "merge_row: refused: gate $1 failed (output $out/merge_fg_$1_$row.txt); main unchanged" >&2; exit 11; }
+    eval "g_$1=$(( $(date +%s) - s ))"
+}
+gate build "${PM_FG_BUILD:-sh 3ds/build.sh}"
+s=$(date +%s)
+sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
+case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
+    echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
+g_c0=$(( $(date +%s) - s ))
+gate host "${PM_FG_HOST:-sh 3ds/tools/nd_host_test.sh}"
+g_tests=0; scope=src
+git diff --name-only "$pre" HEAD | grep -Eq '^(3ds/tools/|3ds/tests/|libs/ctr-devkit|3ds/build\.sh|docker/)' && scope=tools
+if [ "$scope" = tools ]; then
+    gate tests "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}"
+fi
+
+# 6. land: main moves to the merged tree, only when main is still where the gate started
+cd "$top" || exit 2
+[ "$(git rev-parse HEAD)" = "$pre" ] || { echo "merge_row: refused: main moved during the gate; nothing landed" >&2; exit 2; }
+mh=$(git -C "$gwt" rev-parse HEAD)
+git merge --ff-only -q "$mh" > "$tmpd/ff" 2>&1 || { cat "$tmpd/ff" >&2; echo "merge_row: refused: main cannot fast-forward (main folder changed)" >&2; exit 2; }
+
+# 7. KITGUARD/PIPETEST: each kit folder of main is at its gitlink (git merge does not move a submodule checkout). Exit 10.
 kitrc=0
 while IFS='	' read -r ksha kpath; do
     [ -n "$ksha" ] || continue
@@ -143,76 +135,13 @@ while IFS='	' read -r ksha kpath; do
     fi
 done < "$tmpd/subs"
 
-# 5. runs.jsonl: lines of the row worktree copy whose run_id main does not have, appended in file order. POSTASYNC: also the
-# lines of the post-merge checks (build3ds/out/postmerge_runs.jsonl, taken by one rename; a file still open stays for the next merge)
-wrun="$top/build3ds/wt/$row/3ds/logs/perf/runs.jsonl"
-mrun="$top/3ds/logs/perf/runs.jsonl"
-pmr="$top/build3ds/out/postmerge_runs.jsonl"
-added=0; skipped=0
-: > "$tmpd/src"
-if [ -f "$wrun" ]; then cat "$wrun" >> "$tmpd/src"; printf '
-' >> "$tmpd/src"; fi
-if [ -f "$pmr" ] && mv -f "$pmr" "$tmpd/pmr" 2>/dev/null; then cat "$tmpd/pmr" >> "$tmpd/src"; fi
-if [ -s "$tmpd/src" ]; then
-    awk -v sk="$tmpd/skip" '
-        function rid(s,  v) {
-            if (match(s, /"run_id":[^,}]*/)) { v = substr(s, RSTART + 9, RLENGTH - 9); gsub(/\r/, "", v); return v }
-            return ""
-        }
-        FNR == NR { r = rid($0); if (r != "") known[r] = 1; else seen[$0] = 1; next }
-        $0 == "" || $0 == "\r" { next }
-        # TOOLB4: a note line (no run_id) is appended only when main has no equal line
-        { r = rid($0)
-          if (r == "") { if (!($0 in seen)) { print; seen[$0] = 1 } else skip++ }
-          else if (!(r in known)) { print; known[r] = 1 }
-          else skip++ }
-        END { print skip + 0 > sk }
-    ' "$mrun" "$tmpd/src" > "$tmpd/new"
-    added=$(awk 'END {print NR}' "$tmpd/new")
-    skipped=$(cat "$tmpd/skip")
-    if [ "$added" -gt 0 ]; then
-        last=$(tail -c 1 "$mrun" | od -An -tx1 | tr -d ' ')
-        if [ -s "$mrun" ] && [ "$last" != 0a ]; then printf '\n' >> "$mrun"; fi
-        cat "$tmpd/new" >> "$mrun"
-        git add -- 3ds/logs/perf/runs.jsonl
-        if ! git commit -q -m "runs.jsonl: $row runs"; then
-            [ -f "$tmpd/pmr" ] && cat "$tmpd/pmr" >> "$pmr"
-            echo "merge_row: runs.jsonl commit failed" >&2; exit 5
-        fi
-    fi
-fi
-
-# BASEREUSE: the cmp pass records of the row give its benches a base at the merge commit (bench.py base --adopt). Before step 6:
-# the branch ref is still there. Refusals are printed; the exit code does not change.
-PY=python; command -v python >/dev/null 2>&1 || PY=python3
-adtxt=$(${BASE_ADOPT:-$PY 3ds/tools/bench.py base --adopt} "$row" --commit "$(git rev-parse HEAD)" --parent "$(git rev-parse "$mhash^1")" 2>&1 | tr "\n" " " | cut -c1-600)
-
-# 6. remove the row worktree (wt_gc) and the branch (-d: only when merged)
+# 8. remove the row worktree (wt_gc) and the branch (-d: only when merged)
 if [ -n "${WT_GC:-}" ]; then sh "$WT_GC" --apply --only "$row"; else sh 3ds/tools/wt_gc.sh --apply --only "$row"; fi
 gcrc=$?
-sh 3ds/tools/disk_guard.sh || echo "merge_row: disk guard rc $? (DISKGC)" # DISKGC: after a merge, the guard runs (a low disk is printed, the merge stands)
 if git branch -d "$row" >/dev/null 2>&1; then bstate=deleted; else bstate=kept; fi
 
-# 8. POSTASYNC: the post-merge check of the new main commit (3ds/tools/post_merge.sh) runs detached: postmerge_bg.sh queues it
-# and returns at once (one runner at a time, in the worktree build3ds/wt/postmerge). Output: build3ds/out/post_merge_<hash>.txt;
-# a failure writes build3ds/out/postmerge_FAIL.txt (this script and push_3ds.sh refuse while it exists).
-pmrc=0
-if pq=$(sh "${POSTMERGE_BG:-3ds/tools/postmerge_bg.sh}" --queue "$(git rev-parse HEAD)" 2>&1); then
-    pmtxt="post_merge queued $(git rev-parse --short HEAD)"
-else
-    pmrc=1; pmtxt="POST_MERGE NOT QUEUED: $pq"
-fi
-
-# 7. summary
-echo "merge_row: merge $mhash of $row; runs lines added $added, known skipped $skipped; wt_gc rc $gcrc; branch $row $bstate; $pmtxt"
-echo "merge_row: base adopt: $adtxt"  # BASEREUSE
-if [ "$bstate" = kept ]; then
-    echo "merge_row: branch $row kept: not merged into main, or still checked out" >&2
-    exit 6
-fi
-if [ "$pmrc" -ne 0 ]; then
-    echo "merge_row: merged, but the post-merge check was not queued: run sh 3ds/tools/postmerge_bg.sh --queue" >&2
-    exit 7
-fi
-if [ "$kitrc" -ne 0 ]; then exit 10; fi
+# 9. summary
+echo "merge_row: merged $row as $(git rev-parse --short HEAD) in $(( $(date +%s) - t0 )) s: merge $(( mt - t0 )) s, build $g_build s, c0gate $g_c0 s, host $g_host s, tests $g_tests s"
+echo "merge_row: runs lines added $added, known skipped $skipped; wt_gc rc $gcrc; branch $row $bstate"
+[ "$kitrc" -eq 0 ] || exit 10
 exit 0
