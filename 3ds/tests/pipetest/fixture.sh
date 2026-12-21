@@ -3,6 +3,7 @@
 # Source it from a host test:  . 3ds/tests/pipetest/fixture.sh   (cwd = the repo root; the tools are read from it)
 # pt_root: the repo root. pt_T: a temp folder (removed by the test). Every helper prints its own failure and returns 1.
 pt_root=$(pwd)
+. "$pt_root/3ds/tests/lib/fixture_tools.sh" # FIXTOOLS: fx_copy_tools copies every tracked tool (no list)
 pt_T=$(mktemp -d) || exit 2
 trap 'rm -rf "$pt_T"' EXIT
 pt_git() { git -c user.name=pipetest -c user.email=pipetest@localhost -c protocol.file.allow=always -c advice.detachedHead=false "$@"; }
@@ -19,7 +20,7 @@ pt_kit_repo() {
 pt_main() {
     mkdir -p "$1" && pt_git -C "$1" init -q -b main || return 1
     mkdir -p "$1/3ds/tools" "$1/3ds/logs/perf" "$1/docs/handoff" || return 1
-    for t in wt_new.sh game_local.sh postmerge_bg.sh merge_row.sh post_merge.sh pm_smoke.sh pipe_doctor.sh; do cp "$pt_root/3ds/tools/$t" "$1/3ds/tools/$t" || return 1; done
+    fx_copy_tools "$pt_root" "$1" || return 1
     printf '#!/bin/sh\nexit 0\n' > "$1/3ds/tools/wt_sync.sh"
     printf 'x\n' > "$1/README.txt"
     printf 'build3ds/\n' > "$1/.gitignore"
