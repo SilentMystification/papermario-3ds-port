@@ -333,6 +333,10 @@ stage hostsel-store
 # CRASHALL part 2: the crash page renders its lines into the RGBA16 buffer (3ds/tools/crash_page_test.c).
 MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER --user "$(id -u):$(id -g)" --memory "${PM_BUILD_MEM:-4g}" -v "$ROOT:/w" -w /w pm3ds-host:1 sh -c 'gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/cp 3ds/tools/crash_page_test.c 3ds/src/pm_crash_page.c && /tmp/cp' >> "$TMPLOG" 2>&1 || fail=1
 stage crash-page
+# PRELOAD (HOSTSPEED): a unit whose child lost the trace shim ("cannot be preloaded") runs with no read trace, so its stored read list would miss inputs.
+# Seeded check: the grep matches the ld.so line; the gate then fails on any such line in the unit logs.
+if ! printf "%s\n" "ERROR: ld.so: object x from LD_PRELOAD cannot be preloaded" | grep -q "cannot be preloaded"; then echo "FAIL preload gate selftest" >> "$TMPLOG"; fail=1; fi
+if grep -a -q "cannot be preloaded" "$TMPLOG"; then echo "FAIL: a unit log has a cannot-be-preloaded line (no read trace for that unit)" >> "$TMPLOG"; fail=1; fi
 # TOOLDET: a gencache CACHECHECK FAIL line sets no fail in this script; it must fail the host PASS.
 grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }
 cat "$TMPLOG"
