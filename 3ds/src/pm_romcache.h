@@ -43,5 +43,7 @@ int  rc_warm(RomCache* c, uint32_t addr, uint32_t len);
 /* Load the slot that holds addr and keep it resident (never evicted). 0 on success, -1 when no slot can be pinned
  * (one slot always stays unpinned for the streamed reads). */
 int  rc_pin(RomCache* c, uint32_t addr);
+/* STREAM5: unpin every slot (a song change). */
+void rc_unpin_all(RomCache* c);
 
 #endif

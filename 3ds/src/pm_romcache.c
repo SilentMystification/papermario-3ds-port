@@ -117,3 +117,8 @@ int rc_pin(RomCache* c, uint32_t addr) {
     c->lru[s] = ++c->clock;
     return 0;
 }
+
+void rc_unpin_all(RomCache* c) {
+    if (!c) return;
+    for (uint32_t i = 0; i < c->nslots; i++) c->pin[i] = 0;
+}

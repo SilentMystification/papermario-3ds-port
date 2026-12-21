@@ -473,6 +473,28 @@ void pm_dump_scripts(void) {
 }
 
 /* S30b: all 421 maps are linked, the GotoMap guard is gone. The wraps log the map change (warp hook, shot mode, data probe). */
+/* STREAM5: the ROM ranges (compressed bytes) of the shape and hit of map (a, m) and of its exits: the warm set. Protected before the
+ * worker reads (pm_rom_warm_post). A resident image (pm_rom_streams 0): nothing. */
+void pm_rom_warm_post(const unsigned (*r)[2], unsigned n);
+int pm_rom_streams(void);
+static void pm_warm_post_for(s32 a, s32 m) {
+    u32 rg[64][2];
+    unsigned n = 0, e;
+    int node = pm_mc_node(a, m);
+    if (!pm_rom_streams() || node < 0) return;
+    for (e = pm_map_graph.first[node]; e <= pm_map_graph.first[node + 1] && n < 64u; e++) {
+        unsigned nb = e == pm_map_graph.first[node] ? (unsigned)node : pm_map_graph.edge[e - 1u];
+        s32 a2, m2;
+        char sn[24], hn[24];
+        u32 off, cl, dl;
+        if (!pm_mc_area_map(nb, &a2, &m2)) continue;
+        snprintf(sn, sizeof sn, "%s_shape", gAreas[a2].maps[m2].id);
+        snprintf(hn, sizeof hn, "%s_hit", gAreas[a2].maps[m2].id);
+        if (find_asset(sn, &off, &cl, &dl) && cl) { rg[n][0] = off; rg[n][1] = cl; n++; }
+        if (n < 64u && find_asset(hn, &off, &cl, &dl) && cl) { rg[n][0] = off; rg[n][1] = cl; n++; }
+    }
+    pm_rom_warm_post((const unsigned (*)[2])rg, n);
+}
 /* MAPX-4: post the Yay0 decode of the target map's shape and hit (the names load_map_by_IDs builds, world.c) to the core-1 prefetch. */
 static void map_prefetch(void) {
     extern void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl, unsigned sdec, const char* hit, const unsigned char* hsrc, unsigned hcl, unsigned hdec, const char* bg, const unsigned char* bsrc, unsigned bcl, unsigned bdec);
@@ -491,6 +513,7 @@ static void map_prefetch(void) {
         dec[i] = dl; clen[i] = cl;
     }
     pm_prefetch_post(sn, src[0], clen[0], dec[0], hn, src[1], clen[1], dec[1], NULL, NULL, 0, 0);
+    pm_warm_post_for(a, m); /* STREAM5: the target map and its exits warm in the ROM cache */
     { extern void pm_prefetch_files(const char* shape); pm_prefetch_files(sn); } /* MTX2; MTX7: the .nds header, .seam and .dlc reads are posted with the shape at the fade start, not at the first covered step:
      * 4 idle steps were too short for the lowest-priority prefetch thread, and the load waited up to 342 ms in pm_pf_fopen (xfer2 seam) */
 }

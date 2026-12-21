@@ -94,6 +94,9 @@ static void test_pin(void) {
     }
     CHECK(bad == 0, "pin: %d reads differ", bad);
     CHECK(p.pin_hits == 0, "pin: pinned slot read %d times after the pin", p.pin_hits);
+    /* STREAM5: a song change unpins: a slot can be pinned again afterwards */
+    rc_unpin_all(&c);
+    CHECK(rc_pin(&c, 0x70000u) == 0, "pin after rc_unpin_all failed");
     printf("romcache pin: 3 pinned slots of 32 KB held through 5000 random reads, reader not called for them\n");
 }
 

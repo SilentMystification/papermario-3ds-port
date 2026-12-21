@@ -114,6 +114,11 @@ static int rs_claim_range(unsigned c0, unsigned n) {
 
 static int rs_claim(unsigned c) { return rs_claim_range(c, 1u) > 0; }
 
+/* STREAM5: a low priority worker thread on core 0 for the ROM cache (pm_os.c rc_warm_main). 1 when it started. */
+int pm_rs_worker_start(void (*fn)(void*), const char* name) {
+    return pm_thread_create(fn, NULL, 8 * 1024, 0x3F, 0, name) != NULL;
+}
+
 /* STREAM2: a read of the streamed ROM file at a ROM address (the cache of pm_os.c). Returns n, or -1 on failure. */
 int pm_rs_file_read(unsigned addr, void* out, unsigned n) {
     u32 got = 0;
