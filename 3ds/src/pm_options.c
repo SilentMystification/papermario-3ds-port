@@ -6,6 +6,8 @@
 
 #include "pm_port.h"
 #include "pm_fpsmode.h"
+#include "pm_fps_opt.h"
+#include "pm_region.h"
 #include "pm_escmode.h"
 #include "pm_build.h"
 
@@ -17,9 +19,10 @@ PmOpt pm_opt = {
     .fps60 = 0, .wide = 0, .dbg_hud = 1, .dbg_stats = 0, .dbg_nofog = 0, .dbg_nolight = 0, .o3ds_z = 0,
     .log = 1, .livelevel = 1, .disklevel = 1, .conlevel = 1, .prof_disk = 0, .fixedseed = 0, .dpad_mode = 0,
     .dz_pad = 15, .dz_cs = 0, .rep_delay = 500, .rep_rate = 200, .fskip = 1, .hud_ms = 1000, .pos_hud = 0, .poslog = 0, .esc_mode = PM_ESC_DEFAULT,
+    .game_fps = 30, .disp_fps = 60, /* R2d: pm_options_init sets the region default (PAL 25 and 50) */
 };
 /* Fails the build when PmOpt gains or loses a field without this initializer being updated. */
-_Static_assert(sizeof(PmOpt) == 23 * sizeof(int), "PmOpt field count changed: update pm_opt above");
+_Static_assert(sizeof(PmOpt) == 25 * sizeof(int), "PmOpt field count changed: update pm_opt above");
 /* ARG1, LOG5: the saved logging values (options.ini, or the defaults). pm_opt holds the values of this run (a launch argument may differ). */
 static int sv_log = 1, sv_live = 1, sv_disk = 1, sv_con = 1, sv_prof_disk = 0;
 /* PROFROW: the Profiling row. Modes 0 off, 1 prof, 2 phase (the index of prof_name). prof_row is this run, sv_prof the saved value (options.ini profmode=). */
@@ -109,8 +112,8 @@ void pm_options_write(void) {
         pm_log_e("options: cannot write options.tmp");
         return;
     }
-    fprintf(f, "; Paper Mario 3DS port settings (key=value)\nversion=2\nfps60=%d\nwide=%d\nhud=%d\nstats=%d\nnofog=%d\nnolight=%d\no3dsz=%d\nlog_on=%d\nlive_level=%d\ndisk_level=%d\ncon_level=%d\nprof_disk=%d\nfixedseed=%d\ndpad_mode=%s\ndz_pad=%d\ndz_cs=%d\nrep_delay=%d\nrep_rate=%d\nfskip=%d\nhudint=%d\nposhud=%d\nposlog=%d\nescmode=%s\nprofmode=%s\n",pm_opt.fps60, pm_opt.wide, pm_opt.dbg_hud,
-            pm_opt.dbg_stats, pm_opt.dbg_nofog, pm_opt.dbg_nolight, pm_opt.o3ds_z, sv_log, sv_live, sv_disk, sv_con, sv_prof_disk, pm_opt.fixedseed, dpad_name[pm_opt.dpad_mode], pm_opt.dz_pad, pm_opt.dz_cs, pm_opt.rep_delay, pm_opt.rep_rate, pm_opt.fskip, pm_opt.hud_ms, pm_opt.pos_hud, pm_opt.poslog, esc_name[pm_opt.esc_mode], prof_name[sv_prof]);
+    fprintf(f, "; Paper Mario 3DS port settings (key=value)\nversion=2\nfps60=%d\nwide=%d\nhud=%d\nstats=%d\nnofog=%d\nnolight=%d\no3dsz=%d\nlog_on=%d\nlive_level=%d\ndisk_level=%d\ncon_level=%d\nprof_disk=%d\nfixedseed=%d\ndpad_mode=%s\ndz_pad=%d\ndz_cs=%d\nrep_delay=%d\nrep_rate=%d\nfskip=%d\nhudint=%d\nposhud=%d\nposlog=%d\nescmode=%s\nprofmode=%s\ngame_fps=%d\ndisp_fps=%d\n",pm_opt.fps60, pm_opt.wide, pm_opt.dbg_hud,
+            pm_opt.dbg_stats, pm_opt.dbg_nofog, pm_opt.dbg_nolight, pm_opt.o3ds_z, sv_log, sv_live, sv_disk, sv_con, sv_prof_disk, pm_opt.fixedseed, dpad_name[pm_opt.dpad_mode], pm_opt.dz_pad, pm_opt.dz_cs, pm_opt.rep_delay, pm_opt.rep_rate, pm_opt.fskip, pm_opt.hud_ms, pm_opt.pos_hud, pm_opt.poslog, esc_name[pm_opt.esc_mode], prof_name[sv_prof], pm_opt.game_fps, pm_opt.disp_fps);
     for (int i = 0; i < PM_NIN; i++) if (pm_map[i] != map_def[i]) fprintf(f, "map.%s=%s\n", pm_in_name[i], pm_n64_name(pm_map[i]));
     if (fclose(f) != 0) {
         pm_log_e("options: write of options.tmp failed");
@@ -122,6 +125,8 @@ void pm_options_write(void) {
 void pm_options_init(void) {
     char line[64];
     int have = 0;
+    pm_opt.game_fps = pm_game_fps_default(pm_fps_region_pal(PM_REGION_STR)); /* R2d: the region speed, a key below overrides it */
+    pm_opt.disp_fps = pm_disp_fps_default(pm_fps_region_pal(PM_REGION_STR));
     FILE* f = fopen("options.ini", "r"); if (!f && (f = fopen("options.tmp", "r")) != NULL) pm_log_w("options: options.ini missing, read options.tmp (a cut write)"); /* SAVEFIX */
     int from_txt = 0;
     if (!f && (f = fopen("options.txt", "r")) != NULL) from_txt = 1; /* PT30: old name, read once, options.ini is written below */
@@ -204,6 +209,13 @@ void pm_options_init(void) {
                 v = strtol(eq + 1, &end, 10);
                 if (end == eq + 1 || *end || (v != 250 && v != 500 && v != 1000 && v != 2000 && v != 5000)) pm_log_w("options: skip key '%s' value '%s'", line, eq + 1);
                 else pm_opt.hud_ms = (int)v;
+                continue;
+            }
+            if (!strcmp(line, "game_fps") || !strcmp(line, "disp_fps")) { /* R2d: 25 or 30 game steps a second, 50 or 60 display frames a second */
+                int gk = !strcmp(line, "game_fps");
+                v = strtol(eq + 1, &end, 10);
+                if (end == eq + 1 || *end || (gk ? !pm_game_fps_ok((int)v) : !pm_disp_fps_ok((int)v))) pm_log_w("options: skip key '%s' value '%s'", line, eq + 1);
+                else if (gk) pm_opt.game_fps = (int)v; else pm_opt.disp_fps = (int)v;
                 continue;
             }
             fld = opt_field(line);
