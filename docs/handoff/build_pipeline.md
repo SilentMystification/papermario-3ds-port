@@ -25,6 +25,11 @@ New workspace, asset and shape volumes (cold<pid>), no ccache, no cache read or 
 during the generators (phase 1 with empty generator files of an old mtime, phase 2 with the real files). The cold asset
 volume is a copy of the shared one only when every file has the blob id of a fresh hash of the host files.
 Proof of equal bytes: `PM_LANE=<l> PM_BUILD_REV=<c> PM_CACHE=off sh 3ds/build.sh` with the old and the new tools: same elf, same 3dsx.
+## Cache entries (one place: 3ds/tools/gencache.sh gc_ok, gc_trim; PIPETEST)
+A generator entry is a miss, and its folder is removed, when key.txt is missing (half written), when key.txt is another
+key (an older tool version), or when a file differs from out.sha1. A hit writes a busy marker (30 min): gc_trim keeps a busy
+entry, keeps the newest GENCACHE_KEEP, and removes a temp folder older than a day. Tests: 3ds/tests/host.d/gencache_gc.sh.
+
 ## Rules for a tool change
 1. Never change the container paths /src and /work: the elf holds them (debug info), so the bytes change.
 2. A new input of a step goes into its key. Never key on a time, a path or a commit id alone.
@@ -50,3 +55,4 @@ The cold build is CPU bound (FACT: 16 cores, 32 threads; -j28 gave 101 s against
 
 ## CIA header (PM_HEADER)
 `PM_HEADER=n3ds` (default) builds `build3ds/pm_3ds.cia` from `3ds/rsf/pm64.rsf` (New 3DS header, unique ID 0xFD960, title 000400000FD96000). `PM_HEADER=o3ds` builds `build3ds/pm_3ds_o3ds.cia` from `3ds/rsf/pm64_o3ds.rsf` (legacy header, no SystemModeExt, CpuSpeed, EnableL2Cache, CanAccessCore2; unique ID 0xFD961, title 000400000FD96100). Both CIAs install side by side. The build key gets a line for o3ds only, so PM_HEADER is orthogonal to PM_NOASSET. Install and run the O3DS CIA from the orchestrator: `python3 3ds/tools/devlink.py <ip> push build3ds/pm_3ds_o3ds.cia`, then `python3 3ds/tools/devlink.py <ip> launch 000400000FD96100`. Host check: `3ds/tools/rsf_check.py` (in the nd_host_test list).
+- Package title version (S9): each `sh 3ds/package.sh <variant>` run writes a title version above every earlier package run (`3ds/tools/pkg_version.py`, counter `build3ds/out/pkg/title_version.txt`, never committed), so the last package pushed replaces the installed one (AM refuses an equal or lower version).

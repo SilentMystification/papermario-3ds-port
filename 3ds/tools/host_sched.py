@@ -6,7 +6,7 @@ Usage: host_sched.py <run list> <token list> <out dir>
   token list: "<unit path>:<token>" lines (/tmp or build3ds/out paths the unit names, grep -o of nd_host_test.sh).
   out dir:    per unit n (path with / changed to _): n.log (output), n.rc (exit code), n.s (seconds).
 A unit starts when fewer than PM_HOST_JOBS units run (default 8) and no running unit holds one of its tokens, so two units
-that name one /tmp path never overlap (the rule the old batches kept). The command is the old batch command.
+that name one /tmp path never overlap (the rule the old batches kept). The unit runs by hostd_unit.sh.
 Exit 0 once every unit has finished; the unit exit codes are in the .rc files (nd_host_test.sh reads them).
 """
 import collections, os, queue, subprocess, sys, threading, time
@@ -22,10 +22,12 @@ for line in open(tok_file):
         toks[f].add(k)
 
 
+UNIT_RUNNER = os.environ.get("PM_HOSTD_UNIT", "/work/3ds/tools/hostd_unit.sh")
+
+
 def cmd_of(unit, n):
-    # The old batch command. \$PLATFORM stays literal for the loader (ld.so expands it); an unescaped $PLATFORM is empty in dash.
-    return ('RT_LOG=/tmp/rt/%s.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ LD_PRELOAD=/tmp/rt/\\$PLATFORM/rt.so sh "%s" < /dev/null > "%s/%s.log" 2>&1'
-            % (n, unit, out, n))
+    # The unit runs by 3ds/tools/hostd_unit.sh (LD_PRELOAD literal, rc and s always written, timeout rc 124).
+    return 'sh "%s" run "%s" "%s" "%s"' % (UNIT_RUNNER, unit, out, n)
 
 
 done_q = queue.Queue()
@@ -34,10 +36,14 @@ done_q = queue.Queue()
 def work(unit, n):
     s = time.time()
     rc = subprocess.call(["sh", "-c", cmd_of(unit, n)])
-    with open(os.path.join(out, n + ".rc"), "w") as f:
-        f.write("%d\n" % rc)
-    with open(os.path.join(out, n + ".s"), "w") as f:
-        f.write("%d\n" % int(time.time() - s))
+    rcf = os.path.join(out, n + ".rc")
+    if not os.path.exists(rcf):  # the runner failed before its own rc: the scheduler writes the exit code
+        with open(rcf, "w") as f:
+            f.write("%d\n" % rc)
+    sf = os.path.join(out, n + ".s")
+    if not os.path.exists(sf):
+        with open(sf, "w") as f:
+            f.write("%d\n" % int(time.time() - s))
     done_q.put(unit)
 
 

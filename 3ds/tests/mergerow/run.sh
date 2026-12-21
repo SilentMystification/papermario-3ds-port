@@ -41,6 +41,7 @@ mk() {
     echo base > f.txt
     printf '{"run_id":1}\n' > 3ds/logs/perf/runs.jsonl
     printf 'build3ds/\n' > .gitignore
+    mkdir -p 3ds/tools; printf '#!/bin/sh\nexit 0\n' > 3ds/tools/wt_sync.sh  # WTSYNC stub (merge_row step 1 calls it on main)
     git add -A && git commit -q -m base
 }
 # pmwait: wait (60 s cap) for the .done file of the main HEAD when merge_row queued a check

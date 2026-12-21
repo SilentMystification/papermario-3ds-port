@@ -37,6 +37,11 @@ pm_one() { # <commit> <cold> <shots>: one check in the worktree $W; prints its o
     fi
     # the kit of the worktree must be the gitlink commit of $1 (a detached worktree keeps its own, older, kit checkout): fetch it from the main module store, then check it out
     ksha=$(git ls-tree "$1" libs/ctr-devkit | awk '{print $3}'); K="$W/libs/ctr-devkit"
+    # PIPETEST: a fresh worktree has no kit checkout yet: init it at the gitlink; no kit folder after that is a failure (no silent skip)
+    if [ -n "$ksha" ] && [ ! -e "$K/.git" ]; then
+        git -C "$W" -c protocol.file.allow=always submodule update --init libs/ctr-devkit >/dev/null 2>&1
+        [ -e "$K/.git" ] || return 20
+    fi
     if [ -n "$ksha" ] && [ -e "$K/.git" ]; then
         git -C "$K" cat-file -e "$ksha" 2>/dev/null || git -C "$K" fetch -q "$(git rev-parse --absolute-git-dir)/modules/libs/ctr-devkit" "$ksha" || return 20
         git -C "$K" checkout -q -f --detach "$ksha" || return 20
@@ -45,6 +50,8 @@ pm_one() { # <commit> <cold> <shots>: one check in the worktree $W; prints its o
     mkdir -p "$W/build3ds/out"
     R="$W/3ds/logs/perf/runs.jsonl"
     n0=0; [ -f "$R" ] && n0=$(wc -l < "$R" | tr -d ' ')
+    # PIPETEST: the smoke check (post_merge.sh --smoke: the four steps on stubs, seconds) runs before the long check, so a pipeline fault shows at once (rc 21)
+    ( cd "$W" && sh 3ds/tools/post_merge.sh --smoke "$1" "$2" "$3" ) > "$W/build3ds/out/post_smoke.txt" 2>&1 || return 21
     ( cd "$W" && sh "${POST_MERGE:-3ds/tools/post_merge.sh}" "$1" "$2" "$3" ); rc=$?
     [ -f "$R" ] && tail -n +"$((n0 + 1))" "$R" >> build3ds/out/postmerge_runs.jsonl
     return $rc
