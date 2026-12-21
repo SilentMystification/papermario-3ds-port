@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # mergeq.py: the merge queue (PIPE2). Merges the rows in order with merge_row.sh and writes build3ds/out/status.json
-# after every step and every 20 s (heartbeat). It does not wait for the post-merge audit: only merge_row's own refusal
-# (exit 8, postmerge_FAIL.txt) stops it. On a conflict it runs `git merge main` in the row worktree and stops with a reason
+# after every step and every 20 s (heartbeat). It does not wait for any post-merge check: only merge_row's own refusal
+# (exit 11, the merged-tree gate failed) stops it. On a conflict it runs `git merge main` in the row worktree and stops with a reason
 # when the conflict is only in files the row did not change (conflict_outside_row), only in a kit gitlink (kit_conflict),
 # or in row files (conflict_in_row_files). It never resolves code.
 #
@@ -115,10 +115,8 @@ def merge_one(q, row):
         return None
     if rc == 3:
         return conflict(q, row)
-    if rc == 8:
-        return "postmerge_fail: " + last_line(out)
-    if rc == 7:
-        return "not_queued"
+    if rc == 11:
+        return "merge_gate: " + last_line(out)
     if rc == 10:
         return "kit_gitlink"
     return "merge_rc_%d" % rc

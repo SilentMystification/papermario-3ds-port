@@ -4,13 +4,13 @@
 #   sh 3ds/tools/merge_row.sh <row> [<message-file>]   (no file: the message is built from the commit texts of the branch)
 # Exit: 0 merged (summary printed); 2 refused (main dirty, branch missing, not on main); 3 conflict other than the row
 # file and runs.jsonl (or merge-tree failed); 4 conflict marker line added on the branch; 5 merge failed and aborted (or
-# runs commit failed); 6 branch kept (not merged, or still checked out); 7 merged, but the post-merge check was not queued;
-# 8 refused: the post-merge check of main failed (build3ds/out/postmerge_FAIL.txt, POSTASYNC).
+# runs commit failed); 6 branch kept (not merged, or still checked out). Codes 7 and 8 are gone (PIPE3 S1): no merge waits
+# for a post-merge check.
 # 9 refused: a submodule commit the row sets is not in main's module store (KITGUARD: fetched first when the row has it).
 # 10 merged, but a kit folder of main is not at the gitlink of the merged HEAD (PIPETEST: step 4b updates it).
+# 11 refused: the merged-tree gate (step 4c) failed; main is reset to the pre-merge commit (PIPE3 S2).
 # 11 refused: the FAST gate (PIPE2: build, c0gate 0 0 0, affected host units) failed; main is reset to the pre-merge HEAD.
 # WT_GC: a wt_gc.sh replacement read by the host test (run as: sh "$WT_GC" --apply --only <row>).
-# POSTMERGE_BG: a postmerge_bg.sh path read by the host test (run as: sh "$POSTMERGE_BG" --queue <commit>).
 # BASE_ADOPT: a bench.py base --adopt replacement read by the host test (BASEREUSE; run as: <cmd> <row> --commit <c> --parent <p>).
 set -u
 row=${1:-}; msg=${2:-}
@@ -41,11 +41,6 @@ if [ "$(git symbolic-ref --short -q HEAD || true)" = main ]; then
 fi
 if [ -n "$(git status --porcelain)" ]; then
     echo "merge_row: refused: main folder has uncommitted or untracked files" >&2; exit 2
-fi
-# POSTASYNC: a failed post-merge check stops the merge lane until a full check passes on a newer main commit (postmerge_bg.sh)
-if [ -f build3ds/out/postmerge_FAIL.txt ]; then
-    echo "merge_row: refused: the post-merge check of main failed (build3ds/out/postmerge_FAIL.txt):" >&2
-    sed 's/^/  /' build3ds/out/postmerge_FAIL.txt >&2; exit 8
 fi
 if ! git rev-parse --verify -q "refs/heads/$row" >/dev/null; then
     echo "merge_row: refused: branch $row does not exist" >&2; exit 2
@@ -221,26 +216,12 @@ gcrc=$?
 sh 3ds/tools/disk_guard.sh || echo "merge_row: disk guard rc $? (DISKGC)" # DISKGC: after a merge, the guard runs (a low disk is printed, the merge stands)
 if git branch -d "$row" >/dev/null 2>&1; then bstate=deleted; else bstate=kept; fi
 
-# 8. POSTASYNC: the post-merge check of the new main commit (3ds/tools/post_merge.sh) runs detached: postmerge_bg.sh queues it
-# and returns at once (one runner at a time, in the worktree build3ds/wt/postmerge). Output: build3ds/out/post_merge_<hash>.txt;
-# a failure writes build3ds/out/postmerge_FAIL.txt (this script and push_3ds.sh refuse while it exists).
-pmrc=0
-if pq=$(sh "${POSTMERGE_BG:-3ds/tools/postmerge_bg.sh}" --queue "$(git rev-parse HEAD)" 2>&1); then
-    pmtxt="post_merge queued $(git rev-parse --short HEAD)"
-else
-    pmrc=1; pmtxt="POST_MERGE NOT QUEUED: $pq"
-fi
-
 # 7. summary
-echo "merge_row: merge $mhash of $row; runs lines added $added, known skipped $skipped; wt_gc rc $gcrc; branch $row $bstate; $pmtxt"
+echo "merge_row: merge $mhash of $row; runs lines added $added, known skipped $skipped; wt_gc rc $gcrc; branch $row $bstate"
 echo "merge_row: base adopt: $adtxt"  # BASEREUSE
 if [ "$bstate" = kept ]; then
     echo "merge_row: branch $row kept: not merged into main, or still checked out" >&2
     exit 6
-fi
-if [ "$pmrc" -ne 0 ]; then
-    echo "merge_row: merged, but the post-merge check was not queued: run sh 3ds/tools/postmerge_bg.sh --queue" >&2
-    exit 7
 fi
 if [ "$kitrc" -ne 0 ]; then exit 10; fi
 exit 0

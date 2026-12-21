@@ -9,9 +9,9 @@
 # not the gitlink commit: key). Kit only in a worktree store = nofetch (merge).
 # Stages: wt (wt_new.sh row, commit, kit commit in the worktree), dirty (merge_row refuses a dirty main, rc 2), lostkit
 # (merge_row refuses a row whose kit gitlink is in no store, rc 9), merge (merge_row merges; main's kit = the row kit),
-# failfile (merge_row refuses while postmerge_FAIL.txt exists, rc 8), runner (postmerge_bg.sh --run: a fresh-worktree job,
+# failfile (merge_row merges although postmerge_FAIL.txt exists), runner (postmerge_bg.sh --run: a fresh-worktree job,
 # then a reused-worktree job after the gitlink moved; post_merge.sh steps 1-4 on the pm_smoke seams).
-# Seeds: dirty (stage merge), leftover (merge), nofetch (merge: the kit commit is not fetched into main), kitskip (runner: the
+# Seeds: dirty (stage merge), brokenfixture (a gate that skips the fixture check accepts a broken row), nofetch (merge: the kit commit is not fetched into main), kitskip (runner: the
 # reused worktree keeps its old kit), smokefail (runner: a smoke step fails), sharedtmp, stale, otherkit (see below).
 set -u
 export PM_SMOKE_E2E=0 # the smoke of post_merge.sh runs this e2e in a real tree; here it would nest (the fixture has no run.sh)
@@ -22,7 +22,7 @@ mode=${1:-real}
 if [ "$mode" = all ]; then
     rc=0
     sh "$self" || rc=1
-    for s in dirty:merge leftover:merge nofetch:merge kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun; do
+    for s in dirty:merge brokenfixture:brokenfixture nofetch:merge kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun; do
         n=${s%%:*}; st=${s#*:}
         out=$(sh "$self" seed "$n" 2>&1); r=$?
         if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
@@ -35,7 +35,7 @@ if [ "$mode" = all ]; then
     exit $rc
 fi
 seed=""
-if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|leftover|nofetch|kitskip|smokefail>}; fi
+if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|nofetch|kitskip|smokefail>}; fi
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
 
 CUR=setup
@@ -104,7 +104,6 @@ ok
 stage merge
 case "$seed" in
     dirty) : > "$M/dirty.txt" ;;
-    leftover) printf 'seeded\n' > "$M/build3ds/out/postmerge_FAIL.txt" ;;
     nofetch) sed -i '/fetch -q "\$wgd"/d' "$M/3ds/tools/merge_row.sh" && pt_git -C "$M" commit -q -am "seed nofetch" || die "fixture: seed nofetch" ;;
 esac
 (cd "$M" && sh 3ds/tools/merge_row.sh rowA > "$pt_T/merge.txt" 2>&1); r=$?
@@ -124,15 +123,43 @@ H1=$(pt_git -C "$M" rev-parse HEAD)
 [ ! -e "$M/rowG.txt" ] || die "row G file on main after a failing gate"
 ok
 
+stage brokenfixture
+# PIPE3 S2: the gate runs the fixture check on the merged tree. A row whose tool calls a script that no tracked file holds
+# (the ASSETGIT break: wt_new.sh called game_local.sh, a hand-list fixture lacked it) is refused: rc 11, main unchanged.
+# The control row (tool and helper both tracked) merges. Seed brokenfixture: a gate whose tests step accepts anything.
+cat > "$pt_T/fixcheck.sh" <<'STUB'
+#!/bin/sh
+# the fixture check of the merged tree: every tracked tool is copied, then the caller tool must run
+. 3ds/tests/lib/fixture_tools.sh
+d=$(mktemp -d) || exit 1
+git init -q "$d" && fx_copy_tools . "$d" && sh "$d/3ds/tools/fx_caller.sh" > /dev/null 2>&1; r=$?
+rm -rf "$d"; exit $r
+STUB
+mkrow() { # <row> <with helper 0|1>
+    (cd "$M" && pt_git checkout -q -b "$1" main && mkdir -p 3ds/tests/lib && cp "$ROOT/3ds/tests/lib/fixture_tools.sh" 3ds/tests/lib/ \
+        && cp "$pt_T/fixcheck.sh" 3ds/tests/fixcheck.sh && printf '#!/bin/sh\nsh "$(dirname "$0")/fx_helper.sh"\n' > 3ds/tools/fx_caller.sh \
+        && { [ "$2" = 0 ] || printf '#!/bin/sh\nexit 0\n' > 3ds/tools/fx_helper.sh; } \
+        && pt_git add -A && pt_git commit -q -m "row $1" && pt_git checkout -q main) || die "fixture: row $1"
+}
+FT="sh 3ds/tests/fixcheck.sh"; [ "$seed" = brokenfixture ] && FT=true
+H2=$(pt_git -C "$M" rev-parse HEAD)
+mkrow rowBF 0
+(cd "$M" && PM_FG_TESTS="$FT" sh 3ds/tools/merge_row.sh rowBF > "$pt_T/mbf.txt" 2>&1); r=$?
+[ "$r" = 11 ] || die "merge_row accepted a row with a tool that calls a missing script: rc $r, want 11 (output $pt_T/mbf.txt)"
+[ "$(pt_git -C "$M" rev-parse HEAD)" = "$H2" ] || die "main not reset after the broken fixture row"
+mkrow rowGF 1
+(cd "$M" && PM_FG_TESTS="$FT" sh 3ds/tools/merge_row.sh rowGF > "$pt_T/mgf.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row refused the control row: rc $r (output $pt_T/mgf.txt)"
+ok
+
 stage failfile
+# PIPE3 S1: a postmerge_FAIL.txt in main does not refuse a merge
 printf 'seeded for failfile\n' > "$M/build3ds/out/postmerge_FAIL.txt"
 (cd "$M" && sh 3ds/tools/wt_new.sh rowB > "$pt_T/wtB.txt" 2>&1) || die "wt_new.sh rowB rc $?: $(tr '\n' ' ' < "$pt_T/wtB.txt" | cut -c1-400)"
 printf 'row B\n' > "$M/build3ds/wt/rowB/rowB.txt" && pt_git -C "$M/build3ds/wt/rowB" add rowB.txt && pt_git -C "$M/build3ds/wt/rowB" commit -q -m "row B" || die "commit row B"
 (cd "$M" && sh 3ds/tools/merge_row.sh rowB > "$pt_T/mfail.txt" 2>&1); r=$?
-[ "$r" = 8 ] || die "merge_row with a FAIL file: rc $r, want 8 (output $pt_T/mfail.txt)"
+[ "$r" = 0 ] || die "merge_row with a FAIL file in main: rc $r, want 0 (output $pt_T/mfail.txt)"
 rm -f "$M/build3ds/out/postmerge_FAIL.txt"
-(cd "$M" && sh 3ds/tools/merge_row.sh rowB > "$pt_T/mfail2.txt" 2>&1); r=$?
-[ "$r" = 0 ] || die "merge_row after the FAIL file is removed: rc $r (output $pt_T/mfail2.txt)"
 ok
 
 stage runner
@@ -149,8 +176,7 @@ echo "$CA" > "$M/build3ds/out/postmerge_q/001.job"; echo "$CB" > "$M/build3ds/ou
 (cd "$M" && POST_MERGE="$pt_T/post_kit.sh" sh 3ds/tools/postmerge_bg.sh --run > "$pt_T/runner.txt" 2>&1); r=$?
 sA=$(pt_git -C "$M" rev-parse --short "$CA"); sB=$(pt_git -C "$M" rev-parse --short "$CB")
 [ "$r" = 0 ] || die "postmerge_bg.sh --run rc $r (output $pt_T/runner.txt)"
-grep -q "dropped" "$M/build3ds/out/postmerge_runner.txt" 2>/dev/null || die "queue collapse: the older job $sA was not dropped for the newer $sB (runner log $M/build3ds/out/postmerge_runner.txt)"
-[ ! -f "$M/build3ds/out/post_merge_$sA.done" ] || die "the dropped job $sA ran anyway"
+grep -q "rc 0 " "$M/build3ds/out/post_merge_$sA.done" 2>/dev/null || die "fresh-worktree job $sA did not pass: $(tr '\n' ' ' < "$M/build3ds/wt/postmerge/build3ds/out/post_smoke.txt" 2>/dev/null | tail -c 400)"
 grep -q "rc 0 " "$M/build3ds/out/post_merge_$sB.done" 2>/dev/null || die "reused-worktree job $sB did not pass (done file $M/build3ds/out/post_merge_$sB.done)"
 [ "$(pt_kit_head "$M/build3ds/wt/postmerge")" = "$(pt_gitlink "$M" "$CB")" ] || die "kit of the postmerge worktree is not the gitlink of $sB"
 for st in gen prebuild check host; do
