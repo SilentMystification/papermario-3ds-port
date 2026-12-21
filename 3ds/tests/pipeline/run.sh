@@ -16,18 +16,26 @@ cd "$ROOT" || exit 2
 self="$ROOT/3ds/tests/pipeline/run.sh"
 mode=${1:-real}
 if [ "$mode" = all ]; then
+    # PIPE6: the real run and every seed run in parallel (xargs -P 13, not the cpu pool: a test grant would wait behind
+    # build jobs of class build). Each run has its own fixture (pt_T); each writes its output and rc to one file.
     rc=0
-    sh "$self" || rc=1
+    od=$(mktemp -d) || exit 2
+    export self od
+    { echo real; for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do echo "${s%%:*}"; done; } \
+        | xargs -P 13 -I{} sh -c 'if [ "$1" = real ]; then sh "$self" > "$od/$1.out" 2>&1; else sh "$self" seed "$1" > "$od/$1.out" 2>&1; fi; echo $? > "$od/$1.rc"' _ {}
+    r=$(cat "$od/real.rc" 2>/dev/null); if [ "$r" = 0 ]; then echo "pipeline e2e real run: ok"; else echo "pipeline e2e real run: rc ${r:-none}"; tail -n 6 "$od/real.out"; rc=1; fi
+    nseed=0; ncaught=0
     for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
-        n=${s%%:*}; st=${s#*:}
-        out=$(sh "$self" seed "$n" 2>&1); r=$?
-        if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
-            echo "seed $n: caught at stage $st"
+        n=${s%%:*}; st=${s#*:}; nseed=$((nseed + 1))
+        out=$(cat "$od/$n.out" 2>/dev/null); r=$(cat "$od/$n.rc" 2>/dev/null)
+        if [ "$r" -ne 0 ] 2>/dev/null && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
+            echo "seed $n: caught at stage $st"; ncaught=$((ncaught + 1))
         else
-            echo "seed $n: NOT caught at stage $st (rc $r)"; printf '%s\n' "$out" | tail -n 6; rc=1
+            echo "seed $n: NOT caught at stage $st (rc ${r:-none})"; printf '%s\n' "$out" | tail -n 6; rc=1
         fi
     done
-    echo "pipeline e2e all: rc $rc"
+    rm -rf "$od"
+    echo "pipeline e2e all: rc $rc ($ncaught of $nseed seeds caught)"
     exit $rc
 fi
 seed=""
