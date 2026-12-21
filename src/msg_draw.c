@@ -143,6 +143,7 @@ void msg_draw_char(MessagePrintState* printer, MessageDrawState* drawState, s32 
 void msg_draw_prim_rect(u8 r, u8 g, u8 b, u8 a, u16 posX, u16 posY, u16 sizeX, u16 sizeY);
 void msg_draw_speech_arrow(MessagePrintState* printer);
 void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha);
+static void msg_draw_frame_keyed(u32 key, s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha); /* FLKRX6 */
 void msg_draw_speech_bubble(MessagePrintState* printer, s16 posX, s16 posY, s16 straightWidth, s16 curveWidth,
                             s16 height, f32 scaleX, f32 scaleY, u8 opacity, s32 arg9);
 s32 msg_get_draw_char_width(s32 character, s32 charset, s32 variation, f32 msgScale, s32 overrideCharWidth, u16 flags);
@@ -695,7 +696,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                         msg_drawState->clipY[0] = frameY + 2;
                         msg_drawState->clipX[1] = frameX + frameSizeX - 2;
                         msg_drawState->clipY[1] = frameY + frameSizeY - 2;
-                        msg_draw_frame(frameX, frameY, frameSizeX, frameSizeY, MSG_STYLE_CHOICE, msg_drawState->framePalette, frameFading, frameAlpha,
+                        msg_draw_frame_keyed(0x80000000u, frameX, frameY, frameSizeX, frameSizeY, MSG_STYLE_CHOICE, msg_drawState->framePalette, frameFading, frameAlpha,
                                        frameAlpha);
                         msg_reset_gfx_state();
                         spAE = frameAlpha & 0xFF;
@@ -742,7 +743,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                             }
                         }
 
-                        msg_draw_frame(printer->windowBasePos.x, printer->windowBasePos.y, printer->windowSize.x, printer->windowSize.y, MSG_STYLE_INSPECT,
+                        msg_draw_frame_keyed(printer->serial, printer->windowBasePos.x, printer->windowBasePos.y, printer->windowSize.x, printer->windowSize.y, MSG_STYLE_INSPECT,
                                        msg_drawState->framePalette, fading, phi_s0_5, phi_s0_5);
                         msg_reset_gfx_state();
                         spAE = phi_s0_5 & 0xFF;
@@ -850,7 +851,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                             }
                             phi_s2_4 = 1;
                         }
-                        msg_draw_frame(40, 28, 240, 58, MSG_STYLE_INSPECT, msg_drawState->framePalette, phi_s2_4, phi_s3_2, phi_s3_2);
+                        msg_draw_frame_keyed(0xC0000000u, 40, 28, 240, 58, MSG_STYLE_INSPECT, msg_drawState->framePalette, phi_s2_4, phi_s3_2, phi_s3_2);
                         draw_ci_image_with_clipping(printer->letterBackgroundImg, 150, 105, G_IM_FMT_CI, G_IM_SIZ_4b,
                                                     printer->letterBackgroundPal, 85, 97, 10, 10, 300, 220, phi_s3_2);
                         draw_ci_image_with_clipping(printer->letterContentImg, 70, 95, G_IM_FMT_CI, G_IM_SIZ_8b,
@@ -2136,7 +2137,15 @@ void msg_draw_speech_arrow(MessagePrintState* printer) {
     nd_mesh_tri2(0, 2, 1, 0, 1, 2, 3, 0);
 }
 
+/* FLKRX6: the quads of a frame are keyed by the caller's key (a printer serial, or a fixed value per caller), not by the address of
+ * the local array quads (the same address for every box drawn by the same function). */
+static void msg_draw_frame_keyed(u32 key, s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha);
+
 void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha) {
+    msg_draw_frame_keyed(0xA0000000u, posX, posY, sizeX, sizeY, style, palette, fading, bgAlpha, frameAlpha);
+}
+
+static void msg_draw_frame_keyed(u32 key, s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha) {
     s32 i;
     s32 frameType;
     IMG_BIN* textures[16];
@@ -2174,7 +2183,7 @@ void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 pal
                 nd_pso_cc(G_CC_PRIMITIVE, G_CC_PRIMITIVE);
                 nd_val_prim(0, 0, r, g, b, bgAlpha);
                 if (posX + sizeX - 8 > 0) {
-                    PM_ARECT(msg_draw_frame, style << 8 | 16, posX + 8, posY + 8, sizeX - 16, sizeY - 16, nd_rect_sfill(posX + 8, posY + 8, posX + sizeX - 8, posY + sizeY - 8));
+                    PM_ARECT("msg_draw_frame", key + (u32)(style << 8 | 16), posX + 8, posY + 8, sizeX - 16, sizeY - 16, nd_rect_sfill(posX + 8, posY + 8, posX + sizeX - 8, posY + sizeY - 8));
                 }
                 break;
             case MSG_STYLE_INSPECT:
@@ -2192,9 +2201,9 @@ void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 pal
 
                 nd_tex_load_block_4b(ui_msg_background_png, G_IM_FMT_I, 64, 64, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 6, 6, G_TX_NOLOD, G_TX_NOLOD);
                 if (style == MSG_STYLE_INSPECT) {
-                    PM_ARECT_S(msg_draw_frame, 17, posX + 3, posY + 3, sizeX - 6, sizeY - 6, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 2048, 2048, nd_rect_scis((posX + 3) * 4, (posY + 3) * 4, (posX + sizeX - 3) * 4, (posY + sizeY - 3) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
+                    PM_ARECT_S("msg_draw_frame", key + 17u, posX + 3, posY + 3, sizeX - 6, sizeY - 6, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 2048, 2048, nd_rect_scis((posX + 3) * 4, (posY + 3) * 4, (posX + sizeX - 3) * 4, (posY + sizeY - 3) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
                 } else {
-                    PM_ARECT_S(msg_draw_frame, 18, posX + 5, posY + 5, sizeX - 10, sizeY - 10, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 2048, 2048, nd_rect_scis((posX + 5) * 4, (posY + 5) * 4, (posX + sizeX - 5) * 4, (posY + sizeY - 5) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
+                    PM_ARECT_S("msg_draw_frame", key + 18u, posX + 5, posY + 5, sizeX - 10, sizeY - 10, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 2048, 2048, nd_rect_scis((posX + 5) * 4, (posY + 5) * 4, (posX + sizeX - 5) * 4, (posY + sizeY - 5) * 4, G_TX_RENDERTILE, gMsgBGScrollAmtX, gMsgBGScrollAmtY, 0x400, 0x400));
                 }
                 break;
         }
@@ -2353,7 +2362,7 @@ void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 pal
     for (i = 0; i < ARRAY_COUNT(textures); i++) {
         if (textures[i] != nullptr && quads[i].ulx < 10000) {
             nd_tex_load_tile_4b(textures[i], G_IM_FMT_CI, 8, 8, 0, 0, 7, 7, 0, G_TX_WRAP, G_TX_WRAP, 3, 3, G_TX_NOLOD, G_TX_NOLOD);
-            PM_ARECT(quads, i, quads[i].ulx >> 2, quads[i].uly >> 2, (quads[i].lrx - quads[i].ulx) >> 2, (quads[i].lry - quads[i].uly) >> 2, nd_rect_scis(quads[i].ulx, quads[i].uly, quads[i].lrx, quads[i].lry, G_TX_RENDERTILE, 0, 0, 0x400, 0x400));
+            PM_ARECT("msg_draw_quad", key + (u32)i, quads[i].ulx >> 2, quads[i].uly >> 2, (quads[i].lrx - quads[i].ulx) >> 2, (quads[i].lry - quads[i].uly) >> 2, nd_rect_scis(quads[i].ulx, quads[i].uly, quads[i].lrx, quads[i].lry, G_TX_RENDERTILE, 0, 0, 0x400, 0x400));
         }
     }
 

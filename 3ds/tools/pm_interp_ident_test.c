@@ -15,6 +15,7 @@
  *   snowfall:      old ("snowfall_part", &particle), new ("snowfall_part", serial * 256 + wrapEpoch 0). SnowfallFXData.
  *   worker:        old ("WorkerScene", slot and draw), new ("WorkerScene", serial). Worker list slot, worker.c.
  *   model, group, animator (FLKRX5): old (slot, tree id) as in model.c and animator.c, new serial << 8. See the cases in main.
+ *   npc, item, entity model, actor, msg quads, shop (FLKRX6): old pointer, stack address or list index, new serial (+ quad index).
  * Prints `interp_ident ok` or `interp_ident bad <b>`. Exit 1 when bad > 0. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -118,6 +119,12 @@ static int typed_run(unsigned n1, unsigned k1, unsigned n2, unsigned k2) {
 #define NAME_MODEL 0x4007u
 #define NAME_GROUP 0x4008u
 #define NAME_ANIM 0x4009u
+#define NAME_MSGQ 0x400Au
+#define NAME_SHOP 0x400Bu
+#define NAME_NPC 0x400Cu
+#define NAME_EMDL 0x400Du
+#define NAME_ACTOR 0x400Eu
+#define NAME_ITEM 0x400Fu
 #define SLOT_ADDR ((unsigned)(uintptr_t)&e1[0])
 
 /* Swap case. res[0] = serial 4 paired (old: 1, new: 0). res[1], res[2] = serial 2, 3 not at their lerp (0 when right). */
@@ -241,6 +248,20 @@ int main(void) {
     bad += typed_run(NAME_GROUP, 10u << 8, NAME_GROUP, 11u << 8) != 0;
     bad += typed_run(NAME_ANIM, 0xB0000000u | (5u << 16) | (0u << 8), NAME_ANIM, 0xB0000000u | (5u << 16) | (0u << 8)) != 1;
     bad += typed_run(NAME_ANIM, 10u << 8, NAME_ANIM, 11u << 8) != 0;
+    /* FLKRX6: render task args (npc, item, entity model, actor), msg quads (printer serial + i), shop anchors (item serial).
+     * Old key = the pointer, or the stack address of quads, or the list index: the same in both steps. New key = serial. */
+    bad += typed_run(NAME_NPC, SLOT_ADDR, NAME_NPC, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_NPC, 10u, NAME_NPC, 11u) != 0;
+    bad += typed_run(NAME_ITEM, SLOT_ADDR, NAME_ITEM, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_ITEM, 10u, NAME_ITEM, 11u) != 0;
+    bad += typed_run(NAME_EMDL, SLOT_ADDR, NAME_EMDL, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_EMDL, 10u, NAME_EMDL, 11u) != 0;
+    bad += typed_run(NAME_ACTOR, SLOT_ADDR, NAME_ACTOR, SLOT_ADDR) != 1;
+    bad += typed_run(NAME_ACTOR, 10u, NAME_ACTOR, 11u) != 0;
+    bad += typed_run(NAME_MSGQ, SLOT_ADDR, NAME_MSGQ, SLOT_ADDR) != 1; /* quads, old key shown */
+    bad += typed_run(NAME_MSGQ, 10u + 2u, NAME_MSGQ, 11u + 2u) != 0; /* quad 2 of printer serial 10 and 11 */
+    bad += typed_run(NAME_SHOP, 3u, NAME_SHOP, 3u) != 1; /* shop list index, old key shown */
+    bad += typed_run(NAME_SHOP, 10u, NAME_SHOP, 11u) != 0; /* item entity serial */
 
     /* same: unchanged scene, old and new pairing output are byte-equal and equal the lerp formula. */
     same_run(0, du1, du2, out_old);

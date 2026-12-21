@@ -124,6 +124,7 @@ s32 create_npc_impl(NpcBlueprint* blueprint, AnimID* animList, s32 isPeachNpc) {
     ASSERT(i < MAX_NPCS);
 
     (*gCurrentNpcListPtr)[i] = npc = heap_malloc(sizeof(*npc));
+    npc->serial = pm_interp_serial(); /* FLKRX6: a new interp node per npc, also when the list slot is reused */
     gNpcCount++;
     ASSERT(npc != nullptr);
 
