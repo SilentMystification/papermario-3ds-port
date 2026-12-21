@@ -29,6 +29,7 @@ void pm_gx_room(void); /* HANG1a */
 #include "pm_thread.h"
 #include "pm_gpu_int.h"
 #include "nd_cullbox.h" /* WIND1: nd_wind_eff */
+#include "nd_wind_batch.h" /* LAG1W: per-entry winding, reversed triangles */
 extern float combined[4][4]; /* nd_mtx_set.c (WIND1) */
 #include "pm_flipfps.h"
 #include "nd_msnapw.h"
@@ -272,11 +273,8 @@ static void rebuild_3d(void) {
 
 /* WIND1: the PICA cull mode of a draw with cull type ct (1 front, 2 back) and game matrix m: the winding sign of m decides the side. */
 static int cullm_for(int wind, int ct) { int ccw = wind <= 0; if (ct == 2) ccw = !ccw; return ccw ? GPU_CULL_BACK_CCW : GPU_CULL_FRONT_CCW; }
-static int gtrip_wind_differs(const float (*tab)[4][4], const unsigned g[3], int ct) { /* WIND1: a triangle whose matrix gives the other cull side */
-    if (!ct) return 0;
-    for (int i = 0; i < 3; i++) if (cullm_for(nd_wind_eff(gv_wind, tab[g[i]]), ct) != nb.g_cullm) return 1;
-    return 0;
-}
+static unsigned gv_det_n; /* LAG1W: determinant evaluations of the winding (one per palette entry made, one per batch opened) */
+static signed char pal_wind[GPAL]; /* LAG1W: the winding sign of each palette entry, made once when the entry is added */
 int pm_gpu_wind_of(const float m[4][4]) { return nd_wind_eff(gv_wind, m); } /* WIND1: the native model cull sign of a record (nd_model.c c->wind) */
 /* V05: an off-screen colour image. draw_box renders the contents of a rotating window (pause pages, file select panels)
  * into a game buffer with the color image set to it, then draws that buffer as strips through the rotation matrix.
@@ -3755,7 +3753,12 @@ int pm_gpu_gappend(unsigned i0, unsigned i1, unsigned i2, unsigned g0, unsigned 
     if (nb.gni == 0 || nb.gidx_n + 3 > GRING_IDX || !nb.g_pal) return 0;
     if (nb.ring_cur && nb.gi_kind != 0) return 0; /* FB-1: a static batch on chunk k takes no ring triangles */
     const unsigned r3[3] = { i0, i1, i2 }, g3[3] = { g0, g1, g2 };
-    if (nb.g_ct && (cullm_for(nd_wind_eff(gv_wind, pal_tab[g0]), nb.g_ct) != nb.g_cullm || cullm_for(nd_wind_eff(gv_wind, pal_tab[g1]), nb.g_ct) != nb.g_cullm || cullm_for(nd_wind_eff(gv_wind, pal_tab[g2]), nb.g_ct) != nb.g_cullm)) return 0; /* WIND1: the slow path opens a batch of the other side */
+    int rev = 0; /* LAG1W: the triangle is the other cull side: emitted reversed in this batch (no flush) */
+    if (nb.g_ct) { /* LAG1W: the winding of the first vertex entry (made once per palette entry, pal_wind); no determinant here */
+        unsigned k; for (k = 0; k < nb.pal_n; k++) if (nb.pal_g[k] == g0) break;
+        if (k == nb.pal_n) return 0; /* not in the palette yet: the slow path adds it */
+        rev = nd_tri_wind_rev(pal_wind[k], nb.g_wind);
+    }
     if (pm_wout && !gs.off_active && ui_ortho) { /* WIDE1-3: the same edge test as pm_gpu_gtrip, the slow path decides (once per triangle) */
         unsigned short t3[3] = { (unsigned short)i0, (unsigned short)i1, (unsigned short)i2 };
         if (g1 != g0 || g2 != g0 || i0 > 0xffffu || i1 > 0xffffu || i2 > 0xffffu || wide_edge_k(pal_tab[g0], t3, 3) != 0) return 0;
@@ -3774,8 +3777,8 @@ int pm_gpu_gappend(unsigned i0, unsigned i1, unsigned i2, unsigned g0, unsigned 
         return 0; /* needs a copy: the slow path */
     }
     nb.gidx[nb.gidx_n++] = (unsigned short)i0;
-    nb.gidx[nb.gidx_n++] = (unsigned short)i1;
-    nb.gidx[nb.gidx_n++] = (unsigned short)i2;
+    nb.gidx[nb.gidx_n++] = (unsigned short)(rev ? i2 : i1); /* LAG1W: a reversed triangle flips its winding */
+    nb.gidx[nb.gidx_n++] = (unsigned short)(rev ? i1 : i2);
     nb.gni += 3;
     return 1;
 }
@@ -3808,6 +3811,16 @@ static int gtrip_params_same(int use5, const PmFx* fx, const float vp[4], const 
              memcmp(nb.g_zmix, zmix, sizeof(nb.g_zmix)) || nb.g_ct != ct);
 }
 #define PAL_NONE 0xffffffffu
+/* LAG1W: the winding of each vertex of a triangle. A palette hit reads pal_wind (no determinant); a repeated matrix copies the earlier vertex; any other
+ * matrix is a new palette entry and its determinant is evaluated here, once. */
+static void gtrip_winds(const float (*tab)[4][4], const unsigned g[3], const unsigned kf[3], int pw[3]) {
+    for (int i = 0; i < 3; i++) {
+        if (kf[i] != PAL_NONE) { pw[i] = pal_wind[kf[i]]; continue; }
+        if (i > 0 && g[i] == g[0]) { pw[i] = pw[0]; continue; }
+        if (i > 1 && g[i] == g[1]) { pw[i] = pw[1]; continue; }
+        pw[i] = nd_entry_wind(gv_wind, tab[g[i]], &gv_det_n);
+    }
+}
 /* the palette entry of each game matrix (PAL_NONE: not in the palette); returns the count of distinct matrices that are not in it */
 static unsigned pal_lookup(const unsigned g[3], unsigned kf[3]) {
     unsigned miss = 0;
@@ -3919,7 +3932,7 @@ static __attribute__((noinline)) void gtrip_open(const float vp[4], const float 
     memcpy(nb.g_cmul, cmul, sizeof(nb.g_cmul));
     memcpy(nb.g_cadd, cadd, sizeof(nb.g_cadd));
     memcpy(nb.g_zmix, zmix, sizeof(nb.g_zmix));
-    nb.g_ct = ct; nb.g_pal = 1; nb.pal_n = 0; nb.pal_gen++;
+    nb.g_ct = ct; nb.g_pal = 1; nb.pal_n = 0; nb.pal_gen++; nb.g_wind = wind; /* LAG1W */
     nb.g_use5 = use5; if (use5) nb.g_fx = *fx;
     if (vp[0] != gs.vp_sx || vp[1] != gs.vp_sy || vp[2] != gs.vp_tx || vp[3] != gs.vp_ty) { gs.vp_sx = vp[0]; gs.vp_sy = vp[1]; gs.vp_tx = vp[2]; gs.vp_ty = vp[3]; rebuild_3d(); }
     nb.g_cullm = ct ? cullm_for(wind, ct) : GPU_CULL_NONE; /* WIND1: the game matrix sign of the first triangle (was the post sign only) */
@@ -3956,16 +3969,18 @@ int pm_gpu_gtrip(const float (*tab)[4][4], const unsigned g[3], const float vp[4
     if (nb.gidx_n + 3 > GRING_IDX) return 0;
     if (!nb.draw_3d) { flush(); nb.draw_3d = 1; }
     unsigned kf[3]; /* one palette search per vertex: the fit test and the index assignment below use it */
+    int pw[3], rev = 0; /* LAG1W: the winding of each vertex (its palette entry, or made here once); rev: the triangle is emitted reversed */
     if (nb.gni > 0) {
         const unsigned miss = pal_lookup(g, kf);
         const int fits = nb.pal_n + miss <= (use5 ? GPAL5 : GPAL);
-        if (!fits || !gtrip_params_same(use5, fx, vp, uvso, cmul, cadd, zmix, ct) || gtrip_wind_differs(tab, g, ct)) { /* WIND1: one cull side per batch */
+        gtrip_winds(tab, g, kf, pw);
+        if (!fits || !gtrip_params_same(use5, fx, vp, uvso, cmul, cadd, zmix, ct)) { /* WIND1 flushed a batch of the other side here; LAG1W emits it reversed */
             if (nb.pal_n && !fits) gv_palflush++; /* a palette overflow: the matrices do not fit */
             flush();
-        }
+        } else rev = ct && nd_tri_wind_rev(pw[0], nb.g_wind);
     }
-    if (nb.gni == 0) kf[0] = kf[1] = kf[2] = PAL_NONE; /* a new batch: an empty palette */
-    if (nb.gni == 0) gtrip_open(vp, uvso, cmul, cadd, zmix, ct, fx, use5, nd_wind_eff(gv_wind, tab[g[0]])); /* PERF2: once per batch, out of line */
+    if (nb.gni == 0) { kf[0] = kf[1] = kf[2] = PAL_NONE; gtrip_winds(tab, g, kf, pw); } /* a new batch: an empty palette */
+    if (nb.gni == 0) gtrip_open(vp, uvso, cmul, cadd, zmix, ct, fx, use5, pw[0]); /* PERF2: once per batch, out of line */
     pal_tab = tab;
     unsigned k3[3];
     for (int i = 0; i < 3; i++) {
@@ -3973,7 +3988,7 @@ int pm_gpu_gtrip(const float (*tab)[4][4], const unsigned g[3], const float vp[4
         if (k == PAL_NONE) {
             if (i > 0 && g[i] == g[0]) k = k3[0];
             else if (i > 1 && g[i] == g[1]) k = k3[1];
-            else { k = nb.pal_n; nb.pal_g[nb.pal_n++] = g[i]; if (nb.pal_n > gv_palmax) gv_palmax = nb.pal_n; }
+            else { k = nb.pal_n; nb.pal_g[nb.pal_n++] = g[i]; pal_wind[k] = (signed char)pw[i]; if (nb.pal_n > gv_palmax) gv_palmax = nb.pal_n; }
         }
         k3[i] = k;
     }
@@ -3991,8 +4006,8 @@ int pm_gpu_gtrip(const float (*tab)[4][4], const unsigned g[3], const float vp[4
         if (!gtrip_copy(r, k3[i], &ro[i])) return 0; /* PERF2: the slot copy out of line */
     }
     nb.gidx[nb.gidx_n++] = (unsigned short)ro[0];
-    nb.gidx[nb.gidx_n++] = (unsigned short)ro[1];
-    nb.gidx[nb.gidx_n++] = (unsigned short)ro[2];
+    nb.gidx[nb.gidx_n++] = (unsigned short)ro[rev ? 2 : 1]; /* LAG1W */
+    nb.gidx[nb.gidx_n++] = (unsigned short)ro[rev ? 1 : 2];
     if (mv) *mv = mvm;
     nb.gni += 3;
     return 1;
@@ -4080,7 +4095,7 @@ static void __attribute__((noinline)) grange_open_new(unsigned gm, const float v
         memcpy(nb.g_cmul, cmul, sizeof(nb.g_cmul));
         memcpy(nb.g_cadd, cadd, sizeof(nb.g_cadd));
         memcpy(nb.g_zmix, zmix, sizeof(nb.g_zmix));
-        nb.g_ct = ct; nb.g_pal = 1; nb.pal_n = 1; nb.pal_g[0] = gm; nb.pal_gen++;
+        nb.g_ct = ct; nb.g_pal = 1; nb.pal_n = 1; nb.pal_g[0] = gm; nb.pal_gen++; nb.g_wind = wind; pal_wind[0] = (signed char)wind; /* LAG1W */
         nb.g_use5 = use5; if (use5) nb.g_fx = *fx;
         if (gv_palmax < 1) gv_palmax = 1;
         if (vp[0] != gs.vp_sx || vp[1] != gs.vp_sy || vp[2] != gs.vp_tx || vp[3] != gs.vp_ty) { gs.vp_sx = vp[0]; gs.vp_sy = vp[1]; gs.vp_tx = vp[2]; gs.vp_ty = vp[3]; rebuild_3d(); }
@@ -4104,7 +4119,7 @@ int pm_gpu_grange(const float (*tab)[4][4], unsigned gm, const float vp[4], cons
     if (!nb.draw_3d) { flush(); nb.draw_3d = 1; }
     gi_kind_set(1); /* FB-1: static indices name chunk 0 vertices */
     /* C3: extend an open static batch across consecutive compiled lists (same PSO inputs and matrix slot). */
-    if (nb.gni > 0 && ct && cullm_for(nd_wind_eff(gv_wind, tab[gm]), ct) != nb.g_cullm) flush(); /* WIND1: a matrix of the other cull side opens its own batch */
+    if (nb.gni > 0 && ct && cullm_for(nd_entry_wind(gv_wind, tab[gm], &gv_det_n), ct) != nb.g_cullm) flush(); /* WIND1: a matrix of the other cull side opens its own batch */
     if (grange_batch_open(gm, vp, uvso, cmul, cadd, zmix, ct, fx, use5)) {
         pal_tab = tab;
         memcpy(nb.gidx + nb.gidx_n, idx, nidx * 2u);
@@ -4113,7 +4128,7 @@ int pm_gpu_grange(const float (*tab)[4][4], unsigned gm, const float vp[4], cons
         return 2; /* extended an open static batch (C3 cross-list merge) */
     }
     grange_flush_if_new(gm, vp, uvso, cmul, cadd, zmix, ct, use5, fx); /* HC8 step 6: out of line */
-    if (nb.gni == 0) grange_open_new(gm, vp, uvso, cmul, cadd, zmix, ct, use5, fx, nd_wind_eff(gv_wind, tab[gm])); /* HC8 step 6: cold */
+    if (nb.gni == 0) grange_open_new(gm, vp, uvso, cmul, cadd, zmix, ct, use5, fx, nd_entry_wind(gv_wind, tab[gm], &gv_det_n)); /* HC8 step 6: cold */
     pal_tab = tab;
     memcpy(nb.gidx + nb.gidx_n, idx, nidx * 2u);
     nb.gidx_n += nidx;

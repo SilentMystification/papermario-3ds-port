@@ -35,7 +35,7 @@ typedef struct __attribute__((aligned(32))) NdBatch { /* PERF2 step 3: 32-aligne
     unsigned gring_fl, gidx_fl; /* ring and index fill already flushed to memory (gpu_flush_written) */
     int gi_kind;               /* FB-1: kind of the open batch (0 ring, 1 static area) */
     int buf_cur;               /* RAW1: the buffer info citro3d holds (0 unknown, 1 CPU pool, 2 raw ring) */
-    int g_pal, g_use5, g_ct, g_cullm; /* the batch is a palette batch; program 5; the N64 cull type and the PICA mode made from it */
+    int g_pal, g_use5, g_ct, g_cullm, g_wind; /* the batch is a palette batch; program 5; the N64 cull type and the PICA mode made from it; g_wind: the winding sign of its first triangle (LAG1W) */
     int draw_3d, rect_2d, rect_z; /* the open batch is 3D; a 2D rectangle batch; the rectangle tests depth (X01) */
     unsigned pal_n, pal_gen;   /* palette entries in use; palette generation (a new batch) */
     float g_uvso[4], g_vp[4], g_cmul[4], g_cadd[4], g_zmix[2]; /* draw parameters of the open batch */
