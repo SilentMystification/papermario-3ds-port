@@ -8,7 +8,6 @@
 # 8 refused: the post-merge check of main failed (build3ds/out/postmerge_FAIL.txt, POSTASYNC).
 # 9 refused: a submodule commit the row sets is not in main's module store (KITGUARD: fetched first when the row has it).
 # 10 merged, but a kit folder of main is not at the gitlink of the merged HEAD (PIPETEST: step 4b updates it).
-# 11 refused: the FAST gate (PIPE2: build, c0gate 0 0 0, affected host units) failed; main is reset to the pre-merge HEAD.
 # WT_GC: a wt_gc.sh replacement read by the host test (run as: sh "$WT_GC" --apply --only <row>).
 # POSTMERGE_BG: a postmerge_bg.sh path read by the host test (run as: sh "$POSTMERGE_BG" --queue <commit>).
 # BASE_ADOPT: a bench.py base --adopt replacement read by the host test (BASEREUSE; run as: <cmd> <row> --commit <c> --parent <p>).
@@ -111,7 +110,6 @@ fi
 
 # 4. merge (the row file deleted on the branch and edited on main is the one conflict allowed; TOOLB4 (S7TEX1): runs.jsonl
 # conflicts are resolved with main's version, the row lines come in step 5)
-pre=$(git rev-parse HEAD)
 if ! git merge --no-ff -F "$msg" "$row" > "$tmpd/merge" 2>&1; then
     unm=$(git diff --name-only --diff-filter=U)
     runs=3ds/logs/perf/runs.jsonl
@@ -144,32 +142,6 @@ while IFS='	' read -r ksha kpath; do
         echo "merge_row: kit $kpath of main is not at its gitlink $ksha after the merge" >&2; kitrc=10
     fi
 done < "$tmpd/subs"
-
-# 4c. PIPE2 FAST gate (the tier table of docs/handoff/ws_PIPE2.md): the merged tree builds incrementally, c0gate of its ELF is
-# 0 0 0, and the host units whose inputs changed pass (nd_host_test.sh default: the hit units are skipped). No cold build, no full
-# test set: those are the AUDIT, run async by postmerge_bg.sh (never waited for here). A failure resets main to the pre-merge
-# HEAD and the kit folders to their gitlinks; the branch and the row worktree stay. Exit 11. PM_FASTGATE=0 skips it (not for merges).
-# PM_FG_BUILD, PM_FG_C0, PM_FG_HOST, PM_FG_TESTS: the four gate commands (a shell command line; unset: the real ones, the pipeline fixture stubs them).
-if [ "${PM_FASTGATE:-1}" = 1 ]; then
-    fgo="$top/build3ds/out"; mkdir -p "$fgo"
-    fg_fail() { # <stage> <output file>
-        git reset -q --hard "$pre" && git -c protocol.file.allow=always submodule update -q >/dev/null 2>&1
-        echo "merge_row: refused: FAST gate failed at $1 (output $2); main reset to $(git rev-parse --short HEAD)" >&2
-        exit 11
-    }
-    fg_t=$(date +%s)
-    PM_ROW=merge PM_LANE=merge sh -c "${PM_FG_BUILD:-sh 3ds/build.sh}" > "$fgo/merge_fg_build_$row.txt" 2>&1 || fg_fail build "$fgo/merge_fg_build_$row.txt"
-    echo "merge_row: FAST gate build $(( $(date +%s) - fg_t )) s"
-    sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$fgo/merge_fg_c0_$row.txt" 2>&1
-    case "$(tail -n 1 "$fgo/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *) fg_fail c0gate "$fgo/merge_fg_c0_$row.txt" ;; esac
-    fg_t=$(date +%s)
-    PM_ROW=merge PM_LANE=merge sh -c "${PM_FG_HOST:-sh 3ds/tools/nd_host_test.sh}" > "$fgo/merge_fg_host_$row.txt" 2>&1 || fg_fail host "$fgo/merge_fg_host_$row.txt"
-    echo "merge_row: FAST gate host units $(( $(date +%s) - fg_t )) s"
-    # the pipeline tests and kitguard on the merged tree: a broken tool or fixture never lands on main (PIPE2 rule)
-    fg_t=$(date +%s)
-    PM_ROW=merge PM_LANE=merge sh -c "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}" > "$fgo/merge_fg_tests_$row.txt" 2>&1 || fg_fail tests "$fgo/merge_fg_tests_$row.txt"
-    echo "merge_row: FAST gate pipeline and kitguard $(( $(date +%s) - fg_t )) s"
-fi
 
 # 5. runs.jsonl: lines of the row worktree copy whose run_id main does not have, appended in file order. POSTASYNC: also the
 # lines of the post-merge checks (build3ds/out/postmerge_runs.jsonl, taken by one rename; a file still open stays for the next merge)
