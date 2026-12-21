@@ -49,12 +49,9 @@ pm_one() { # <commit> <cold> <shots>: one check in the worktree $W; prints its o
     fi
     touch "$W/.wt_keep" # wt_gc.sh keeps a detached worktree with .wt_keep (wt_gc.sh row_done)
     mkdir -p "$W/build3ds/out"
-    R="$W/3ds/logs/perf/runs.jsonl"
-    n0=0; [ -f "$R" ] && n0=$(wc -l < "$R" | tr -d ' ')
     # PIPETEST: the smoke check (post_merge.sh --smoke: the four steps on stubs, seconds) runs before the long check, so a pipeline fault shows at once (rc 21)
     ( cd "$W" && sh 3ds/tools/post_merge.sh --smoke "$1" "$2" "$3" ) > "$W/build3ds/out/post_smoke.txt" 2>&1 || return 21
     ( cd "$W" && sh "${POST_MERGE:-3ds/tools/post_merge.sh}" "$1" "$2" "$3" ); rc=$?
-    [ -f "$R" ] && tail -n +"$((n0 + 1))" "$R" >> build3ds/out/postmerge_runs.jsonl
     return $rc
 }
 

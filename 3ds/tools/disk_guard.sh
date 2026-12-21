@@ -23,8 +23,9 @@ while [ $# -gt 0 ]; do
     esac
 done
 if [ -z "$ROOT" ]; then ROOT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd); fi
+TOOLS=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT" || exit 2
-RUNS=3ds/logs/perf/runs.jsonl
+RUNS=$(sh "$TOOLS/store_path.sh" runs.jsonl) # PIPE4 B: the central store of this main folder
 freed=0
 
 free_gb() {

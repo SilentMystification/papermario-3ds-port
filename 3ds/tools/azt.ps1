@@ -711,7 +711,8 @@ if (Test-Path $azLineFile) {
 if ($rc -eq 9) { Leave-Queue; Write-Output "BUDGET: row $Row has no starts left. Nothing more was run. The orchestrator resets a row with run_azahar.ps1 -ResetBudget <row>."; exit 9 }
 # The end line of this start in the budget file: rc and the result text of run_azahar.ps1
 $endRow = $null
-$bf = Join-Path $repo "3ds\logs\test_budget.csv"
+$mainRoot = Split-Path -Parent (git -C $repo rev-parse --path-format=absolute --git-common-dir)  # PIPE4 B: the central store
+$bf = Join-Path (Join-Path $mainRoot "build3ds\store") "test_budget.csv"
 if (Test-Path $bf) {
     $rowsB = @(Get-Content $bf | Where-Object { $_ })
     for ($i = $rowsB.Count - 1; $i -ge 0 -and -not $endRow; $i--) {
