@@ -56,6 +56,7 @@ unsigned char* pm_prefetch_nb_take(int i, unsigned* node, unsigned* key, const u
 static McStore* pm_mc;
 static int mc_cur_node = -1;     /* the map being loaded (graph node), -1 none */
 static char mc_cur_hit[24];      /* its hit asset name: "<map id>_hit" */
+static unsigned mc_n_hit, mc_n_miss; /* BUDGET7: this load's hit decodes served by the store, and hit decodes run */
 static int find_asset(const char* name, u32* rom_off, u32* comp_len, u32* dec_len); /* below */
 static u32 mc_key(const char* name) { u32 off, cl, dl; return find_asset(name, &off, &cl, &dl) ? off : 0u; }
 
@@ -126,6 +127,14 @@ static void pm_mc_post(int node) {
         n++;
     }
     pm_prefetch_nb_post(n, nodes, keys, src, dec);
+}
+/* BUDGET7: one warn line per map load: hit decodes served by the store (hits), run (misses), neighbour copies held, KB held, plan budget KB */
+static void pm_mc_log(void) {
+    unsigned i, held = 0;
+    if (!pm_mc) return;
+    for (i = 0; i < pm_map_graph.n; i++) held += mc_held(pm_mc, (uint16_t)i) ? 1u : 0u;
+    pm_log_w("mapcache: hits %u misses %u held %u held_kb %u budget_kb %u",
+             mc_n_hit, mc_n_miss, held, (unsigned)(pm_mc->held_bytes >> 10), (unsigned)(pm_mc->budget >> 10));
 }
 
 static const void* last_asset_src;
@@ -274,6 +283,7 @@ void decode_yay0(void* src, void* dst) {
         else if (!yay0_decode(s, bound, dst, dec)) return;
     }
     if (mch && !mc_filled) mc_hit_keep(pm_mc, (uint16_t)mc_cur_node, mkey, dst, dec); /* BUDGET6: pre-swap bytes (decoded or prefetched) kept for the next load of this map */
+    if (mch) { if (mc_filled) mc_n_hit++; else mc_n_miss++; } /* BUDGET7: counted per load in pm_mc_log */
     if (pm_xf.on) { pm_xf.yay_n++; pm_xf.yay_b += dec; pm_xf.yay_t += pm_ticks() - xt0; } /* MAPX-1 */
     /* The decode overwrote RAM that cached PICA textures were built from (the background raster and palette sit at one
      * fixed address for every map). The cache keys on address and size, so drop what the decode replaced. */
@@ -625,10 +635,12 @@ void __wrap_load_map_by_IDs(s16 areaID, s16 mapID, s16 loadType) {
             }
         }
     }
+    mc_n_hit = mc_n_miss = 0; /* BUDGET7: counts of this load */
     { const unsigned ht0 = pm_ticks(); /* HITCH */
       __real_load_map_by_IDs(areaID, mapID, loadType);
       pm_hitch_add(HT_MAP, pm_ticks() - ht0); pm_lag_load_t = pm_ticks() - ht0; }
     if (mc_cur_node >= 0) pm_mc_post(mc_cur_node); /* BUDGET6: the exits' hits, decoded on the prefetch thread for the next load */
+    pm_mc_log(); /* BUDGET7: the end of the map load */
     pm_maplag_hold = PM_MAPLAG_HOLD; /* MAPLAG (a): the fade-in of a map change keeps full cover PM_MAPLAG_HOLD more steps */
     if (pm_xf.on) pm_xf.load_t += pm_ticks() - xt0;
     pm_xfer_map_load(loadType == LOAD_FROM_MAP ? areaID : gGameStatusPtr->areaID, loadType == LOAD_FROM_MAP ? mapID : gGameStatusPtr->mapID);
