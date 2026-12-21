@@ -35,6 +35,12 @@ pm_one() { # <commit> <cold> <shots>: one check in the worktree $W; prints its o
         rm -rf "$W"; git worktree prune
         git worktree add -q --detach "$W" "$1" || return 20
     fi
+    # the kit of the worktree must be the gitlink commit of $1 (a detached worktree keeps its own, older, kit checkout): fetch it from the main module store, then check it out
+    ksha=$(git ls-tree "$1" libs/ctr-devkit | awk '{print $3}'); K="$W/libs/ctr-devkit"
+    if [ -n "$ksha" ] && [ -e "$K/.git" ]; then
+        git -C "$K" cat-file -e "$ksha" 2>/dev/null || git -C "$K" fetch -q "$(git rev-parse --absolute-git-dir)/modules/libs/ctr-devkit" "$ksha" || return 20
+        git -C "$K" checkout -q -f --detach "$ksha" || return 20
+    fi
     touch "$W/.wt_keep" # wt_gc.sh keeps a detached worktree with .wt_keep (wt_gc.sh row_done)
     mkdir -p "$W/build3ds/out"
     R="$W/3ds/logs/perf/runs.jsonl"
