@@ -41,6 +41,8 @@ static FILE* test_fopen(const char* path, const char* mode) {
 static FILE* pm_pf_fopen(const char* path, const char* mode) { return test_fopen(path, mode); } /* MTX2: no prefetch thread in the test, the files are read here */
 static void pm_prefetch_files_release(void) { } /* MTX2 */
 #define fopen test_fopen
+/* ASSETS5: the one shape base of the loader (pm_setup.c); the test reads the romfs names from g_dir */
+static const char* pm_shape_dir = "romfs:/shape";
 #include LOADER_INC
 #undef fopen
 
