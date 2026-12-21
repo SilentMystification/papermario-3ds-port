@@ -36,19 +36,19 @@ Real run total: about 24 s before, 7.1 s after (sequential, FACT).
 
 | suite | before s | after s | note |
 |---|---|---|---|
-| `pipeline/run.sh all` (real run + 12 seeds) | 271 s (merge gate, FACT, from the task) | 11.2 s with 13 workers (FACT, 2 runs: 11.16, 11.44); 54.5 s sequential (sum of the after runs) | Seeds run in parallel (xargs -P 13). A cpu pool grant would wait behind build jobs of class build, so the pool is not used here. |
-| `kitguard/run.sh` (5 cases) | 32.7 s (FACT, one run) | 3.1 to 3.3 s (FACT) | mkrepo called fx_copy_tools per case. Per case after: a 0.7 to 1.2 s (trace, GUESS on overhead). |
+| `pipeline/run.sh all` (real run + 9 seeds, after main e373824058) | 271 s (merge gate, FACT, from the task) | 6.1 s with 13 workers (FACT, one run after the merge; 11.2 s before the merge with 12 seeds); 9 of 9 seeds caught | Seeds run in parallel (xargs -P 13). A cpu pool grant would wait behind build jobs of class build, so the pool is not used here. |
+| `kitguard/run.sh` (5 cases) | 32.7 s (FACT, one run) | 3.0 to 3.3 s (FACT) | mkrepo called fx_copy_tools per case. Per case after: a 0.7 to 1.2 s (trace, GUESS on overhead). |
 | `pipeline/kit.sh` (not in the merge gate; host all tier only) | 57 s (comment in nd_host_test.sh:250) | 5.1 s (FACT) | not in the gate scope |
 | `pipeline/doctor.sh`, `pipeline/fixtools.sh` (not in the gate) | - | 0.72 s, 0.46 s (FACT) | not in the gate scope |
-| `mergerow/run.sh` (12 cases, not in the gate scope) | - | 1.6 s (FACT) | 12/12 PASS |
+| `mergerow/run.sh` (10 cases, not in the gate scope) | - | 1.2 s (FACT) | 10/10 PASS |
 
 ## Over 10 s
 
-FACT: `pipeline/run.sh all` takes 11.2 s with 13 workers. It is the one suite over 10 s.
-Its critical path is the longest run, about 5 to 6 s alone (seeds setE, norc, nopre), plus the load of the other 12 runs.
+FACT: `pipeline/run.sh all` takes 6.1 s with 13 workers after the merge (11.2 s with 12 seeds before it). No suite is over 10 s now.
+Its critical path is the longest run, about 5 to 6 s alone (seeds setE, norc, nopre), plus the load of the other runs.
 The per-run cost is process and git start-up (about 60 git and python calls per run). GUESS: a further cut needs a shared template repo per run. Not done here.
 
 ## Seeds
 
-Every seed still fails at its stage. The cases are the same as before the fix. The fixture copies the same 868 files.
-The seed `sharedtmp` is the only run that removes `/tmp/pipetest_shared_postmerge`. Other runs no longer remove it, so parallel runs do not race.
+Every seed on main still fails at its stage: 9 of 9 (dirty, brokenfixture, nokitmain, stale, otherkit, wtgc, setE, norc, nopre).
+Main removed the post-merge routes and the sharedtmp seed, so no run uses the fixed /tmp folder.
