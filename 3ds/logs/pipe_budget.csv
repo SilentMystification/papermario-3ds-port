@@ -1,0 +1,7 @@
+stage,budget_s,reason
+fast_gate_total,180,PIPE2 acceptance 2 and 8: the merge gate ends in 3 minutes with 3 lanes running
+build,90,PIPE2 FAST tier: incremental build under 90 s
+host_affected,30,PIPE2 acceptance 4: the default affected host run is 5 s or less; 30 s with the pool busy
+host_full,30,PIPE2 acceptance 4: the full host set (audit) is 30 s or less with a free pool
+nochange_rebuild,20,PIPE2 acceptance 3: a no-change rebuild is under 20 s
+core_wait,30,PIPE2 acceptance 5: no build waits more than 30 s for cores

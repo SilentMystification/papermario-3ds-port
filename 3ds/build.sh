@@ -49,6 +49,12 @@ PM_DEVKIT_V=${PM_DEVKIT:-1}
 PM_HEADER=${PM_HEADER:-n3ds}
 case "$PM_HEADER" in n3ds) CIA_NAME=pm_3ds.cia ;; o3ds) CIA_NAME=pm_3ds_o3ds.cia ;; *) echo "PM_HEADER must be n3ds or o3ds (got $PM_HEADER)" >&2; exit 1 ;; esac
 export PM_HEADER
+# PM_REGION (R2): the decomp version of the ROM the build is made for: us (default), pal, jp, ique. Only us builds yet: the
+# rom_remap, the asset dirs and the build key do not cover the other versions. PM_REGION_KEY is the footer key (region_key.sh).
+PM_REGION=${PM_REGION:-us}
+case "$PM_REGION" in us) ;; pal|jp|ique) echo "PM_REGION=$PM_REGION: not built yet (rom_remap per region, asset dirs, build key); use us" >&2; exit 1 ;; *) echo "PM_REGION must be us, pal, jp or ique (got $PM_REGION)" >&2; exit 1 ;; esac
+PM_REGION_KEY=$(sh 3ds/tools/region_key.sh "$PM_REGION") || exit 1
+export PM_REGION PM_REGION_KEY
 # The build key covers the code dirs, the build recipe and this script.
 KEY_IN="$CODE_DIRS docker/Dockerfile.build 3ds/build.sh"
 # Generator outputs and the build header inside CODE_DIRS: their ids are taken after the generators (gen_ids).
@@ -152,13 +158,13 @@ tk_run() {
     gc_put texkey "$(cat $OUT/tk_key.txt)" texkey_patch.h:3ds/include/texkey_patch.h || true
 }
 
-# HC4f1: the shape converter (3ds/tools/nd_shape_conv.c, host C) writes one .nds/.dlc/.seam set per *_shape asset; yay0_test
+# HC4f1: the shape converter (3ds/tools/nd_shape_conv_main.c,3ds/src/nd_shape_conv.c, host C) writes one .nds/.dlc/.seam set per *_shape asset; yay0_test
 # checks the Yay0 decoder on every asset first. BUILDO: the outputs live in the docker volume pm3ds-shape, one folder per key
 # (/sh/<key sha1>/ with key.txt, out.sha1, f/); the build container copies the folder into the romfs of its workspace.
 # The key: the command, the host image, the ROM and the content id of every file the two compiles can read (3ds/tools/inc_scan.py:
 # the sources and every header an include line names, in all -I folders). A header the converter does not include does not miss.
-SH_CMD='gcc -m32 -O2 -Wall -I /w/3ds/include -o /tmp/yay0_test /w/3ds/tools/yay0_test.c /w/3ds/src/nd_yay0.c && /tmp/yay0_test /ar && gcc -m32 -O2 -Wall -msse2 -mfpmath=sse -ffp-contract=off -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I /w/include -I /w/3ds/include -I /w/3ds/stub_include -o /tmp/nd_shape_conv /w/3ds/tools/nd_shape_conv.c /w/3ds/src/nd_seam.c /w/3ds/src/nd_dlc.c && /tmp/nd_shape_conv /ar /out'
-SH_GROUPS="-I 3ds/include 3ds/tools/yay0_test.c,3ds/src/nd_yay0.c|-I include,3ds/include,3ds/stub_include 3ds/tools/nd_shape_conv.c,3ds/src/nd_seam.c,3ds/src/nd_dlc.c"
+SH_CMD='gcc -m32 -O2 -Wall -I /w/3ds/include -o /tmp/yay0_test /w/3ds/tools/yay0_test.c /w/3ds/src/nd_yay0.c && /tmp/yay0_test /ar && gcc -m32 -O2 -Wall -msse2 -mfpmath=sse -ffp-contract=off -fexcess-precision=standard -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I /w/include -I /w/3ds/include -I /w/3ds/stub_include -o /tmp/nd_shape_conv /w/3ds/tools/nd_shape_conv_main.c /w/3ds/src/nd_shape_conv.c /w/3ds/src/nd_seam.c /w/3ds/src/nd_dlc.c && /tmp/nd_shape_conv /ar /out'
+SH_GROUPS="-I 3ds/include 3ds/tools/yay0_test.c,3ds/src/nd_yay0.c|-I include,3ds/include,3ds/stub_include 3ds/tools/nd_shape_conv_main.c,3ds/src/nd_shape_conv.c,3ds/src/nd_seam.c,3ds/src/nd_dlc.c"
 SHVOL=pm3ds-shape
 [ "$CACHE" = off ] && SHVOL=pm3ds-shape-cold$$
 # sh_run: makes the entry in the shape volume (temp folder, one mv). PM_CACHE=check compares with the entry of the key (exit 5 = differs).
@@ -394,7 +400,7 @@ ws_run() {
     tar -cf - -T $OUT/src_changed.txt | MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "$MEM" --name "$NAME" -v $SRCVOL:/src -v $AVOL:/a:ro -v $SHVOL:/sh:ro \
         -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE="${PM_CCACHE_MAX:-4G}" -e PM_BUILD_NUM="$BN" -e PM_FNCOV_V="$FNV" -e PM_FPROF_V="$FPV" -e AHASH="$AHASH" \
         -e IMGID="$IMGID" -e PM_CACHE_V="$CACHE" -e SHAPE_E="$SHAPE_E" -e OLDID="$OLDID" -e NEWID="$NEWID" -e RECONF="$RECONF" -e JOBS="$JOBS" \
-        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e HU="$(id -u)" -e HG="$(id -g)" -e PM_NOASSET_V="${PM_NOASSET:-0}" -e PM_HEADER_V="$PM_HEADER" -e CIA_NAME="$CIA_NAME" \
+        -e COLDOV="$COLDOV" -e GENF="$GEN_FILES" -e PM_DEVKIT_V="$PM_DEVKIT_V" -e HU="$(id -u)" -e HG="$(id -g)" -e PM_NOASSET_V="${PM_NOASSET:-0}" -e PM_HEADER_V="$PM_HEADER" -e PM_REGION_KEY_V="$PM_REGION_KEY" -e CIA_NAME="$CIA_NAME" \
         -v "$(pwd)/$OUT:/out" -v "$(pwd)/$OUT/rompak:/rp:ro" -v "$(pwd)/$OUT/lite:/lite:ro" -v $VOL:/work -v pm3ds-ccache-$(printf '%s' "$IMGID" | cut -c1-12):/ccache \
         $IMG sh -c '
     set -e -f
@@ -446,8 +452,9 @@ ws_run() {
         || ! grep -q "^CMAKE_HOME_DIRECTORY:INTERNAL=/src/3ds$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^PM_BUILD_NUM:STRING=$PM_BUILD_NUM\$" /work/build/CMakeCache.txt 2>/dev/null \
         || ! grep -q "^PM_HEADER:STRING=$PM_HEADER_V\$" /work/build/CMakeCache.txt 2>/dev/null \
+        || ! grep -q "^PM_REGION_KEY:STRING=$PM_REGION_KEY_V\$" /work/build/CMakeCache.txt 2>/dev/null \
         || [ "$(grep -c "^PM_NOASSET:BOOL=ON\$" /work/build/CMakeCache.txt 2>/dev/null)" != "$PM_NOASSET_V" ]; then
-        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V -DPM_DEVKIT=$PM_DEVKIT_V -DPM_HEADER=$PM_HEADER_V $([ "$PM_NOASSET_V" = 1 ] && echo "-DPM_NOASSET=ON -DPM_LITE_DIR=/lite" || echo "-DPM_NOASSET=OFF")
+        cmake -G Ninja -S /src/3ds -B /work/build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DPM_BUILD_NUM=$PM_BUILD_NUM -DPM_FNCOV=$PM_FNCOV_V -DPM_FPROF=$PM_FPROF_V -DPM_DEVKIT=$PM_DEVKIT_V -DPM_HEADER=$PM_HEADER_V -DPM_REGION_KEY=$PM_REGION_KEY_V $([ "$PM_NOASSET_V" = 1 ] && echo "-DPM_NOASSET=ON -DPM_LITE_DIR=/lite" || echo "-DPM_NOASSET=OFF")
     fi
     stage configure
     if [ "$COLDOV" = 1 ]; then

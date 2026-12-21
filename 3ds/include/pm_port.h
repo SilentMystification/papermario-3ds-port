@@ -216,6 +216,7 @@ unsigned pm_rom_order_n(void); /* BOOT step 0: 128 KB ROM chunks touched so far 
 void pm_rom_drop_stat(void);
 void pm_heaphi_line(unsigned frame); /* MEM-B: pm_heaphi.c */
 void pm_fatal_screen(const char* msg);
+void pm_gpu_bottom_text(const char* text); /* ASSETS S8: setup progress text on the bottom screen */
 void pm_crash_install(void* stack, unsigned size);
 void pm_stack_register(int id, const char* name, unsigned size);
 unsigned pm_stack_used(int id, unsigned* size);
@@ -306,6 +307,7 @@ typedef struct PmOpt {
     int pos_hud; /* POSHUD: 1 = the bottom screen HUD has a Mario position row, drawn every frame. options.ini poshud=0|1, Debug tab row 8 */
     int poslog; /* MN7 rest: 1 = the L+R+Y+B combo logs a position line (pm_input.c). options.ini poslog=0|1, Debug row Position log combo (option row 12) */
     int esc_mode; /* ESCAPE2: START+SELECT: 0 Homebrew Menu, 1 Quit (close to the HOME Menu), 2 HOME Menu (suspend). options.ini escmode=hbmenu|quit|home */
+    int game_fps, disp_fps; /* R2d: game logic steps a second (25 or 30) and display frames a second (50 or 60). options.ini game_fps, disp_fps. Defaults by region (pm_fps_opt.h) */
 } PmOpt;
 const char* pm_esc_name(int m); /* ESCAPE2: name of the START+SELECT mode (options.ini escmode) */
 void pm_esc_take(void); /* ESCAPE2: the game loop takes the START+SELECT request of the watchdog (pm_wdog.c) */

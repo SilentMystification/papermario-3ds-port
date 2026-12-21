@@ -401,6 +401,8 @@ list(REMOVE_ITEM PM_NO_SHORT_ENUM_SRC src/pm_main.c src/pm_mem.c src/pm_log.c sr
 set_property(SOURCE ${PM_NO_SHORT_ENUM_SRC} APPEND PROPERTY COMPILE_OPTIONS -fno-short-enums)
 # S103, hw_guidelines rule 1: cold code outside the hot span (the census, warp and sweep test drivers, the debug game hooks, fxtest): size over speed.
 set_property(SOURCE src/nd_seam.c src/nd_cen.c src/pm_warp.c src/pm_sweep.c src/pm_dbg_game.c src/pm_fxtest.c src/pm_romload.c APPEND PROPERTY COMPILE_OPTIONS -Os)
+# ASSETS5: the shape converter (run on the console too) and its float code: no fused multiply-add, so the ARM result is the PC result (build.sh SH_CMD).
+set_property(SOURCE src/nd_shape_conv.c src/nd_seam.c src/nd_dlc.c APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
 set_property(SOURCE src/pm_gpu.c src/pm_tex.c src/nd_comb.c src/nd_model.c src/pm_comb.c src/nd_shape.c src/nd_ent.c src/nd_walk.c src/nd_geom.c src/nd_rect.c src/pm_gpu_rect.c src/nd_tmpl.c src/nd_set.c src/nd_recs.c src/nd_emit.c src/pm_keymiss.c src/pm_dpcen.c APPEND PROPERTY COMPILE_OPTIONS -Os)
 
 # HC0 census lane (PM_FNCOV=ON, tools only; build.sh PM_FNCOV=1 PM_LANE=<L>): the draw TUs get -finstrument-functions, and
@@ -541,6 +543,9 @@ target_link_libraries(pm_3ds pm_shader4_lib pm_shader5_lib citro3d ctru m)
 # HC4f2: build.sh gen_shapes fills /out/romfs/shape. LINKFAST: build.sh copies it into the build volume (/work/romfs, checked by
 # romfs.sha1): 3dsxtool reads it in 0.6 s there, 4.5 s from the C:\ bind mount (FACT oracle FASTLOOP).
 ctr_create_3dsx(pm_3ds SMDH "${CMAKE_CURRENT_BINARY_DIR}/pm_3ds.smdh" ROMFS /work/romfs)
+# R2: the footer key of the decomp version (build.sh PM_REGION_KEY from region_key.sh; default US). PM_REGION_STR is the header default.
+set(PM_REGION_KEY "US" CACHE STRING "footer region key of the build: US, PAL, JP or CN")
+add_compile_definitions(PM_REGION_STR="${PM_REGION_KEY}")
 # CONCOL: the build number comes from build.sh (-DPM_BUILD_NUM). It is not part of the title names.
 if(NOT PM_BUILD_NUM)
     set(PM_BUILD_NUM "dev")

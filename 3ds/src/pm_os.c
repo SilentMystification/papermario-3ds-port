@@ -15,6 +15,7 @@
 #include "pm_au2.h"
 #include "rom_remap.h"
 #include "pm_romload.h"
+#include "pm_region.h"
 #include "pm_romfind.h"
 
 void osInvalICache(void* addr, s32 nbytes) {
@@ -215,6 +216,18 @@ __attribute__((cold, noinline)) static void ro_touch(u32 addr, u32 len) {
  * (SHA1 3837f44cda784b466c9a2d99df70d77c322b97a0 as in ver/us/checksum.sha1). */
 #define ROM_HEAD_BYTES 0x10000u
 #define ROM_HEAD_FNV 0x0244636Cu
+/* R2: region identity of a ROM. The game code (header 0x3B..0x3E) and the FNV-1a of the first 64 KiB name the region. The CN
+ * entry is the iQue dump the port was tested with (ver/ique/baserom.z64 is absent: its sha1 is not the decomp one). */
+typedef struct { const char* key; const char* code; u32 fnv; } PmRomIdent;
+static const PmRomIdent pm_rom_ident[] = {
+    { "US", "NMQE", 0x0244636Cu }, { "PAL", "NMQP", 0x51938C31u }, { "JP", "NMQJ", 0xD5307F66u }, { "CN", "BMQC", 0xFB247ADFu },
+};
+/* The region key of the ROM head (NULL when no entry matches). */
+static const char* pm_rom_region_of(const u8* head, u32 h) {
+    for (unsigned i = 0; i < sizeof(pm_rom_ident) / sizeof(pm_rom_ident[0]); i++)
+        if (memcmp(head + 0x3B, pm_rom_ident[i].code, 4) == 0 && h == pm_rom_ident[i].fnv) return pm_rom_ident[i].key;
+    return NULL;
+}
 
 static int rom_fail(FILE* f, const char* msg) {
     if (f) fclose(f);
@@ -273,12 +286,16 @@ int pm_rom_init(void) {
         u32 magic = ((u32)head[0] << 24) | ((u32)head[1] << 16) | ((u32)head[2] << 8) | head[3];
         u32 h = 2166136261u;
         for (u32 i = 0; i < ROM_HEAD_BYTES; i++) h = (h ^ head[i]) * 16777619u;
+        const char* hk = pm_rom_region_of(head, h);
         free(head);
         if (magic == 0x37804012u || magic == 0x40123780u) {
             snprintf(msg, sizeof(msg), "ROM is byte-swapped (.v64 or .n64). Convert it to big-endian .z64.");
             bad = 1;
         } else if (magic != 0x80371240u) {
             snprintf(msg, sizeof(msg), "File is not an N64 ROM (header %08x).", (unsigned)magic);
+            bad = 1;
+        } else if (!pk && hk && strcmp(hk, PM_REGION_STR) != 0) {
+            snprintf(msg, sizeof(msg), "This ROM is %s; this build is %s. Use the %s ROM or the %s build.", hk, PM_REGION_STR, PM_REGION_STR, hk);
             bad = 1;
         } else if (sz != (long)(pk ? PM_ROM_PACKED + PAK_FILL_BYTES : PM_ROM_FULL)) {
             snprintf(msg, sizeof(msg), "ROM size is %ld bytes, expected %u. Use the US 1.0 ROM.", sz, (unsigned)(pk ? PM_ROM_PACKED + PAK_FILL_BYTES : PM_ROM_FULL));
