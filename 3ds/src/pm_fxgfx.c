@@ -13,7 +13,10 @@ extern unsigned pm_walk_stamp(void);
 extern void pm_tex_invalidate(const void* ptr, unsigned size);
 
 #define FXG_N 256u /* effect indices; an index outside this range keeps the old load */
-#define FXG_CAP (128u * 1024u) /* bytes of all copies */
+/* BUDGET5: bytes of all copies. 128 KB until pm_fxgfx_set_budget (pm_main.c, after the ROM): then 1/16 of the heap free above the reserve floor, never below 128 KB. */
+#include "pm_cachecap.h"
+static unsigned fxg_cap = PM_FXG_CAP_OLD;
+void pm_fxgfx_set_budget(unsigned heap_free, unsigned floor) { fxg_cap = pm_cap_share(heap_free, floor, PM_CAP_SHIFT_SHARE, PM_FXG_CAP_OLD); }
 
 typedef struct {
     void* p;
@@ -44,11 +47,11 @@ void* pm_fxgfx_get(int idx, unsigned a, unsigned b) {
         if (e->busy) return NULL;
         fxg_drop(e);
     }
-    if (n > FXG_CAP || !pm_rom_plain(a, n)) return NULL;
+    if (n > fxg_cap || !pm_rom_plain(a, n)) return NULL;
     const unsigned char* src = pm_rom_ptr(a, n);
     if (src == NULL) return NULL;
     /* Evict idle copies, oldest first, until the new one fits. An idle copy of age < 2 steps stays. */
-    while (fxg_bytes + n > FXG_CAP) {
+    while (fxg_bytes + n > fxg_cap) {
         int best = -1;
         for (unsigned i = 0; i < FXG_N; i++) {
             FxgEntry* o = &fxg[i];

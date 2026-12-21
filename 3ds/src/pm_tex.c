@@ -13,6 +13,7 @@
 #include "pm_texbake.h"
 #include "pm_port.h"
 #include "pm_tex_idx.h"
+#include "pm_cachecap.h" /* BUDGET5 */
 void pm_pipe_note(unsigned k); /* pm_gpu.c PIPE0 */
 unsigned pm_tex_miss_n; /* STEPX */
 void pm_gpu_rect_sync(void); /* pm_gpu.c */
@@ -37,7 +38,7 @@ static unsigned tx1_miss, tx1_kb, tx1_ticks; /* per 300 frames, see tc_report */
 
 /* One frame can draw more distinct textures than the N64 TMEM suggests: a Bowser silhouette (many
  * background strips) plus a line of message glyphs went past 128 and the glyph quads drew white (V03). */
-#define SLOTS 1024 /* SLOT1: peak live 497 (kzn_19, frame 1500, uncapped build); 497 x 1.5 = 746, next power of two */
+/* SLOT1: peak live 497 (kzn_19, frame 1500, uncapped build); 497 x 1.5 = 746, next power of two. BUDGET5: the count is slot_cap, set at pm_tex_init from the free heap (pm_cachecap.h): 1024 floor, 2048 max. */
 #define TEX_SCRATCH_PLANE (1024u * 512u * 2u) /* one linear or tiled plane (1024x512 RGBA5551) */
 typedef struct {
     const void* img;
@@ -68,13 +69,14 @@ typedef struct {
     int stale; /* invalidated while this frame's draws still use it: freed at the next frame start */
     C3D_Tex tex;
 } Slot;
+_Static_assert(sizeof(Slot) + 24 <= PM_TEX_SLOT_BYTES, "BUDGET5: a slot and its links fit the per-slot budget unit");
 
-static Slot slots[SLOTS];
+static Slot* slots; /* slot_cap records, calloc at pm_tex_init (tex_slots_alloc) */
+static int slot_cap, sbit_w, slab_ext_cap; /* BUDGET5: live slot count (a power of two, 0 before pm_tex_init), its 32-bit words, and the extent table size */
 /* CF7: one bit per slot. vup_bits mirrors vram_up (upload pending). att_bits: stale is set, or a vram_stage is held.
  * The two per-frame passes visit only the set bits, in slot order, instead of every slot below slot_hi. */
-#define SBIT_W (SLOTS / 32)
-static unsigned vup_bits[SBIT_W], att_bits[SBIT_W];
-static unsigned live_bits[SBIT_W]; /* SLOT1: one bit per live slot; the free slot search reads these words, not the records */
+static unsigned *vup_bits, *att_bits;
+static unsigned *live_bits; /* SLOT1: one bit per live slot; the free slot search reads these words, not the records */
 static void sbit_set(unsigned* b, int i) { b[i >> 5] |= 1u << (i & 31); }
 static void sbit_clr(unsigned* b, int i) { b[i >> 5] &= ~(1u << (i & 31)); }
 static void stale_mark(Slot* s) { s->stale = 1; sbit_set(att_bits, (int)(s - slots)); }
@@ -88,7 +90,7 @@ static int slot_hi; /* every live slot index is below this, so scans stay short 
  * chain instead of every slot below slot_hi (up to 1,024 x 136 B). A slot is linked when it is loaded and unlinked when it is dropped or loaded again;
  * a slot whose image was cleared (invalidation) stays linked and fails the full compare. Values are slot + 1, 0 ends a chain. */
 #define HB_N 2048
-static short hb_head[HB_N], hb_next[SLOTS], hb_of[SLOTS];
+static short hb_head[HB_N], *hb_next, *hb_of;
 static unsigned hb_key(const void* img, const void* tlut, int w, int h, unsigned fmt, unsigned siz, int stride, unsigned dkey) {
     unsigned k = (unsigned)(uintptr_t)img * 2654435761u ^ (unsigned)(uintptr_t)tlut * 0x85EBCA6Bu ^ ((unsigned)w | (unsigned)h << 12 | fmt << 24 | siz << 28) ^ (unsigned)stride * 0x27D4EB2Du ^ dkey;
     return (k ^ k >> 15) & (HB_N - 1u);
@@ -107,7 +109,7 @@ static void hb_link(int i, unsigned b) {
 /* HC9A: chained index of the live slots by their content key (shash), for pm_tex_slot_find. Linked when a load sets shash and the slot
  * goes live (shash is not changed while a slot is live); unlinked in drop. A cell slot (shash 0) is never linked. */
 #define SH_N 2048
-static unsigned short sh_head[SH_N], sh_next[SLOTS];
+static unsigned short sh_head[SH_N], *sh_next;
 static void sh_link(int i) { pmidx_link(sh_head, sh_next, pmidx_bucket(slots[i].shash, SH_N - 1u), i); }
 static void sh_unlink(int i) { pmidx_unlink(sh_head, sh_next, pmidx_bucket(slots[i].shash, SH_N - 1u), i); }
 static unsigned slot_nlive, slot_peak; /* SLOT1: live slots now and the highest count of this run */
@@ -129,7 +131,7 @@ static unsigned tot_same, tot_diff; /* tex_inv1: at invalidation, the source byt
 static int tc_on = -1;
 /* ROOMTEX: texture bytes of the scene that runs now. new = bytes uploaded on a miss. kept = bytes of a slot's first hit in the scene.
  * A slot is stamped with scene_no when it is loaded or counted, so it adds to kept once per scene. Integer adds only. */
-static unsigned short scene_no = 1, slot_scene[SLOTS];
+static unsigned short scene_no = 1, *slot_scene;
 static unsigned scene_new_b, scene_kept_b;
 static char scene_name[24] = "boot";
 static void scene_hit(Slot* s) { unsigned short* q = &slot_scene[s - slots]; if (*q != scene_no) { *q = scene_no; scene_kept_b += s->bytes; } }
@@ -277,7 +279,7 @@ static unsigned glyph_phash(const void* tlut, int tlut_n) {
 /* The cell texture as a cache slot that is never evicted (evict_oldest_done skips it) and never invalidated (no source address). */
 static int cell_slot_init(void) {
     int i = -1;
-    for (int w = 0; w < SBIT_W; w++) if (~live_bits[w]) { i = w * 32 + (int)__builtin_ctz(~live_bits[w]); break; }
+    for (int w = 0; w < sbit_w; w++) if (~live_bits[w]) { i = w * 32 + (int)__builtin_ctz(~live_bits[w]); break; }
     if (i < 0) return -1;
     Slot* s = &slots[i];
     pm_tex_unit_drop(&s->tex);
@@ -572,7 +574,7 @@ static void slot_span(const Slot* s, int d) {
 
 /* Texture pool in VRAM (GPU path). A miss writes its tiled image into this block. One merged
  * GSPGPU_FlushDataCache per span before each command list submit (pm_tex_flush_pending). */
-#define SLAB_EXT 1160 /* HWFIX: free extents <= live slab blocks + 2 bank blocks (slab_free merges both sides); live blocks <= SLOTS + PF_N */
+#define SLAB_SLACK 136 /* HWFIX: free extents <= live slab blocks + 2 bank blocks (slab_free merges both sides); live blocks <= slot_cap + PF_N. BUDGET5: extent table = slot_cap + SLAB_SLACK (was 1160 = 1024 + 136) */
 #define PEND_N 24
 #define PEND_GAP (64u * 1024u)
 /* VRAM2: the cache is one block per bank, sized at boot from what the bank has left after every boot reservation (pm_mem.c
@@ -580,7 +582,7 @@ static void slot_span(const Slot* s, int d) {
 static unsigned tex_cap;
 static unsigned slab_segs; /* VRAM blocks that came up at boot */
 static unsigned slab_n; /* slab_ext entries in use */
-static struct { u8* p; unsigned len; } slab_ext[SLAB_EXT]; /* free extents, sorted by address */
+static struct { u8* p; unsigned len; } *slab_ext; /* free extents, sorted by address */
 static struct { u8* p; unsigned len; } pend[PEND_N]; static int pend_n;
 static unsigned fl1_srchash(const void* img, int w, int h, int stride, unsigned siz) { if (siz != 2) return 0; unsigned x = 2166136261u; const u8* q = (const u8*)img; for (int y = 0; y < h; y++) for (int i = 0; i < w * 2; i++) x = (x ^ q[y * stride * 2 + i]) * 16777619u; return x; }
 static int fl1_state = -1; static unsigned fl1_sum, fl1_n;
@@ -656,7 +658,7 @@ static void slab_free(void* p, unsigned bytes) {
     unsigned i = 0;
     while (i < slab_n && (u32)slab_ext[i].p < (u32)p) i++;
     if (i > 0 && slab_ext[i - 1].p + slab_ext[i - 1].len == (u8*)p && pm_vram_bank_of(p) == pm_vram_bank_of(slab_ext[i - 1].p)) { slab_ext[i - 1].len += bytes; i--; }
-    else if (slab_n < SLAB_EXT) { for (unsigned k = slab_n; k > i; k--) slab_ext[k] = slab_ext[k - 1]; slab_ext[i].p = p; slab_ext[i].len = bytes; slab_n++; }
+    else if (slab_n < (unsigned)slab_ext_cap) { for (unsigned k = slab_n; k > i; k--) slab_ext[k] = slab_ext[k - 1]; slab_ext[i].p = p; slab_ext[i].len = bytes; slab_n++; }
     else { /* extent table full: the block is lost until the next boot. Counted and logged once. */
         static int lost_once;
         slab_lost += bytes;
@@ -687,21 +689,21 @@ static void flush_pend_only(void) {
     pend_n = 0;
 }
 int pm_tex_vram_pending(void) {
-    for (int w = 0; w < SBIT_W; w++)
+    for (int w = 0; w < sbit_w; w++)
         if (vup_bits[w]) return 1;
     return 0;
 }
 int pm_tex_cur_vram_pending(void) {
-    return have && cur >= 0 && cur < SLOTS && slots[cur].live && slots[cur].vram_up;
+    return have && cur >= 0 && cur < slot_cap && slots[cur].live && slots[cur].vram_up;
 }
 int pm_tex_aux_vram_pending(void) { /* UC3b: unit 1 slot is in its load frame (draws its linear stage copy) */
-    return have && aux >= 0 && aux < SLOTS && slots[aux].live && slots[aux].vram_up;
+    return have && aux >= 0 && aux < slot_cap && slots[aux].live && slots[aux].vram_up;
 }
 void pm_tex_gate(void);
 void pm_tex_upload_vram_before_frame(void) {
     unsigned t0 = tc_on > 0 ? pm_ticks() : 0;
     pm_tex_gate(); /* TEXF1: before this frame's copies join the GX queue, so the queue still holds the previous frame only */
-    for (int w = 0; w < SBIT_W; w++)
+    for (int w = 0; w < sbit_w; w++)
         for (unsigned m = vup_bits[w]; m; m &= m - 1) { upload_vram_slot(&slots[w * 32 + (int)__builtin_ctz(m)]); gh_up_n++; }
     if (t0) gh_up_t += pm_ticks() - t0;
 }
@@ -765,7 +767,7 @@ static void gh_check(unsigned key, unsigned bytes) {
  * and the stage replace call pf_add. pm_tex_gate runs before C3D_FrameBegin: when the GX queue of the previous frame is done (pm_gx_done,
  * no wait) the whole list is released. The GPU runs the queue in order, so a done queue covers every entry added before it. */
 enum { PF_N = 128 };
-_Static_assert(SLAB_EXT >= SLOTS + PF_N + 2, "HWFIX: the extent table holds every free gap");
+_Static_assert(SLAB_SLACK >= PF_N + 2, "HWFIX: the extent table holds every free gap");
 typedef struct { u8* p; unsigned bytes; unsigned frame; int slab; } PendFree;
 static PendFree pf_ent[PF_N];
 static unsigned pf_n, pf_max, pf_ops, pf_gate_busy, pf_max_age, pf_rel, pf_over;
@@ -839,7 +841,7 @@ static void drop(Slot* s) {
 }
 
 unsigned pm_tex_slot_gen(int i) {
-    if (i < 0 || i >= SLOTS || !slots[i].live) return 0;
+    if (i < 0 || i >= slot_cap || !slots[i].live) return 0;
     return slots[i].sgen;
 }
 /* RK2: the cache slots bound on unit 0 and unit 1 (-1 when none). The record key compares their generations. */
@@ -849,7 +851,7 @@ void pm_tex_cur_slots(int* a, int* b) { *a = cur; *b = aux; }
 int pm_tex_alpha0_permille(int unit) {
     int idx = unit == 0 ? cur : aux;
     if (unit == 0 && have && off_cur >= 0) return -1;
-    if (idx < 0 || idx >= SLOTS || !slots[idx].live) return -1;
+    if (idx < 0 || idx >= slot_cap || !slots[idx].live) return -1;
     const Slot* s = &slots[idx];
     GPU_TEXCOLOR gf = gpu_fmt(s->fmt, s->siz);
     if (gf != GPU_RGBA8 && gf != GPU_RGBA5551) return -1;
@@ -869,7 +871,7 @@ int pm_tex_slot_words(int i, uint32_t* out) {
         out[0] = t->dim; out[1] = t->param; out[2] = t->lodParam; out[3] = (uint32_t)osConvertVirtToPhys(t->data) >> 3;
         return 1;
     }
-    if (i < 0 || i >= SLOTS || !slots[i].live) return 0;
+    if (i < 0 || i >= slot_cap || !slots[i].live) return 0;
     const Slot* s = &slots[i];
     void* d = slot_draws_stage(s) ? s->vram_stage : (s->tex_vram_ptr ? s->tex_vram_ptr : s->tex.data);
     out[0] = s->tex.dim; out[1] = s->tex.param; out[2] = s->tex.lodParam; out[3] = (uint32_t)osConvertVirtToPhys(d) >> 3;
@@ -956,7 +958,7 @@ static void bind_probe_one(int i, const Slot* s) {
 }
 
 int pm_tex_bind_slot(int i) {
-    if (i < 0 || i >= SLOTS || !slots[i].live) return 0;
+    if (i < 0 || i >= slot_cap || !slots[i].live) return 0;
     cur = i;
     TOUCH(&slots[i]);
     TC_HIT(&slots[i]);
@@ -1028,10 +1030,35 @@ static void tb_dump_req(uint64_t key, const TbReq* q, const u8* tl, const u8* sr
     tb_dumped++;
 }
 
+/* BUDGET5: the slot tables take their size at boot from the free heap above the reserve floor (pm_cachecap.h): 1024 when the heap has
+ * no room (the old fixed size, so the O3DS keeps it), up to 2048 on the N3DS. One calloc per table, freed nothing: the tables live for the run.
+ * On a failed calloc slot_cap stays 0: every lookup misses and textures are skipped. */
+unsigned pm_heap_free_kb(void); /* pm_mem.c */
+unsigned pm_reserve_floor_bytes(void); /* pm_mem.c */
+static void tex_slots_alloc(void) {
+    unsigned n = pm_cap_pow2(pm_cap_share(pm_heap_free_kb() << 10, pm_reserve_floor_bytes(), PM_CAP_SHIFT_SHARE, 0u),
+                             PM_TEX_SLOT_BYTES, PM_TEX_SLOTS_OLD, PM_TEX_SLOTS_MAX);
+    unsigned nb = n / 32u;
+    Slot* sl = calloc(n, sizeof(Slot));
+    unsigned *vb = calloc(nb, sizeof(unsigned)), *ab = calloc(nb, sizeof(unsigned)), *lb = calloc(nb, sizeof(unsigned));
+    short *hn = calloc(n, sizeof(short)), *ho = calloc(n, sizeof(short));
+    unsigned short *sn = calloc(n, sizeof(unsigned short)), *sc = calloc(n, sizeof(unsigned short));
+    void* ex = calloc(n + SLAB_SLACK, sizeof *slab_ext);
+    if (!sl || !vb || !ab || !lb || !hn || !ho || !sn || !sc || !ex) {
+        free(sl); free(vb); free(ab); free(lb); free(hn); free(ho); free(sn); free(sc); free(ex);
+        pm_log_e("texslots: no heap for %u slots", n);
+        return;
+    }
+    slots = sl; vup_bits = vb; att_bits = ab; live_bits = lb; hb_next = hn; hb_of = ho; sh_next = sn; slot_scene = sc; slab_ext = ex;
+    slot_cap = (int)n; sbit_w = (int)nb; slab_ext_cap = (int)(n + SLAB_SLACK);
+    pm_log_w("texslots: %u slots, heap free %u KB", n, pm_heap_free_kb());
+}
+
 void pm_tex_init(void) {
     /* Linear image, then a second copy in PICA tile order. */
     scratch = (u8*)pm_linear_alloc(TEX_SCRATCH_PLANE * 2u);
-    slab_init();
+    tex_slots_alloc();
+    if (slot_cap) slab_init();
     { /* TEXL2 debug switch texcap=<KB> (test tool, may stay): cap the cache so one map evicts */
         char v[16];
         unsigned kb = pm_debug_value("texcap", v, sizeof v) ? (unsigned)atoi(v) : 0;
@@ -1125,7 +1152,7 @@ static void tc_report(void) {
     tc_ev_cause[0] = tc_ev_cause[1] = tc_ev_cause[2] = 0;
     pm_log_d("texbind binds %u mismatch %u skipped %u", bind_n, bind_mis, bind_skip);
     pm_log_d("texstat live: %u slots %uKB, never hit %u (%uKB), used in last 300 frames %u (%uKB)", n, bytes >> 10, u0n, u0b >> 10, rec_n, rec_b >> 10);
-    pm_log_d("texstat slots: live %u peak %u limit %u under 1 KB %u, byte cap %uKB", slot_nlive, slot_peak, SLOTS, small_n, tex_cap >> 10);
+    pm_log_d("texstat slots: live %u peak %u limit %u under 1 KB %u, byte cap %uKB", slot_nlive, slot_peak, (unsigned)slot_cap, small_n, tex_cap >> 10);
     pm_log_d("texstat age (frames since last use) <=1: %u/%uKB, <=10: %u/%uKB, <=100: %u/%uKB, <=300: %u/%uKB, older: %u/%uKB",
              an[0], ab[0] >> 10, an[1], ab[1] >> 10, an[2], ab[2] >> 10, an[3], ab[3] >> 10, an[4], ab[4] >> 10);
     for (int t = 0; t < 3; t++)
@@ -1160,7 +1187,7 @@ static int tsrc_in_spr(const void* p) {
 }
 static void texsrc_chk(int i, const void* img, unsigned key) {
     int t = pm_tex_tagi;
-    if (i < 0 || i >= SLOTS || !slots[i].live || t < 0 || t > 5 || !PMDL("texsrc")) return;
+    if (i < 0 || i >= slot_cap || !slots[i].live || t < 0 || t > 5 || !PMDL("texsrc")) return;
     Slot* s = &slots[i];
     unsigned h = 0; int now = 0, sp = tsrc_in_spr(s->img), mm = key != 0 && key != s->shash;
     (void)img;
@@ -1188,7 +1215,7 @@ static unsigned ts_binds, ts_bad, ts_dirty, ts_img, ts_pal, ts_hash, ts_samp;
 static unsigned src_hash(const void* p, unsigned n);
 void pm_tex_stale_chk(int i, const void* img, const void* pal, unsigned key) {
     texsrc_chk(i, img, key);
-    if (!PMDL("texstale") || i < 0 || i >= SLOTS) return;
+    if (!PMDL("texstale") || i < 0 || i >= slot_cap) return;
     Slot* s = &slots[i];
     int bad = 0, dirty = s->dirty, mi = s->img != img, mp = s->tlut != pal, mh = 0;
     if (!s->native && s->slen && s->img) mh = src_hash(s->img, s->slen) != key;
@@ -1224,7 +1251,7 @@ void pm_tex_begin_frame(void) {
     epoch++;
     frame_bytes = 0;
     /* Frees of a sampled block go through pf_add (TEXF1): the GPU has not waited for the previous frame by default. */
-    for (int w = 0; w < SBIT_W; w++)
+    for (int w = 0; w < sbit_w; w++)
         for (unsigned m = att_bits[w]; m; m &= m - 1) {
             int i = w * 32 + (int)__builtin_ctz(m);
             Slot* s = &slots[i];
@@ -1486,7 +1513,7 @@ static __attribute__((noinline)) int load_miss(const void* img, unsigned fmt, un
     int slot = -1;
     for (;;) {
         slot = -1;
-        for (int w = 0; w < SBIT_W; w++) if (~live_bits[w]) { slot = w * 32 + (int)__builtin_ctz(~live_bits[w]); break; }
+        for (int w = 0; w < sbit_w; w++) if (~live_bits[w]) { slot = w * 32 + (int)__builtin_ctz(~live_bits[w]); break; }
         if (slot >= 0 && used + reserve <= tex_cap) break;
         if (!evict_oldest_done(slot < 0 ? 0 : 1)) {
             static int once;
@@ -1989,11 +2016,11 @@ int pm_tex_native_unit1(NdUnit* u) {
     return 1;
 }
 /* S3N-3d: the content identity of a live slot (its source hash, the same one the census uses). 0: none. */
-unsigned pm_tex_slot_key(int i) { if (i < 0 || i >= SLOTS || !slots[i].live) return 0; return slots[i].shash; }
+unsigned pm_tex_slot_key(int i) { if (i < 0 || i >= slot_cap || !slots[i].live) return 0; return slots[i].shash; }
 /* S3N-3d: the unit 0 words of one live slot at draw time, the same residency step as the walker bind (tex_for_draw). param is left to the caller. 0: slot not live, -1: an off-screen image is bound. */
 int pm_tex_slot_unit(int i, NdUnit* u) {
     if (have && off_cur >= 0) return -1;
-    if (i < 0 || i >= SLOTS || !slots[i].live) return 0;
+    if (i < 0 || i >= slot_cap || !slots[i].live) return 0;
     const C3D_Tex* tp = tex_for_draw(&slots[i]);
     u->dim = tp->dim; u->param = tp->param; u->lod = tp->lodParam;
     u->addr = (uint32_t)osConvertVirtToPhys(tp->data) >> 3; u->type = (uint32_t)tp->fmt; u->force = 0;
@@ -2003,7 +2030,7 @@ int pm_tex_slot_unit(int i, NdUnit* u) {
 /* TEXSTALE: 1 when slot i may be drawn for an image and palette: live, not dirty (its source was overwritten, slot_valid has not rehashed it),
  * and the same img and tlut as the walker lookup (pm_tex_load compares these). */
 int pm_tex_slot_clean(int i, const void* img, const void* tlut) {
-    if (i < 0 || i >= SLOTS || !slots[i].live || slots[i].dirty) return 0;
+    if (i < 0 || i >= slot_cap || !slots[i].live || slots[i].dirty) return 0;
     return slots[i].img == img && slots[i].tlut == tlut;
 }
 /* S3N-3c: the live slot whose content key, format, size and unit 0 dim match (the bound slot need not be it). Equal copies: the most recently used one

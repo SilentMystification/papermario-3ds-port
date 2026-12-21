@@ -2,7 +2,7 @@
 # HOSTTIER: fast
 # QTMBUF: host test of the effect graphics cache (3ds/src/pm_fxgfx.c). A seeded fault (no memcpy) must fail the test.
 set -e
-F="-m32 -w -I 3ds/include"
+F="-m32 -w -I 3ds/include -I 3ds/src"
 sh 3ds/tools/hostlink.sh $F -o /tmp/fxgfx_t 3ds/tools/nd_fxgfx_test.c 3ds/src/pm_fxgfx.c
 /tmp/fxgfx_t
 sed 's/memcpy(p, src, n);//' 3ds/src/pm_fxgfx.c > /tmp/fxgfx_seed.c
