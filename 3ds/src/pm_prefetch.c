@@ -18,13 +18,23 @@
 #include "pm_setup.h"
 #include "pm_thread.h"
 #include "pm_dspaud.h"
+#include "pm_resident.h"
 
 int pm_yay0_raw(const unsigned char* src, unsigned src_len, unsigned char* dst, unsigned dst_len); /* pm_map.c */
 int pm_shape_load_nds(unsigned char* buf, unsigned size, const char* name); /* pm_map.c */
 void pm_log_prof_line(const char* fmt, ...);
 
 #define PF_N 3
-static const unsigned pf_cap[PF_N] = { 0x40000u, 0x20000u, 0x20000u }; /* shape (the shape buffer size), hit, bg (BTLPF: the stage background of a battle) */
+/* BUDGET3: the side buffer of a slot is allowed when it fits the runtime budget (heap free minus the reserve floor), not a fixed cap.
+ * Shape, hit and bg (BTLPF) use the same test; a slot that does not fit is decoded on the game thread as before. */
+unsigned pm_reserve_floor_bytes(void);
+unsigned pm_heap_free_kb(void); /* pm_mem.c */
+static int pf_fits(unsigned need) {
+    PrBudget b;
+    b.heap_free = pm_heap_free_kb() << 10;
+    b.reserve_floor = pm_reserve_floor_bytes();
+    return need <= pr_budget_bytes(&b);
+}
 static unsigned char* pf_buf[PF_N]; /* heap, game thread only: set in post, freed in take or the next post */
 typedef struct { char name[24]; const unsigned char* src; unsigned clen, dec; volatile int st; } PfSlot; /* st: 0 empty, 1 posted, 2 ready, 3 failed */
 static PfSlot pf[PF_N];
@@ -130,7 +140,7 @@ void pm_prefetch_post(const char* shape, const unsigned char* ssrc, unsigned scl
     int any = 0;
     for (int i = 0; i < PF_N; i++) {
         PfSlot* s = &pf[i];
-        if (!sr[i] || !dc[i] || dc[i] > pf_cap[i]) continue;
+        if (!sr[i] || !dc[i] || !pf_fits(dc[i])) continue;
         pf_buf[i] = memalign(16, dc[i]);
         if (!pf_buf[i]) { pm_log_w("prefetch: no heap for %s, the game thread decodes it", nm[i]); continue; }
         snprintf(s->name, sizeof s->name, "%s", nm[i]);

@@ -1,4 +1,5 @@
 #include <stdio.h>
+unsigned pm_reserve_floor_bytes(void); /* BUDGET3: pm_mem.c */
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
@@ -314,7 +315,7 @@ int pm_rom_init(void) {
     int can_pack = pk || (sz == (long)PM_ROM_FULL && !pm_debug_has("romfull"));
     unsigned need = can_pack ? PM_ROM_PACKED : (unsigned)sz;
     /* ROMFIT: heap left for the game after packed ROM alloc (3584KB was 94KB short of PM_ROM_PACKED on O3DS). */
-    unsigned leave = 3458u * 1024u;
+    unsigned leave = pm_reserve_floor_bytes(); /* BUDGET3: one floor for every runtime budget (pm_mem.c) */
     unsigned heap = pm_heap_bytes();
     unsigned cap = heap > leave ? heap - leave : 0;
     int memforce = pm_debug_has("memforce"); /* SIZE-4 gate: the low memory path with the applet hint */
