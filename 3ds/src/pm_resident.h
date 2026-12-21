@@ -6,7 +6,11 @@
  *   PR_MAP        owned by a map; wanted while the owner is the current map or one exit away (must-have).
  *   PR_NEIGHBOUR  owned by a map; wanted while the owner is one exit away or the current map (optional, dropped when it does not fit).
  *   PR_CACHE      loaded only with spare budget; evicted before any wanted item.
+ *   PR_HOT        read every frame or every map walk (BUDGET2): never evicted, kept with the pinned set.
+ *                 A hot item never streams: when the hot set alone is larger than the budget, PR_ERR_HOT.
  *
+ * Hot items (PR_HOT) are kept like pinned items and never evicted. Pinned + hot must fit, else the pinned items
+ * stream (PR_ERR_PINNED); hot alone must fit, else PR_ERR_HOT.
  * Budget: pr_budget_bytes = heap_free - reserve_floor (0 when reserve_floor >= heap_free).
  * If the total of all resources fits the budget, the plan loads what is missing and evicts nothing (N3DS).
  * Otherwise the policy keeps, in this order: pinned (must fit, else PR_ERR_PINNED with the stream list),
@@ -29,11 +33,13 @@
 #define PR_MAP       1u
 #define PR_NEIGHBOUR 2u
 #define PR_CACHE     3u
+#define PR_HOT       4u
 
 #define PR_OK            0
 #define PR_ERR_PINNED    1   /* pinned set > budget: plan.stream lists the items that must stream */
 #define PR_ERR_MANDATORY 2   /* pinned + current/neighbour map set > budget: plan.need_bytes is the shortfall */
 #define PR_ERR_TABLE     3   /* bad map index, table full, or unknown id */
+#define PR_ERR_HOT       4   /* hot set larger than the budget: hot items never stream, need_bytes is the shortfall */
 
 /* Map graph (generated: 3ds/tools/gen_map_graph.py). Undirected CSR: edges of map i are edge[first[i]] .. edge[first[i+1]-1].
  * flags bit0: a dynamic exit (any map) is not in the table; bit1: sprintf exit names. */

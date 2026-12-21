@@ -230,6 +230,83 @@ static void test_order(void) {
     CHECK(p.err == PR_OK && p.budget_bytes == 0 && p.n_evict == 1 && p.evict[0] == 30, "zero budget: err %d evict %u", p.err, (unsigned)p.n_evict);
 }
 
+/* BUDGET2: a hot item is never evicted. Path graph: the hot item sits on the farthest map (4) and is never touched,
+ * so it ranks last in keep order; with 250 bytes for 300 bytes of loaded items the plan must still keep it. */
+static void test_hot_order(void) {
+    static PrState s;
+    PrBudget b;
+    PrPlan p;
+    uint16_t i, k;
+    pr_init(&s, &path_g);
+    CHECK(pr_add(&s, 40, 100, PR_HOT, 4) == PR_OK, "hot add");
+    CHECK(pr_add(&s, 41, 100, PR_CACHE, 0) == PR_OK, "hot cache add 0");
+    CHECK(pr_add(&s, 42, 100, PR_CACHE, 1) == PR_OK, "hot cache add 1");
+    for (i = 0; i < 3; i++) pr_set_loaded(&s, (uint16_t)(40 + i), 1);
+    b.heap_free = 250; b.reserve_floor = 0;
+    pr_plan_for_map(&s, 0, &b, &p);
+    CHECK(p.err == PR_OK, "hot order err %d", p.err);
+    for (k = 0; k < p.n_evict; k++) CHECK(p.evict[k] != 40, "hot id 40 in the evict list");
+    CHECK(p.n_evict == 1 && p.evict[0] == 42, "hot order: evict n=%u first=%u (want 42)", (unsigned)p.n_evict, (unsigned)p.evict[0]);
+
+    /* hot alone larger than the budget: PR_ERR_HOT, nothing streams */
+    pr_init(&s, &path_g);
+    CHECK(pr_add(&s, 43, 500, PR_HOT, 0) == PR_OK, "hot big add");
+    CHECK(pr_add(&s, 44, 10, PR_PINNED, PR_NO_OWNER) == PR_OK, "hot pinned add");
+    b.heap_free = 400;
+    pr_plan_for_map(&s, 0, &b, &p);
+    CHECK(p.err == PR_ERR_HOT && p.need_bytes == 100 && p.n_stream == 0, "hot big: err %d need %u stream %u", p.err, (unsigned)p.need_bytes, (unsigned)p.n_stream);
+    CHECK(strstr(pr_err_text(p.err), "hot") != NULL, "hot error text");
+
+    /* pinned + hot over the budget: the pinned item streams, the hot item stays */
+    pr_init(&s, &path_g);
+    CHECK(pr_add(&s, 45, 300, PR_HOT, 0) == PR_OK, "hot2 add");
+    CHECK(pr_add(&s, 46, 200, PR_PINNED, PR_NO_OWNER) == PR_OK, "hot2 pinned add");
+    b.heap_free = 400;
+    pr_plan_for_map(&s, 0, &b, &p);
+    CHECK(p.err == PR_ERR_PINNED && p.n_stream == 1 && p.stream[0] == 46, "hot2: err %d stream %u", p.err, (unsigned)p.n_stream);
+}
+
+/* BUDGET2: long walk on the game graph. A hot item (synthetic size, the policy test only) is loaded at the start and
+ * must stay loaded and out of every evict list for 4000 steps of a deterministic walk over the exits, with a budget
+ * tight enough that eviction happens. The walk picks an exit by an LCG and a mask (no division). */
+#define HOT_TEST_BYTES KB(2048)
+static void test_hot_long_walk(void) {
+    static PrState s;
+    /* budget 16384 KB: pinned + hot is about 15369 KB, so about 1 MB is left for the maps and forces eviction */
+    PrBudget b = { KB(O3DS64_HEAP_KB), KB(O3DS64_HEAP_KB) - KB(16384u) };
+    PrPlan p;
+    uint32_t rng = 12345u, step, pick;
+    uint16_t cur = 0, e, i, k, nb, m;
+    int saw_evict = 0, hot_out = 0, hot_missing = 0;
+    /* the 64 MB case: the packed ROM streams (removed from the table), the rest is pinned, the maps share the budget */
+    setup(&s, 1);
+    CHECK(pr_remove(&s, ID_PACKED) == PR_OK, "hot long: remove packed");
+    CHECK(pr_add(&s, 50, HOT_TEST_BYTES, PR_HOT, PR_NO_OWNER) == PR_OK, "hot long add");
+    pr_set_loaded(&s, 50, 1);
+    for (step = 0; step < 4000u; step++) {
+        pr_plan_for_map(&s, cur, &b, &p);
+        if (p.err != PR_OK) { CHECK(p.err == PR_OK, "hot long plan err %d at step %u", p.err, (unsigned)step); break; }
+        for (k = 0; k < p.n_evict; k++) if (p.evict[k] == 50) hot_out++;
+        if (p.n_evict > 0) saw_evict = 1;
+        apply(&s, &p);
+        pr_touch(&s, ID_MAP(cur));
+        for (i = 0; i < s.n_res; i++) if (s.res[i].id == 50 && !s.res[i].loaded) hot_missing++;
+        CHECK(loaded_bytes(&s) <= pr_budget_bytes(&b), "hot long: over budget at step %u", (unsigned)step);
+        /* next map: a deterministic exit of cur (LCG, mask by degree) */
+        rng = rng * 1664525u + 1013904223u;
+        nb = (uint16_t)(pr_graph.first[cur + 1] - pr_graph.first[cur]);
+        if (nb == 0) { cur = (uint16_t)((rng >> 8) % pr_graph.n); continue; }
+        pick = (rng >> 8) % nb;
+        e = pr_graph.first[cur] + (uint16_t)pick;
+        m = pr_graph.edge[e];
+        cur = m;
+    }
+    CHECK(hot_out == 0, "hot long: hot item listed for eviction %d times", hot_out);
+    CHECK(hot_missing == 0, "hot long: hot item not loaded %d times", hot_missing);
+    CHECK(saw_evict, "hot long: no eviction happened (budget too loose for the test)");
+    printf("resident hot long walk: 4000 steps, hot item kept at every step, eviction %s\n", saw_evict ? "used" : "not used");
+}
+
 static void test_determinism(void) {
     static PrState a, c;
     static PrPlan pa[64], pc[64];
@@ -272,6 +349,8 @@ int main(void) {
     test_o3ds("O3DS CIA 64 MB", O3DS64_HEAP_KB, 1);
     test_order();
     test_determinism();
+    test_hot_order();
+    test_hot_long_walk();
     if (fails) { printf("resident FAIL: %d checks\n", fails); return 1; }
     printf("resident ok\n");
     return 0;
