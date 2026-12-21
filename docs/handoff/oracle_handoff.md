@@ -9,6 +9,7 @@ State: main a8bd39fb11. Queue: the orchestrator holds it (playtest list commits)
   flamesize.sh, decide.sh (gcc -m32, LIBS at geounit.sh:4-7, a seeded fault by sed or -D).
 - `bench.py base <bench> --commit $(git merge-base HEAD main) --row <id>`, `bench.py run a,b --row <id> --why "<t>"`, `bench.py cmp <bench> --row <id>`.
 ## Open work (pages on disk, uncommitted until the main folder is clean)
+0. PIPELINE: docs/handoff/ws_PIPE3.md is the one plan (root causes R1-R11, `3ds/pm` design, steps S0-S9). It replaces ws_PIPE2.md.
 1. Coder pages: FIREFX5 (Haiku: nd_r11_op takes TEXTURE and GEOM, mo[24]), INTERP5 (Haiku: add det to pipe_curl_interp), INTERP3 (Sonnet:
    anchored texrects), MENULAG2 (Sonnet: off pass split and no stereo replay of off lists), QUIZMO2, MERLIN2 (Haiku), INTERP2 (Sonnet, done on its branch).
 2. Pages committed: INTERP9 (gMatrixListPos reset in gfx_task_background), TOOLDET6/7/7B merged (frozen or zero shot = tool fault, retry).

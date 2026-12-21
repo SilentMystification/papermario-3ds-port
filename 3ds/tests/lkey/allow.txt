@@ -3,6 +3,7 @@
 3ds/src/nd_recs.c 49 REC model record words (model.c appendGfx_model)
 3ds/src/nd_seam.c 9 OTHER NdSeamList tables, not a Gfx list
 3ds/src/nd_shape.c 3 MAP map shape lists (dlc_try takes only gMapShapeData, nd_shape.c:878) and seam tables
+3ds/src/nd_shape_conv.c 1 OTHER the converter (ASSETS5, moved from tools) reads the Gfx words of the shape data at build and console conversion time, not a list at draw time
 3ds/src/nd_walk.c 6 KEY walk_call nd_ntab_find (nd_walk.c:230), record words (DEL5B2: gt_call and the 2 parts .list reads go)
 src/animator.c 1 KEY MESH1 nd_ntab_find (animator.c:879)
 src/model.c 3 KEY mdl_get_vertex_count nd_ntab_find (VCOUNT); MAP mdl_local_gfx_update_vtx_pointers and mdl_project_tex_coords (displayData->displayList) (NMDL0: the record and bind lists are NdNr word pairs, no LOCAL reader)

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "ultra64.h"
+#include "pm_setup.h"
 #include "gbi_custom.h"
 #include "nd_int.h"
 #include "pm_gpu.h"
@@ -144,13 +145,13 @@ __attribute__((cold, noinline)) static int seam_load(NdSeamTab* t) {
     unsigned* st[12] = { &t->tp_all, &t->tp_id, &t->tp_int, &t->tp_mtx, &t->skip_ref, &t->ntri, &t->nvert, &t->nbedge, &t->nl_cls[0], &t->nl_cls[1], &t->nl_cls[2], &t->far };
     FILE* f;
     memset(t, 0, sizeof *t);
-    snprintf(path, sizeof path, "romfs:/shape/%s.nds", pm_shape_name);
+    snprintf(path, sizeof path, "%s/%s.nds", pm_shape_dir, pm_shape_name);
     f = pm_pf_fopen(path, "rb"); /* MTX2 */
     if (!f) return -1;
     if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "NDSH", 4) != 0) { fclose(f); return -1; }
     nds_size = seam_le32(hdr + 8);
     fclose(f);
-    snprintf(path, sizeof path, "romfs:/shape/%s.seam", pm_shape_name);
+    snprintf(path, sizeof path, "%s/%s.seam", pm_shape_dir, pm_shape_name);
     f = pm_pf_fopen(path, "rb"); /* MTX2 */
     if (!f) return -1;
     setvbuf(f, NULL, _IOFBF, 0x10000); /* DLCRD: one FS read for the whole .seam (max 13536 B) */
@@ -217,13 +218,13 @@ __attribute__((cold, noinline)) static int dlcp_open(void) {
     if (dlcp_gen == pm_dlc_gen) return dlcp_f != NULL;
     dlcp_close();
     dlcp_gen = pm_dlc_gen;
-    snprintf(path, sizeof path, "romfs:/shape/%s.nds", pm_shape_name);
+    snprintf(path, sizeof path, "%s/%s.nds", pm_shape_dir, pm_shape_name);
     f = pm_pf_fopen(path, "rb"); /* MTX2 */
     if (!f) return 0;
     if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "NDSH", 4) != 0) { fclose(f); return 0; }
     nds_size = seam_le32(hdr + 8);
     fclose(f);
-    snprintf(path, sizeof path, "romfs:/shape/%s.dlc", pm_shape_name);
+    snprintf(path, sizeof path, "%s/%s.dlc", pm_shape_dir, pm_shape_name);
     f = pm_pf_fopen(path, "rb"); /* MTX2 */
     if (!f) return 0;
     setvbuf(f, NULL, _IOFBF, 0x10000); /* DLCRD: a few FS reads (pm_map.c:67) */
