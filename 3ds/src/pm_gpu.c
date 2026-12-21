@@ -3661,6 +3661,22 @@ void pm_gpu_log_stats(const char* tag) {
     cmd_max = 0.f;
 }
 
+/* ASSETS S8: setup progress text on the bottom screen (the pm_fatal_screen path without the wait): the setup runs before the game draws. */
+void pm_gpu_bottom_text(const char* text) {
+    pm_con_lock();
+    if (!bottom_con.consoleInitialised) {
+        pm_gfx_init();
+        consoleInit(GFX_BOTTOM, &bottom_con);
+    } else {
+        consoleSelect(&bottom_con);
+        consoleSetWindow(&bottom_con, 0, 0, 40, 30);
+    }
+    consoleClear();
+    printf("%s", text);
+    fflush(stdout);
+    pm_con_unlock();
+}
+
 /* Fatal boot problem (no ROM, wrong ROM): show it on the bottom screen and wait for START. Used before the GPU is up. */
 void pm_fatal_screen(const char* msg) {
     pm_log_e("FATAL: %s", msg);

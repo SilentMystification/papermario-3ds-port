@@ -8,7 +8,7 @@ FP="-msse2 -mfpmath=sse -ffp-contract=off"
 mc=/tmp/mapconv
 rm -rf $mc
 mkdir -p $mc/out
-gcc -m32 -O2 -Wall $FP $FL -o $mc/conv 3ds/tools/nd_shape_conv.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c || exit 1
+gcc -m32 -O2 -Wall $FP $FL -o $mc/conv 3ds/tools/nd_shape_conv_main.c 3ds/src/nd_shape_conv.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c || exit 1
 $mc/conv /work $mc/out bin > $mc/conv.txt || { cat $mc/conv.txt; echo "mapconv FAIL: converter"; exit 1; }
 grep '^shapeconv\|^dlc lists' $mc/conv.txt
 tr -d '\r' < 3ds/src/nd_shape.c | sed -n '/^typedef struct { u32 list, var, off, size; } DlcPreIdx;/,/^\/\* the dlcpre line: per frame/p' > $mc/loader.inc

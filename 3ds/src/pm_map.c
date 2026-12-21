@@ -1,6 +1,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "common.h"
+#include "pm_setup.h"
 #include "pm_ovl.h"
 #include "nu/nusys.h"
 #include "model.h"
@@ -66,7 +67,7 @@ static int shape_load_romfs(u8* buf, u32 size, const char* name, u32 base) {
     u8 hdr[16];
     u32 dsize, n_reloc, k;
     FILE* f;
-    snprintf(path, sizeof path, "romfs:/shape/%s.nds", name);
+    snprintf(path, sizeof path, "%s/%s.nds", pm_shape_dir, name);
     f = fopen(path, "rb");
     if (!f) return 0;
     setvbuf(f, NULL, _IOFBF, 0x10000); /* MAPROMFS: a few FS reads, not one per 1 KB */

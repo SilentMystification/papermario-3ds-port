@@ -24,6 +24,8 @@
 #include "nd_x.h" /* IMGFX2: ND_X0, ND_X1 */
 #include "nd.h"
 #include <dirent.h>
+#include <setjmp.h>
+#include "nd_shape_conv.h"
 
 #define SHAPE_BASE 0x80210000u
 #define ASSET_TABLE 0x1E40020u
@@ -42,8 +44,16 @@ static u32 dlc_secs, dlc_bytes; /* S7MAP: sections and bytes written to the .dlc
 static u32 dlc_lists, dlc_refused, dlc_missing, dlc_fullbad, dlc_maxb, dlc_maxl; /* MAPCONV census: lists of the seam tables, refusal sections, lists without a section, env2 compiles that differ from the section, largest .dlc, largest seam table */
 static u32 n_nop; /* list words G_NOOP, RDPHALF_1/2, SETZIMG: typed as ND_NOP_A */
 
+/* A fault leaves the converter with a longjmp to nd_shape_conv_run (the console has no exit). nd_sc_on: 1 inside the run. */
+static jmp_buf nd_sc_jb;
+static int nd_sc_on;
+static FILE* nd_sc_rom;     /* the open ROM (run only) */
+static u8* nd_sc_tab;       /* the asset table bytes (run only) */
+static char (*nd_sc_names)[17]; /* bin mode: the shape names (run only) */
+
 static void die(const char* msg, const char* what) {
     fprintf(stderr, "nd_shape_conv: %s%s\n", msg, what ? what : "");
+    if (nd_sc_on) longjmp(nd_sc_jb, 1);
     exit(1);
 }
 
@@ -308,14 +318,10 @@ static void fix_shape(ShapeFix* s) {
 }
 
 /* find_asset (pm_map.c): the table is resident ROM, read big endian. Returns 0 when the name is not there. */
-static int find_asset(const u8* rom, u32 rom_len, const char* name, u32* rom_off, u32* comp_len, u32* dec_len) {
-    u32 bytes, i, n;
-    if (ASSET_TABLE + 0x14 > rom_len) return 0;
-    bytes = rbe(rom + ASSET_TABLE + 0x10);
-    if (bytes < ENTRY_SIZE || bytes > 0x20000 || ASSET_TABLE + bytes > rom_len) return 0;
-    n = bytes / ENTRY_SIZE;
+static int find_asset(const u8* tab, u32 tab_len, const char* name, u32* rom_off, u32* comp_len, u32* dec_len) {
+    u32 i, n = tab_len / ENTRY_SIZE;
     for (i = 0; i < n; i++) {
-        const u8* e = rom + ASSET_TABLE + i * ENTRY_SIZE;
+        const u8* e = tab + i * ENTRY_SIZE;
         if (strncmp((const char*)e, name, 0x10) == 0 && strlen(name) < 16) {
             *rom_off = ASSET_TABLE + rbe(e + 0x10);
             *comp_len = rbe(e + 0x14);
@@ -375,10 +381,11 @@ static int yay0_decode_raw(const u8* src, u32 src_len, u8* dst, u32 dst_len) {
     return 1;
 }
 
-/* pm_decode_asset (pm_map.c) for a Yay0 asset: decode, then fix_shape. Output buffer is returned in s. */
 static u8* read_file(const char* path, u32* len);
-/* rom NULL: bin_dir holds the decoded asset <name>.bin (the host test: assets/us/mapfs/geom, the same bytes as the Yay0 decode of the ROM asset) */
-static void convert_one(const u8* rom, u32 rom_len, const char* name, ShapeFix* s, const char* bin_dir) {
+/* pm_decode_asset (pm_map.c) for a Yay0 asset: decode, then fix_shape. Output buffer is returned in s.
+ * rom NULL: bin_dir holds the decoded asset <name>.bin (the host test: assets/us/mapfs/geom, the same bytes as the Yay0 decode of the ROM asset).
+ * rom: the ROM file; only the compressed bytes of this asset are read. */
+static void convert_one(FILE* rom, u32 rom_len, const u8* tab, u32 tab_len, const char* name, ShapeFix* s, const char* bin_dir) {
     u32 rom_off, comp_len, dec_len;
     u8* src;
     if (!rom) {
@@ -387,16 +394,17 @@ static void convert_one(const u8* rom, u32 rom_len, const char* name, ShapeFix* 
         s->buf = read_file(path, &dec_len);
         if (dec_len < 16 || dec_len > 0x200000) die("asset size out of range: ", name);
     } else {
-    if (!find_asset(rom, rom_len, name, &rom_off, &comp_len, &dec_len)) die("asset not in table: ", name);
-    if (dec_len < 16 || dec_len > 0x200000 || comp_len > 0x200000) die("asset size out of range: ", name);
-    if (rom_off + comp_len > rom_len) die("asset past end of ROM: ", name);
-    if (comp_len < 4 || rom[rom_off] != 'Y') die("asset is not Yay0: ", name);
-    src = malloc(comp_len);
-    s->buf = malloc(dec_len);
-    if (!src || !s->buf) die("out of memory (asset)", NULL);
-    memcpy(src, rom + rom_off, comp_len);
-    if (!yay0_decode_raw(src, comp_len, s->buf, dec_len)) die("Yay0 decode failed: ", name);
-    free(src);
+        if (!find_asset(tab, tab_len, name, &rom_off, &comp_len, &dec_len)) die("asset not in table: ", name);
+        if (dec_len < 16 || dec_len > 0x200000 || comp_len > 0x200000) die("asset size out of range: ", name);
+        if (rom_off + comp_len > rom_len) die("asset past end of ROM: ", name);
+        if (comp_len < 4) die("asset is not Yay0: ", name);
+        src = malloc(comp_len);
+        s->buf = malloc(dec_len);
+        if (!src || !s->buf) die("out of memory (asset)", NULL);
+        if (fseek(rom, (long)rom_off, SEEK_SET) != 0 || fread(src, 1, comp_len, rom) != comp_len) die("ROM read failed: ", name);
+        if (src[0] != 'Y') die("asset is not Yay0: ", name);
+        if (!yay0_decode_raw(src, comp_len, s->buf, dec_len)) die("Yay0 decode failed: ", name);
+        free(src);
     }
     s->size = dec_len;
     s->seen = calloc(dec_len, 1);
@@ -405,6 +413,8 @@ static void convert_one(const u8* rom, u32 rom_len, const char* name, ShapeFix* 
     s->cap_reloc = 0;
     if (!s->seen) die("out of memory (seen map)", NULL);
     fix_shape(s);
+    free(s->seen); /* fix_shape only: the seen map is not used after it (the seam and dlc passes read the shape) */
+    s->seen = NULL;
 }
 
 static u8* read_file(const char* path, u32* len) {
@@ -470,7 +480,12 @@ static u32 vk_hash(const u8* v) {
 static int vk_same(const u8* a, const u8* b) { return memcmp(a, b, 6) == 0 && memcmp(a + 8, b + 8, 8) == 0; }
 static u32* vk_head;
 static u32* vk_next;
-#define VK_BITS 17u
+/* VK_BITS: the vertex dedup table has 2^VK_BITS heads (4 bytes each). 13 keeps the table at 32 KB on the console; the matches are exact,
+ * so the output does not depend on it (shapevk.sh compares 17 and 13). */
+#ifndef ND_SC_VK_BITS
+#define ND_SC_VK_BITS 13
+#endif
+#define VK_BITS ((u32)ND_SC_VK_BITS)
 static void vk_build(const u8* buf, u32 size) {
     u32 o;
     free(vk_head); free(vk_next);
@@ -695,53 +710,73 @@ static int ends_with_shape(const char* name) {
     return n > 6 && strncmp(name + n - 6, "_shape", 6) == 0;
 }
 
-int main(int argc, char** argv) {
+/* nd_shape_conv_run: the library entry (ASSETS S5). rom_path: the ROM file, read at the asset offsets only. st->bin_dir (not NULL): the
+ * <name>.bin files of that folder instead of the ROM (host test). out_dir: receives <name>.nds, <name>.seam, <name>.dlc. */
+static int nd_sc_ok; /* 1 after a run that did not fault (a longjmp leaves the other locals unknown) */
+int nd_shape_conv_run(const char* rom_path, const char* out_dir, NdShapeConvStats* st) {
     char path[4096];
     char out[4096];
-    u8* rom = NULL;
-    u32 rom_len = 0, i, n;
+    u32 rom_len = 0, tab_len = 0, i, n = 0, total = 0, done = 0;
     u32 maps = 0, total_bytes = 0, total_reloc = 0;
     u32 bytes;
-    char (*names)[17] = NULL; /* bin mode: the *_shape.bin files of the directory */
-    const int bin = argc == 4 && strcmp(argv[3], "bin") == 0;
-    if (argc != 3 && !bin) {
-        fprintf(stderr, "usage: nd_shape_conv <asset_base> <out_dir> [bin]\n  bin: read <asset_base>/assets/us/mapfs/geom/*_shape.bin instead of the ROM\n");
-        return 2;
-    }
+    const int bin = st->bin_dir != NULL;
+    nd_sc_rom = NULL;
+    nd_sc_tab = NULL;
+    nd_sc_names = NULL;
+    if (setjmp(nd_sc_jb)) { nd_sc_on = 0; goto cleanup_fault; }
+    nd_sc_on = 1;
+    nd_sc_ok = 0;
+    dlc_secs = 0; dlc_bytes = 0; dlc_lists = 0; dlc_refused = 0; dlc_missing = 0; dlc_fullbad = 0; dlc_maxb = 0; dlc_maxl = 0;
+    n_nop = 0;
     if (bin) {
         DIR* d;
         struct dirent* de;
-        snprintf(path, sizeof path, "%s/assets/us/mapfs/geom", argv[1]);
+        snprintf(path, sizeof path, "%s", st->bin_dir);
         d = opendir(path);
         if (!d) die("cannot open ", path);
-        names = (char(*)[17])calloc(2048, 17);
-        if (!names) die("out of memory (names)", NULL);
+        nd_sc_names = (char(*)[17])calloc(2048, 17);
+        if (!nd_sc_names) die("out of memory (names)", NULL);
         n = 0;
         while ((de = readdir(d)) != NULL) {
             size_t l = strlen(de->d_name);
             if (l < 11 || l > 16 + 4 || strcmp(de->d_name + l - 4, ".bin") != 0 || l - 4 > 16 || n >= 2048u) continue;
-            memcpy(names[n], de->d_name, l - 4);
-            if (ends_with_shape(names[n])) n++; else names[n][0] = 0;
+            memcpy(nd_sc_names[n], de->d_name, l - 4);
+            if (ends_with_shape(nd_sc_names[n])) n++; else nd_sc_names[n][0] = 0;
         }
         closedir(d);
+        total = n;
     } else {
-        snprintf(path, sizeof path, "%s/ver/us/baserom.z64", argv[1]);
-        rom = read_file(path, &rom_len);
+        nd_sc_rom = fopen(rom_path, "rb");
+        if (!nd_sc_rom) die("cannot open ", rom_path);
+        fseek(nd_sc_rom, 0, SEEK_END);
+        rom_len = (u32)ftell(nd_sc_rom);
         if (ASSET_TABLE + 0x14 > rom_len) die("ROM too small", NULL);
-        bytes = rbe(rom + ASSET_TABLE + 0x10);
+        fseek(nd_sc_rom, ASSET_TABLE + 0x10, SEEK_SET);
+        { u8 w[4]; if (fread(w, 1, 4, nd_sc_rom) != 4) die("ROM read failed", NULL); bytes = rbe(w); }
         if (bytes < ENTRY_SIZE || bytes > 0x20000 || ASSET_TABLE + bytes > rom_len) die("bad asset table size", NULL);
+        nd_sc_tab = (u8*)malloc(bytes);
+        if (!nd_sc_tab) die("out of memory (table)", NULL);
+        fseek(nd_sc_rom, ASSET_TABLE, SEEK_SET);
+        if (fread(nd_sc_tab, 1, bytes, nd_sc_rom) != bytes) die("ROM read failed (table)", NULL);
+        tab_len = bytes;
         n = bytes / ENTRY_SIZE;
+        for (i = 0; i < n; i++) {
+            char name[17];
+            memcpy(name, nd_sc_tab + i * ENTRY_SIZE, 16);
+            name[16] = 0;
+            if (ends_with_shape(name)) total++;
+        }
     }
     for (i = 0; i < n; i++) {
         char name[17];
         ShapeFix s;
         FILE* f;
         u32 k;
-        if (bin) memcpy(name, names[i], 17);
-        else { memcpy(name, rom + ASSET_TABLE + i * ENTRY_SIZE, 16); name[16] = 0; }
+        if (bin) memcpy(name, nd_sc_names[i], 17);
+        else { memcpy(name, nd_sc_tab + i * ENTRY_SIZE, 16); name[16] = 0; }
         if (!ends_with_shape(name)) continue;
-        convert_one(rom, rom_len, name, &s, bin ? path : NULL);
-        snprintf(out, sizeof out, "%s/%s.nds", argv[2], name);
+        convert_one(nd_sc_rom, rom_len, nd_sc_tab, tab_len, name, &s, bin ? path : NULL);
+        snprintf(out, sizeof out, "%s/%s.nds", out_dir, name);
         f = fopen(out, "wb");
         if (!f) die("cannot write ", out);
         {
@@ -758,16 +793,36 @@ int main(int argc, char** argv) {
             free(rb);
         }
         fclose(f);
-        write_seam(&s, argv[2], name);
+        write_seam(&s, out_dir, name);
         maps++;
         total_bytes += s.size;
         total_reloc += s.n_reloc;
         free(s.reloc);
         free(s.seen);
         free(s.buf);
+        done++;
+        if (st->progress) st->progress(st->ctx, done, total);
     }
-    printf("shapeconv maps %u bytes %u reloc %u nop %u dlc sections %u bytes %u\n", (unsigned)maps, (unsigned)total_bytes, (unsigned)total_reloc, (unsigned)n_nop, (unsigned)dlc_secs, (unsigned)dlc_bytes);
-    printf("dlc lists %u sections %u refused %u missing %u fullbad %u maxkb %u maxlists %u\n", (unsigned)dlc_lists, (unsigned)dlc_secs, (unsigned)dlc_refused, (unsigned)dlc_missing, (unsigned)dlc_fullbad, (unsigned)((dlc_maxb + 1023u) >> 10), (unsigned)dlc_maxl);
-    free(rom); free(names);
-    return 0;
+    st->maps = maps;
+    st->bytes = total_bytes;
+    st->reloc = total_reloc;
+    st->nop = n_nop;
+    st->dlc_secs = dlc_secs;
+    st->dlc_bytes = dlc_bytes;
+    st->dlc_lists = dlc_lists;
+    st->dlc_refused = dlc_refused;
+    st->dlc_missing = dlc_missing;
+    st->dlc_fullbad = dlc_fullbad;
+    st->dlc_maxb = dlc_maxb;
+    st->dlc_maxl = dlc_maxl;
+    nd_sc_on = 0;
+    nd_sc_ok = 1;
+    cleanup_fault:
+    if (nd_sc_rom) fclose(nd_sc_rom);
+    free(nd_sc_tab);
+    free(nd_sc_names);
+    nd_sc_rom = NULL;
+    nd_sc_tab = NULL;
+    nd_sc_names = NULL;
+    return nd_sc_ok ? 0 : 1;
 }

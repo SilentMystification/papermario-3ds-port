@@ -1,4 +1,5 @@
 #include "pm_build.h"
+#include "pm_setup.h"
 #include "pm_region.h"
 #ifndef PM_GIT_HASH
 #define PM_GIT_HASH "unknown"
@@ -1089,6 +1090,7 @@ static void dev_start(void) {
     dc.log_path = "sdmc:/3ds/PaperMario/log.txt";
     dc.report_path = "sdmc:/3ds/PaperMario/crash.txt";
     dc.files_dir = "queue"; /* sdmc:/3ds/PaperMario/queue: the only folder the PC can write (files, queue commands) */
+    dc.files_data_dir = "sdmc:/3ds/PaperMario/data"; /* ASSETS10: files put/get/ls/rm of "data/<path>" (the unpacked assets, push_data.py) */
     dc.files_ro_dir = "sdmc:/3ds/PaperMario"; /* files get @/latest.log and @/previous.log, served by dev_virtual_read */
     dc.virtual_read = dev_virtual_read;
     dc.port = PM_DEV_PORT;
@@ -1174,6 +1176,11 @@ static void game_thread(void* arg) {
     if (!pm_rom_init()) return; /* the bottom screen showed the reason */
 #ifdef PM_NOASSET
     { extern void pm_romfill_boot(void); pm_romfill_boot(); } /* ASSETS S4 lite build only */
+#endif
+#ifdef PM_NOASSET
+    pm_shape_boot_run("papermario.z64", 1); /* ASSETS S8: lite build, the shapes come from the SD data folder */
+#else
+    pm_shape_boot_run("papermario.z64", 0); /* ASSETS S8: first-time shape setup, then the data folder or the packed copy */
 #endif
     pm_mem_log("boot");
     pm_zbuf_reserve(); /* PAUSEC: the pause picture, while the heap is whole (after the ROM, so the ROM check is unchanged) */

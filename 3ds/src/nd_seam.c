@@ -95,11 +95,21 @@ static int cmp_hit(const void* a, const void* b) {
     if (x->ord != y->ord) return x->ord < y->ord ? -1 : 1;
     if (x->edge != y->edge) return x->edge < y->edge ? -1 : 1;
     if (x->dot != y->dot) return x->dot < y->dot ? -1 : 1;
+    /* ASSETS5: a total order (qsort is not stable: glibc on the PC and newlib on the console order equal keys differently) */
+    if (x->te != y->te) return x->te < y->te ? -1 : 1;
+    if (x->v != y->v) return x->v < y->v ? -1 : 1;
     return 0;
 }
 static int cmp_list(const void* a, const void* b) {
-    uint32_t x = ((const NdSeamList*)a)->addr, y = ((const NdSeamList*)b)->addr;
-    return x < y ? -1 : x > y;
+    const NdSeamList* p = (const NdSeamList*)a; const NdSeamList* q = (const NdSeamList*)b;
+    /* ASSETS5: a total order over every field (the list addr alone left ties to the qsort of the libc) */
+    if (p->addr != q->addr) return p->addr < q->addr ? -1 : 1;
+    for (int i = 0; i < 3; i++) if (p->t[i] != q->t[i]) return p->t[i] < q->t[i] ? -1 : 1;
+    if (p->first != q->first) return p->first < q->first ? -1 : 1;
+    if (p->cnt != q->cnt) return p->cnt < q->cnt ? -1 : 1;
+    if (p->cls != q->cls) return p->cls < q->cls ? -1 : 1;
+    if (p->ok != q->ok) return p->ok < q->ok ? -1 : 1;
+    return 0;
 }
 static unsigned cell_hash(int cx, int cy, int cz) { return (((uint32_t)cx * 73856093u) ^ ((uint32_t)cy * 19349663u) ^ ((uint32_t)cz * 83492791u)) & (SEAM_NB - 1u); }
 
