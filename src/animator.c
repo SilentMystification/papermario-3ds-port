@@ -266,6 +266,7 @@ s32 create_model_animator(s16* animPos) {
     gAnimCount++;
 
     ASSERT(animator != nullptr);
+    animator->serial = pm_interp_serial(); /* FLKRX5: a new interp node per animator, also when the list slot is reused */
 
     animator->flags = MODEL_ANIMATOR_FLAG_UPDATE_PENDING | MODEL_ANIMATOR_FLAG_ENABLED | MODEL_ANIMATOR_FLAG_CAM_2 | MODEL_ANIMATOR_FLAG_CAM_1 | MODEL_ANIMATOR_FLAG_CAM_0;
     animator->renderMode = RENDER_MODE_ALPHATEST;
@@ -310,6 +311,7 @@ s32 create_mesh_animator(s16* animPos, s16* animBuffer) {
     gAnimCount++;
 
     ASSERT(animator != nullptr);
+    animator->serial = pm_interp_serial(); /* FLKRX5: a new interp node per animator, also when the list slot is reused */
 
     animator->flags = MODEL_ANIMATOR_FLAG_UPDATE_PENDING | MODEL_ANIMATOR_FLAG_ENABLED | MODEL_ANIMATOR_FLAG_CAM_2 | MODEL_ANIMATOR_FLAG_CAM_1 | MODEL_ANIMATOR_FLAG_CAM_0;
     animator->renderMode = RENDER_MODE_ALPHATEST;
@@ -448,7 +450,7 @@ void update_model_animator(s32 animatorID) {
         return;
     }
 
-    FI_OPEN("animator", FI_TAG(0xB0000000, animatorID, animator->treeIndexPos));
+    FI_OPEN("animator", (animator->serial << 8) | (animator->treeIndexPos & 0xFFu)); /* FLKRX5: the animator serial, not the list slot */
     animator_update_model_transforms(animator, nullptr);
     FI_CLOSE();
 

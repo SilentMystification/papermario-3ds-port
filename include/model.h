@@ -78,7 +78,8 @@ typedef struct Model {
     /* 0xAB */ u8 pmPad;
     /* 0xAC */ u16 pmMtxVer; // SR2 matrix version
     /* 0xAE */ u8 pmPad2[2];
-} Model; // size = 0xB0
+    /* 0xB0 */ u32 serial; /* FLKRX5: spawn serial (pm_interp_serial), the interp node key of this model */
+} Model; // size = 0xB4
 
 extern u32 pm_rec_seq;
 #define PM_REC_BUMP(m) ((m)->pmRecVer = ++pm_rec_seq)
@@ -96,7 +97,8 @@ typedef struct ModelTransformGroup {
     /* 0x9D */ u8 maxChildModelIndex;
     /* 0x9E */ u8 renderMode;
     /* 0x9F */ u8 matrixFreshness;
-} ModelTransformGroup; // size = 0xA0
+    /* 0xA0 */ u32 serial; /* FLKRX5: spawn serial (pm_interp_serial), the interp node key of this group */
+} ModelTransformGroup; // size = 0xA4
 
 typedef Model* ModelList[MAX_MODELS];
 typedef ModelTransformGroup* ModelTransformGroupList[MAX_MODEL_TRANSFORM_GROUPS];

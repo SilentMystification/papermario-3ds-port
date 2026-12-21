@@ -1,6 +1,13 @@
 #include "model.h"
 #include "pm_interp_fi.h"
 
+/* FLKRX5: the interp node key of a model animator: its spawn serial (the list slot is reused by the next create). */
+static unsigned anim_key(s32 animModelID) {
+    ModelAnimator* animator = get_animator_by_index(animModelID);
+
+    return animator != nullptr ? (animator->serial << 8) : 0u;
+}
+
 extern AnimatedModelList gBattleMeshAnimationList;
 extern AnimatedModelList gWorldMeshAnimationList;
 extern AnimatedModelList* gCurrentMeshAnimationListPtr;
@@ -12,7 +19,7 @@ void update_animated_models(void) {
         AnimatedModel* anim = (*gCurrentMeshAnimationListPtr)[i];
 
         if (anim->animModelID >= 0) {
-            FI_OPEN("animator_matrix", FI_TAG(0x00F00000, i, anim->animModelID));
+            FI_OPEN("animator_matrix", anim_key(anim->animModelID));
             update_model_animator_with_transform(anim->animModelID, &anim->mtx);
             FI_CLOSE();
         }
@@ -44,7 +51,7 @@ void render_animated_models(void) {
             guMtxCatF(sp158, sp98, sp118);
             guMtxCatF(sp1D8, sp118, sp158);
             guMtxCatF(sp158, sp18, sp198);
-            FI_OPEN("animator_render", FI_TAG(0x00F00000, i, model->animModelID));
+            FI_OPEN("animator_render", anim_key(model->animModelID));
             guMtxF2L(sp198, &model->mtx);
             FI_CLOSE();
             render_animated_model(model->animModelID, &model->mtx);
