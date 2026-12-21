@@ -40,6 +40,15 @@ def work(unit, n):
     if not os.path.exists(rcf):  # the runner failed before its own rc: the scheduler writes the exit code
         with open(rcf, "w") as f:
             f.write("%d\n" % rc)
+    # PRELOAD (PIPE2 rule 4): a trace with a preload error is invalid, so the unit fails (its read list is not stored)
+    try:
+        if "cannot be preloaded" in open(os.path.join(out, n + ".log"), errors="replace").read():
+            with open(rcf, "w") as f:
+                f.write("1\n")
+            with open(os.path.join(out, n + ".log"), "a") as f:
+                f.write("host_sched: FAIL trace invalid (cannot be preloaded): the unit fails\n")
+    except OSError:
+        pass
     sf = os.path.join(out, n + ".s")
     if not os.path.exists(sf):
         with open(sf, "w") as f:
