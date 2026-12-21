@@ -35,5 +35,20 @@ grep -q "^fo32	sub/fo32.txt$" $T/log.txt || { echo "readtrace FAIL: the 32-bit r
 mkdir -p $T/g; echo g > $T/g/two.txt
 ( cd $T/r && RT_LOG=$T/log2.txt RT_ROOT=$T/r/ RT_ROOT2=$T/g/ LD_PRELOAD="$T/so/\$PLATFORM/rt.so" cat $T/g/two.txt sub/cat.txt > /dev/null )
 grep -q "	@two.txt$" $T/log2.txt && grep -q "	sub/cat.txt$" $T/log2.txt || { echo "readtrace FAIL: RT_ROOT2 read not logged as @two.txt"; exit 1; }
+# PIPE3B: RT_KINDS=1 logs a listed folder ("sub/") and a failed open ("!sub/none.txt"); without it neither is logged.
+mkdir -p $T/r/ld; printf 'q\n' > $T/r/ld/f.txt
+kinds() {
+    ( cd $T/r && RT_KINDS=$1 RT_LOG=$T/log$1.txt RT_ROOT=$T/r/ LD_PRELOAD="$T/so/\$PLATFORM/rt.so"
+      export RT_KINDS RT_LOG RT_ROOT LD_PRELOAD
+      ls ld > /dev/null; python3 -c 'import os; os.listdir("ld"); os.path.exists("sub/none_py.txt")' 2>/dev/null
+      cat sub/none_cat.txt 2>/dev/null; gcc -E -I sub - < /dev/null > /dev/null 2>&1; sh -c 'echo x > ld/written.txt'; $T/fo32 sub/none_fo32.txt
+      true )
+}
+kinds 1; kinds 0
+for k in "ld/" "!sub/none_py.txt" "!sub/none_cat.txt" "!sub/none_fo32.txt"; do
+    cut -f2 $T/log1.txt | grep -qxF "$k" || { echo "readtrace FAIL: RT_KINDS=1 did not log $k"; exit 1; }
+done
+cut -f2 $T/log1.txt | grep -qx "!ld/written.txt" && { echo "readtrace FAIL: a failed write was logged as a probe"; exit 1; }
+cut -f2 $T/log0.txt | grep -q '/$\|^!' && { echo "readtrace FAIL: a folder or a failed open was logged without RT_KINDS"; exit 1; }
 rm -rf $T
-echo "readtrace ok (sh, cat, sed, awk, grep, tar, python, gcc, as, 32-bit fopen, root2)"
+echo "readtrace ok (sh, cat, sed, awk, grep, tar, python, gcc, as, 32-bit fopen, root2, folder, failed open)"
