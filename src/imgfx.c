@@ -87,7 +87,7 @@ typedef struct ImgFXState {
     /* 0x0E */ s16 unk_0E;
     /* 0x10 */ s16 nextIdx;
     /* 0x14 */ s32 flags;
-    /* 0x18 */ char unk_18[0x4];
+    /* 0x18 */ u32 serial; /* FLKRX3: spawn serial (pm_interp_serial) of this slot assignment, the interp node key */
     /* 0x1C */ ImgFXIntVars ints;
     /* 0x3C */ ImgFXFloatVars floats;
     /* 0x5C */ Color_RGBA8* colorBuf;
@@ -260,6 +260,7 @@ static void imgfx_swap_keyframe(ImgFXVtx* v, u32 count) {
 void imgfx_cache_instance_data(ImgFXState* state);
 void imgfx_clear_instance_data(ImgFXState* state);
 void imgfx_init_instance(ImgFXState* state);
+static void imgfx_free_prev(ImgFXState* state);
 void imgfx_make_mesh(ImgFXState* state);
 void imgfx_appendGfx_mesh(ImgFXState* state, Matrix4f mtx);
 void imgfx_mesh_make_strip(ImgFXState* state);
@@ -315,6 +316,7 @@ void func_8013A4D0(void) {
     imgfx_vtxBuf = ImgFXVtxBuffers[gCurrentDisplayContextIndex];
     imgfx_vtxCount = 0;
     imgfx_init_instance(&(*ImgFXInstances)[0]);
+    (*ImgFXInstances)[0].serial = pm_interp_serial(); /* FLKRX3 */
 
     (*ImgFXInstances)[0].flags |= IMGFX_FLAG_VALID;
 
@@ -416,6 +418,8 @@ s32 imgfx_get_free_instances(s32 count) {
 
         (*ImgFXInstances)[i].arrayIdx = i;
         imgfx_init_instance(&(*ImgFXInstances)[i]);
+        (*ImgFXInstances)[i].serial = pm_interp_serial(); /* FLKRX3: a new interp node per assignment, also when the slot is reused */
+        imgfx_free_prev(&(*ImgFXInstances)[i]); /* FLKRX3: the prevVtx of the last owner must not pair with the new one */
         numAssigned++;
         (*ImgFXInstances)[i].flags |= IMGFX_FLAG_VALID;
         iPrev = i;
@@ -1809,7 +1813,7 @@ void imgfx_appendGfx_mesh_anim(ImgFXState* state, Matrix4f mtx) {
         return;
     }
 
-    FI_OPEN("imgfx_anim", (uintptr_t)state);
+    FI_OPEN("imgfx_anim", state->serial); /* FLKRX3: the spawn serial, not the slot address */
     guScale(&gDisplayContext->matrixStack[gMatrixListPos], 0.1f, 0.1f, 0.1f);
     nd_xf_push(VIRTUAL_TO_PHYSICAL(&gDisplayContext->matrixStack[gMatrixListPos++]), G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     FI_CLOSE();
@@ -1863,7 +1867,7 @@ void imgfx_appendGfx_mesh_strip(ImgFXState* state, Matrix4f mtx) {
     s32 uls, ult;
     s32 lrs, lrt;
 
-    FI_OPEN("imgfx_strip", (uintptr_t)state);
+    FI_OPEN("imgfx_strip", state->serial); /* FLKRX3: the spawn serial, not the slot address */
     guScale(&gDisplayContext->matrixStack[gMatrixListPos], (f32)ImgFXCurrentTexturePtr->tex.width / 100.0, (f32)ImgFXCurrentTexturePtr->tex.height / 100.0, 1.0f);
     nd_xf_push(VIRTUAL_TO_PHYSICAL(&gDisplayContext->matrixStack[gMatrixListPos++]), G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
     FI_CLOSE();
