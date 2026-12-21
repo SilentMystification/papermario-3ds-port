@@ -1,7 +1,7 @@
 #!/bin/sh
-# Host test for 3ds/tools/merge_row.sh: eleven cases in temp git repos. Run from the repo root:
+# Host test for 3ds/tools/merge_row.sh: twelve cases in temp git repos. Run from the repo root:
 #   sh 3ds/tests/mergerow/run.sh
-# Prints "mergerow: N/11 PASS"; exit 0 only when all pass. wt_gc is a stub (WT_GC). The merge gate runs stubs.
+# Prints "mergerow: N/12 PASS"; exit 0 only when all pass. wt_gc is a stub (WT_GC). The merge gate runs stubs.
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 SCRIPT="$ROOT/3ds/tools/merge_row.sh"
@@ -110,6 +110,18 @@ rc=$(run)
 p=no
 if [ "$rc" = 2 ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "build3ds/store/runs.jsonl missing" "$OUT"; then p=yes; fi
 result $p "(k) tracked bench file without a store copy: refused rc=$rc"
+
+# (l) PIPE4 fault: an active submodule that main does not check out (its URL hangs: ssh stub sleeps 60 s) must not be
+# cloned by the gate: the merge finishes in under 30 s, rc 0. A plain `submodule update` in the gate tree hung 15 min.
+mk l; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main
+fake=$(git rev-parse HEAD); git update-index --add --cacheinfo "160000,$fake,reference/slow"
+printf '[submodule "reference/slow"]\n\tpath = reference/slow\n\turl = ssh://nohost.invalid/slow.git\n' > .gitmodules
+mkdir -p reference/slow; git add .gitmodules && git commit -q -m "main: slow submodule entry" && git config submodule.reference/slow.url ssh://nohost.invalid/slow.git && git config submodule.reference/slow.active true
+t0=$(date +%s); GIT_SSH_COMMAND="sleep 60" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?; t1=$(date +%s)
+p=no
+if [ "$rc" = 0 ] && [ $((t1 - t0)) -lt 30 ] && [ -f g.txt ]; then p=yes; fi
+result $p "(l) an unchecked-out active submodule is not cloned by the gate: rc=$rc in $((t1 - t0)) s"
 
 # (h) a post-merge FAIL file in main does not refuse a merge: merged, rc 0
 mk h; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"

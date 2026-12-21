@@ -18,6 +18,8 @@ t0=$(date +%s)
 tmpd=$(mktemp -d) || exit 2
 gwt="$top/build3ds/mg_$row"
 out="$top/build3ds/out"; mkdir -p "$out"
+# mgit: git with no prompt, no stdin and a time bound (a hung git child blocked the merge for 15 min, PIPE4)
+mgit() { GIT_TERMINAL_PROMPT=0 timeout "${MR_GIT_TIMEOUT:-120}" git -c protocol.file.allow=always "$@" </dev/null; }
 cleanup_gwt() { git worktree remove --force "$gwt" >/dev/null 2>&1; rm -rf "$gwt"; git worktree prune >/dev/null 2>&1; }
 trap 'cleanup_gwt; rm -rf "$tmpd"' EXIT
 if [ -n "$msg" ]; then case "$msg" in /*|[A-Za-z]:*) ;; *) msg="$here/$msg" ;; esac; fi
@@ -54,7 +56,17 @@ if ! git merge --no-ff -q -F "$msg" "$row" > "$tmpd/merge" 2>&1; then
     exit 3
 fi
 mt=$(date +%s)
-git -c protocol.file.allow=always submodule update -q >/dev/null 2>&1 || true
+# kit checkout in the gate tree: only the submodule folders main has checked out. A plain `submodule update` clones every
+# active submodule (one not checked out in main too) from its URL: it hung 15 min on a network fetch (PIPE4 fault). Bounded:
+# no prompt, no stdin, MR_GIT_TIMEOUT s (default 120) per git call.
+for p in $(git -C "$gwt" ls-files -s | awk '$1 == 160000 {print $4}'); do
+    case "$p" in reference/*) continue ;; esac
+    [ -e "$top/$p/.git" ] || continue
+    # the URL is main's own kit folder (local): the clone reads main's kit store, never the network
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="submodule.$p.url" GIT_CONFIG_VALUE_0="$top/$p" \
+        mgit -C "$gwt" submodule update --init -q -- "$p" >/dev/null 2>&1 || {
+        echo "merge_row: refused: kit $p checkout in the gate tree failed or timed out (MR_GIT_TIMEOUT ${MR_GIT_TIMEOUT:-120} s); main unchanged" >&2; exit 11; }
+done
 
 # 4. gate on the merged tree. Scope: pipeline and kitguard only when a tool, a test, the kit, build.sh or docker changed.
 gate() { # <stage> <command>
@@ -83,7 +95,7 @@ git merge --ff-only -q "$(git -C "$gwt" rev-parse HEAD)" > "$tmpd/ff" 2>&1 || { 
 kitrc=0
 while IFS='	' read -r ksha kpath; do
     [ -n "$ksha" ] || continue
-    if ! git -C "$top" -c protocol.file.allow=always submodule update -q -- "$kpath" >/dev/null 2>&1 || [ "$(git -C "$top/$kpath" rev-parse HEAD 2>/dev/null)" != "$ksha" ]; then
+    if ! mgit -C "$top" submodule update -q -- "$kpath" >/dev/null 2>&1 || [ "$(git -C "$top/$kpath" rev-parse HEAD 2>/dev/null)" != "$ksha" ]; then
         echo "merge_row: kit $kpath of main is not at its gitlink $ksha after the merge" >&2; kitrc=10
     fi
 done < "$tmpd/subs"
