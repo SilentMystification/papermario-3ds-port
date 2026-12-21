@@ -57,4 +57,14 @@ static inline int nd_tri_out_view(unsigned aL, unsigned bL, unsigned cL, unsigne
     return !tw || (((aK & bK & cK) & rm) != 0);
 }
 
+/* WIND1: sign of det of the 3x3 part (rows 0..2, cols 0..2) of a game matrix (combined): a typical perspective rotation is -1 (P22 < 0),
+ * a mirror (negative scale in the model) is +1. 1 when the determinant is 0 or positive. */
+static inline int nd_det3_sign(const float m[4][4]) {
+    float d = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    return d < 0.f ? -1 : 1;
+}
+/* WIND1: the winding sign of a draw: gvw (sign of det of the post matrix, pm_gpu.c gv_wind) times the game matrix sign. A typical game matrix
+ * keeps gvw (the old rule); a mirrored one flips it, as the N64 screen-space cull does. */
+static inline int nd_wind_eff(int gvw, const float m[4][4]) { return -gvw * nd_det3_sign(m); }
+
 #endif

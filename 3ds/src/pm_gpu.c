@@ -28,6 +28,8 @@ void pm_gx_room(void); /* HANG1a */
 #include "pm_port.h"
 #include "pm_thread.h"
 #include "pm_gpu_int.h"
+#include "nd_cullbox.h" /* WIND1: nd_wind_eff */
+extern float combined[4][4]; /* nd_mtx_set.c (WIND1) */
 #include "pm_flipfps.h"
 #include "nd_msnapw.h"
 #include "nd_apw.h" /* NWS4B */
@@ -268,6 +270,14 @@ static void rebuild_3d(void) {
     }
 }
 
+/* WIND1: the PICA cull mode of a draw with cull type ct (1 front, 2 back) and game matrix m: the winding sign of m decides the side. */
+static int cullm_for(int wind, int ct) { int ccw = wind <= 0; if (ct == 2) ccw = !ccw; return ccw ? GPU_CULL_BACK_CCW : GPU_CULL_FRONT_CCW; }
+static int gtrip_wind_differs(const float (*tab)[4][4], const unsigned g[3], int ct) { /* WIND1: a triangle whose matrix gives the other cull side */
+    if (!ct) return 0;
+    for (int i = 0; i < 3; i++) if (cullm_for(nd_wind_eff(gv_wind, tab[g[i]]), ct) != nb.g_cullm) return 1;
+    return 0;
+}
+int pm_gpu_wind_of(const float m[4][4]) { return nd_wind_eff(gv_wind, m); } /* WIND1: the native model cull sign of a record (nd_model.c c->wind) */
 /* V05: an off-screen colour image. draw_box renders the contents of a rotating window (pause pages, file select panels)
  * into a game buffer with the color image set to it, then draws that buffer as strips through the rotation matrix.
  * Such a pass renders into a PICA render target that is a texture (VRAM), and pm_tex samples it for the strips. */
@@ -3727,6 +3737,7 @@ int pm_gpu_gappend(unsigned i0, unsigned i1, unsigned i2, unsigned g0, unsigned 
     if (nb.gni == 0 || nb.gidx_n + 3 > GRING_IDX || !nb.g_pal) return 0;
     if (nb.ring_cur && nb.gi_kind != 0) return 0; /* FB-1: a static batch on chunk k takes no ring triangles */
     const unsigned r3[3] = { i0, i1, i2 }, g3[3] = { g0, g1, g2 };
+    if (nb.g_ct && (cullm_for(nd_wind_eff(gv_wind, pal_tab[g0]), nb.g_ct) != nb.g_cullm || cullm_for(nd_wind_eff(gv_wind, pal_tab[g1]), nb.g_ct) != nb.g_cullm || cullm_for(nd_wind_eff(gv_wind, pal_tab[g2]), nb.g_ct) != nb.g_cullm)) return 0; /* WIND1: the slow path opens a batch of the other side */
     if (pm_wout && !gs.off_active && ui_ortho) { /* WIDE1-3: the same edge test as pm_gpu_gtrip, the slow path decides (once per triangle) */
         unsigned short t3[3] = { (unsigned short)i0, (unsigned short)i1, (unsigned short)i2 };
         if (g1 != g0 || g2 != g0 || i0 > 0xffffu || i1 > 0xffffu || i2 > 0xffffu || wide_edge_k(pal_tab[g0], t3, 3) != 0) return 0;
@@ -3884,7 +3895,7 @@ static __attribute__((cold, noinline)) int gtrip_wide(const float (*tab)[4][4], 
     } else for (int i = 0; i < 3; i++) { const float(*m)[4] = tab[g[i]]; if (m[0][3] == 0.f && m[1][3] == 0.f && m[2][3] == 0.f) return -1; }
     return (int)mvm;
 }
-static __attribute__((noinline)) void gtrip_open(const float vp[4], const float uvso[4], const float cmul[4], const float cadd[4], const float zmix[2], int ct, const PmFx* fx, int use5) {
+static __attribute__((noinline)) void gtrip_open(const float vp[4], const float uvso[4], const float cmul[4], const float cadd[4], const float zmix[2], int ct, const PmFx* fx, int use5, int wind) {
     memcpy(nb.g_uvso, uvso, sizeof(nb.g_uvso));
     memcpy(nb.g_vp, vp, sizeof(nb.g_vp));
     memcpy(nb.g_cmul, cmul, sizeof(nb.g_cmul));
@@ -3893,11 +3904,7 @@ static __attribute__((noinline)) void gtrip_open(const float vp[4], const float 
     nb.g_ct = ct; nb.g_pal = 1; nb.pal_n = 0; nb.pal_gen++;
     nb.g_use5 = use5; if (use5) nb.g_fx = *fx;
     if (vp[0] != gs.vp_sx || vp[1] != gs.vp_sy || vp[2] != gs.vp_tx || vp[3] != gs.vp_ty) { gs.vp_sx = vp[0]; gs.vp_sy = vp[1]; gs.vp_tx = vp[2]; gs.vp_ty = vp[3]; rebuild_3d(); }
-    if (ct) {
-        int ccw = gv_wind <= 0; /* golden yard and toad: the first sign was inverted. */
-        if (ct == 2) ccw = !ccw;
-        nb.g_cullm = ccw ? GPU_CULL_BACK_CCW : GPU_CULL_FRONT_CCW;
-    } else nb.g_cullm = GPU_CULL_NONE;
+    nb.g_cullm = ct ? cullm_for(wind, ct) : GPU_CULL_NONE; /* WIND1: the game matrix sign of the first triangle (was the post sign only) */
 }
 static __attribute__((cold, noinline)) int gtrip_copy(unsigned r, unsigned k, unsigned* ro) {
     if (nb.gring_n + 1 > GRING_VTX) return 0;
@@ -3934,13 +3941,13 @@ int pm_gpu_gtrip(const float (*tab)[4][4], const unsigned g[3], const float vp[4
     if (nb.gni > 0) {
         const unsigned miss = pal_lookup(g, kf);
         const int fits = nb.pal_n + miss <= (use5 ? GPAL5 : GPAL);
-        if (!fits || !gtrip_params_same(use5, fx, vp, uvso, cmul, cadd, zmix, ct)) {
+        if (!fits || !gtrip_params_same(use5, fx, vp, uvso, cmul, cadd, zmix, ct) || gtrip_wind_differs(tab, g, ct)) { /* WIND1: one cull side per batch */
             if (nb.pal_n && !fits) gv_palflush++; /* a palette overflow: the matrices do not fit */
             flush();
         }
     }
     if (nb.gni == 0) kf[0] = kf[1] = kf[2] = PAL_NONE; /* a new batch: an empty palette */
-    if (nb.gni == 0) gtrip_open(vp, uvso, cmul, cadd, zmix, ct, fx, use5); /* PERF2: once per batch, out of line */
+    if (nb.gni == 0) gtrip_open(vp, uvso, cmul, cadd, zmix, ct, fx, use5, nd_wind_eff(gv_wind, tab[g[0]])); /* PERF2: once per batch, out of line */
     pal_tab = tab;
     unsigned k3[3];
     for (int i = 0; i < 3; i++) {
@@ -4048,7 +4055,7 @@ static __attribute__((cold, noinline)) int grange_wide(const float (*tab)[4][4],
     return 2;
 }
 /* HC8 step 6: a new static batch of pm_gpu_grange (cold): the palette 0 and the frame state of the batch */
-static void __attribute__((noinline)) grange_open_new(unsigned gm, const float vp[4], const float uvso[4], const float cmul[4], const float cadd[4], const float zmix[2], int ct, int use5, const PmFx* fx) {
+static void __attribute__((noinline)) grange_open_new(unsigned gm, const float vp[4], const float uvso[4], const float cmul[4], const float cadd[4], const float zmix[2], int ct, int use5, const PmFx* fx, int wind) {
     {
         memcpy(nb.g_uvso, uvso, sizeof(nb.g_uvso));
         memcpy(nb.g_vp, vp, sizeof(nb.g_vp));
@@ -4059,11 +4066,7 @@ static void __attribute__((noinline)) grange_open_new(unsigned gm, const float v
         nb.g_use5 = use5; if (use5) nb.g_fx = *fx;
         if (gv_palmax < 1) gv_palmax = 1;
         if (vp[0] != gs.vp_sx || vp[1] != gs.vp_sy || vp[2] != gs.vp_tx || vp[3] != gs.vp_ty) { gs.vp_sx = vp[0]; gs.vp_sy = vp[1]; gs.vp_tx = vp[2]; gs.vp_ty = vp[3]; rebuild_3d(); }
-        if (ct) {
-            int ccw = gv_wind <= 0;
-            if (ct == 2) ccw = !ccw;
-            nb.g_cullm = ccw ? GPU_CULL_BACK_CCW : GPU_CULL_FRONT_CCW;
-        } else nb.g_cullm = GPU_CULL_NONE;
+        nb.g_cullm = ct ? cullm_for(wind, ct) : GPU_CULL_NONE; /* WIND1 */
     }
 }
 /* HC8 step 6: flush the open static batch when a parameter of the new range differs (out of line) */
@@ -4083,6 +4086,7 @@ int pm_gpu_grange(const float (*tab)[4][4], unsigned gm, const float vp[4], cons
     if (!nb.draw_3d) { flush(); nb.draw_3d = 1; }
     gi_kind_set(1); /* FB-1: static indices name chunk 0 vertices */
     /* C3: extend an open static batch across consecutive compiled lists (same PSO inputs and matrix slot). */
+    if (nb.gni > 0 && ct && cullm_for(nd_wind_eff(gv_wind, tab[gm]), ct) != nb.g_cullm) flush(); /* WIND1: a matrix of the other cull side opens its own batch */
     if (grange_batch_open(gm, vp, uvso, cmul, cadd, zmix, ct, fx, use5)) {
         pal_tab = tab;
         memcpy(nb.gidx + nb.gidx_n, idx, nidx * 2u);
@@ -4091,7 +4095,7 @@ int pm_gpu_grange(const float (*tab)[4][4], unsigned gm, const float vp[4], cons
         return 2; /* extended an open static batch (C3 cross-list merge) */
     }
     grange_flush_if_new(gm, vp, uvso, cmul, cadd, zmix, ct, use5, fx); /* HC8 step 6: out of line */
-    if (nb.gni == 0) grange_open_new(gm, vp, uvso, cmul, cadd, zmix, ct, use5, fx); /* HC8 step 6: cold */
+    if (nb.gni == 0) grange_open_new(gm, vp, uvso, cmul, cadd, zmix, ct, use5, fx, nd_wind_eff(gv_wind, tab[gm])); /* HC8 step 6: cold */
     pal_tab = tab;
     memcpy(nb.gidx + nb.gidx_n, idx, nidx * 2u);
     nb.gidx_n += nidx;
@@ -4372,7 +4376,7 @@ static int model_draw(const uint32_t* rec, const uint32_t* modew, const uint32_t
     { extern int nd_cw_t1only(uint32_t w0, uint32_t w1); /* SEWERFIX: the TEXEL1 rename of this record's own combine, not plan_k[3] */
       const int lcb = c.mode && c.mode->has_cb; /* nd_model.c:350: the list combine wins */
       c.t1only = nd_cw_t1only(lcb ? c.mode->cw0 : c.comb_w0, lcb ? c.mode->cw1 : c.comb_w1); }
-    c.geom_base = sw_geo; c.wind = gv_wind;
+    c.geom_base = sw_geo; c.wind = pm_gpu_wind_of(combined); /* WIND1 */
     c.tss = *mode_ok && mdl_mode.has_tx ? mdl_mode.tw1 : (ax_ok && ax.has_tx ? ax.tw1 : sw_tss);
     if (r13 && r13cw[3]) c.tss = r13cw[2]; /* MDL-1: the block's G_TEXTURE scale */ /* B9: the list TEXTURE wins; gv per range in nd_model_draw */
     if (ds) { int w = 8, h = 8; while (w < ds->w) w <<= 1; while (h < ds->h) h <<= 1; c.tex_w = w; c.tex_h = h; } /* the size of the record's texture, not the walker-bound slot */
@@ -5082,7 +5086,7 @@ int pm_gpu_spr_build(const uint32_t* rec, NdDraw* n, NdMState* st, float pal0[16
     c.rgb_scale = shaded ? (dual_boost_on() ? 2 : 1) : (gv.boost ? 2 : 1); /* STATELEAK: the boost of this sprite's own gv, not the walker's sticky scale. S4-1 fix 1: the walker's sticky rgb scale (1 or 2, set by pm_gpu_set_rgb_scale) at the batch; the key diff showed rgb_scale 0/1. Shaded: the walker sets 2 under the dual boost, else 1 */
     c.has_comb = 1; c.comb_w0 = sw_cw0; c.comb_w1 = sw_cw1;
     c.tex_w = tw; c.tex_h = th; c.tss = mode.has_tx ? mode.tw1 : sw_tss;
-    c.geom_base = sw_geo; c.wind = gv_wind; c.geom_at_set = 0;
+    c.geom_base = sw_geo; c.wind = pm_gpu_wind_of(combined); c.geom_at_set = 0; /* WIND1 */
     c.draw_3d = 1; c.dview = dv_mode(); c.r_mix = gs.r_mix; c.r_memblend = r_memblend; c.r_replace = r_replace;
     c.env = sn ? sv[0] : nd_apw(NDAPW_ENV); c.prim = sn ? sv[1] : nd_apw(NDAPW_PRIM); c.prim_lod = nd_apw(NDAPW_PLOD); c.cconst = cconst; c.mixcol = r_mixcol; /* NWS4B */
     { float db = decal_bias(); memcpy(&c.dbias, &db, 4); }
