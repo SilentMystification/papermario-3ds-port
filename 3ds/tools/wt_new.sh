@@ -13,7 +13,29 @@ mkdir -p build3ds/wt
 git worktree add "build3ds/wt/$row" -b "$row" "$from"
 W="$MAIN/build3ds/wt/$row"
 touch "$W/.wt_keep"
-git -C "$W" -c protocol.file.allow=always submodule update --init libs/ctr-devkit
+# KITGUARD: when the gitlink of <from> is not a commit of main's submodule store, the update fails. Fall back to the
+# commit main has checked out (the base gitlink of main); the worktree submodule gets it and the fallback is printed.
+sub=libs/ctr-devkit
+if ! git -C "$W" -c protocol.file.allow=always submodule update --init "$sub"; then
+    # PIPETEST: the update clones the kit URL, which lacks the kit commits of earlier rows (merge_row KITGUARD fetched them into
+    # main's store): clone the kit from main's store at the gitlink of <from>, then check it out.
+    ksha=$(git -C "$W" ls-tree HEAD "$sub" | awk '{print $3}')
+    kstore=$(git -C "$MAIN/$sub" rev-parse --absolute-git-dir 2>/dev/null) || kstore=
+    if [ -n "$ksha" ] && [ -n "$kstore" ] && git -C "$MAIN/$sub" cat-file -e "$ksha^{commit}" 2>/dev/null; then
+        rm -rf "$W/$sub"
+        git clone -q --no-checkout "$kstore" "$W/$sub" && git -C "$W/$sub" -c advice.detachedHead=false checkout -q "$ksha" \
+            || { echo "wt_new: refused: kit $sub of $ksha cannot be cloned from main's store" >&2; exit 2; }
+        echo "wt_new: kit $sub cloned from main's store at $ksha"
+    fi
+    if [ -n "$ksha" ] && [ -e "$W/$sub/.git" ] && [ "$(git -C "$W/$sub" rev-parse HEAD 2>/dev/null)" = "$ksha" ]; then
+        :  # the kit of <from> is in place
+    else
+        fb=$(git -C "$MAIN/$sub" rev-parse HEAD 2>/dev/null) || { echo "wt_new: refused: main has no checked-out commit for $sub" >&2; exit 2; }
+        if [ ! -e "$W/$sub/.git" ]; then echo "wt_new: refused: submodule $sub is not cloned in $W" >&2; exit 2; fi
+        echo "wt_new: WARN submodule $sub gitlink of $from is not in main's store; using base commit $fb"
+        git -C "$W/$sub" -c advice.detachedHead=false checkout -q "$fb" || { echo "wt_new: refused: base commit $fb not in $W/$sub" >&2; exit 2; }
+    fi
+fi
 # Agents write their tool output here (build3ds/out): it goes away with the worktree.
 mkdir -p "$W/build3ds/out"
 # GENFILES: git-ignored outputs of build.sh (GEN_FILES and the map_restore files). Copy each one the main worktree has.

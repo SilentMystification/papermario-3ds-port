@@ -74,6 +74,19 @@ def submodule_roots():
     return [ln.split(None, 1)[1].strip() for ln in r.stdout.decode().splitlines() if ln.strip()]
 
 
+def module_git(root, *a):
+    """KITKEY: git on the object store of submodule root. A scratch build runs with GIT_DIR set to the superproject store,
+    which has no kit commits (the gitlink commit is in <common git dir>/modules/<name>). Same store as the submodule when GIT_DIR is unset."""
+    common = git("rev-parse", "--git-common-dir").strip()
+    name = root
+    r = subprocess.run(["git", "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$"], capture_output=True)
+    for ln in r.stdout.decode().splitlines():
+        k, v = ln.split(None, 1)
+        if v.strip() == root:
+            name = k[len("submodule."):-len(".path")]
+    return git("-C", root, "--git-dir=" + os.path.abspath(os.path.join(common, "modules", name)), *a)
+
+
 def in_manifest(paths):
     """A path inside a submodule (libs/ctr-devkit) is listed with the submodule's own git, under its prefix."""
     subs = [s for s in submodule_roots() if any(a == s or a.startswith(s + "/") for a in paths)]
@@ -107,7 +120,7 @@ def in_manifest_in(root, paths):
         if root:
             gl = git("ls-tree", REV, "--", root).split()
             tree = gl[2] if len(gl) > 2 and gl[1] == "commit" else "HEAD"
-            lst = git_in(root, "ls-tree", "-r", tree, "--", *paths)
+            lst = module_git(root, "ls-tree", "-r", tree, "--", *paths)
         else:
             lst = git("ls-tree", "-r", REV, "--", *paths)
         for ln in lst.splitlines():
