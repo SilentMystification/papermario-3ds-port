@@ -62,7 +62,10 @@ struct NdScW {
     u32* vk_head;
     u32* vk_next;
     NdDlcScratch* scr;
+    uint32_t* words;               /* 2 * (ND_DLC_MAXOPS + 1) op words of write_dlc */
     u32 maps, total_bytes, total_reloc;
+    unsigned (*ms)(void);           /* the clock of the timing lines (NULL: 0) */
+    u32 conv_ms, write_ms;
     int ok;                         /* 1 after a run that did not fault */
 };
 
@@ -454,6 +457,21 @@ static u8* read_file(NdScW* cw, const char* path, u32* len) {
  * nd_seam_build result, 0 ok), nlist u32, ntp u32, the 12 NdSeamTab stats in struct order, list[nlist] (NdSeamList, addr as the
  * offset in the shape file), tp[ntp] (NdTp). Little endian: the struct records are copied as the device lays them out. */
 _Static_assert(sizeof(NdSeamList) == 24 && sizeof(NdTp) == 10, "NdSeamList or NdTp layout changed");
+/* PARCONV: write one whole output file from one buffer (one fwrite): <dir>/<name><ext>.tmp, then renamed to <dir>/<name><ext>.
+ * The final name appears only with a complete file (a killed run leaves a .tmp file, which the next run overwrites). */
+static void put_file(NdScW* cw, const char* dir, const char* name, const char* ext, const u8* buf, u32 len) {
+    char fin[4096], tmpn[4100];
+    FILE* f;
+    snprintf(fin, sizeof fin, "%s/%s%s", dir, name, ext);
+    snprintf(tmpn, sizeof tmpn, "%s.tmp", fin);
+    f = fopen(tmpn, "wb");
+    if (!f) die_w(cw, "cannot write ", tmpn);
+    if (fwrite(buf, 1, len, f) != len) { fclose(f); die_w(cw, "write failed ", tmpn); }
+    if (fclose(f) != 0) die_w(cw, "close failed ", tmpn);
+    remove(fin);
+    if (rename(tmpn, fin) != 0) die_w(cw, "rename failed ", fin);
+}
+
 /* S7MAP: the compiled static lists of this shape, built here by nd_dlc_compile (the code the console ran at the first draw of each list)
  * with the seam table of write_seam: one result per (list, variant). Variant 1 compiles with the T points of the list, variant 0 without. A list
  * with no points has variant 0 only, a list with points of class 0 or 1 has variant 1 only (the run-time use_tp rule of nd_shape.c nd_sg_build),
@@ -525,13 +543,10 @@ static u32 vk_run(NdScW* cw, const u8* buf, u32 size, const u8* v, u32 n, u32* o
     return best;
 }
 static void write_dlc(NdScW* cw, const NdSeamTab* t, const u8* buf, u32 size, u32 base, const char* dir, const char* name) {
-    static uint32_t words[2 * (ND_DLC_MAXOPS + 1)];
+    uint32_t* words = cw->words; /* PARCONV: the worker's op words (a file-scope array would be shared) */
     DlcIdx* ix = (DlcIdx*)malloc((t->nlist * 2u + 1u) * sizeof(DlcIdx));
     u8** secs = (u8**)malloc((t->nlist * 2u + 1u) * sizeof(u8*));
     u32 nsec = 0, k, v, foff, i, j;
-    char out[4096];
-    FILE* f;
-    u8 hdr[16];
     if (!ix || !secs) die_w(cw, "out of memory (dlc index)", NULL);
     cw->hv_base = buf; cw->hv_size = size;
     vk_build(cw, buf, size);
@@ -656,22 +671,26 @@ static void write_dlc(NdScW* cw, const NdSeamTab* t, const u8* buf, u32 size, u3
             nd_dlc_free(&o);
         }
     }
-    snprintf(out, sizeof out, "%s/%s.dlc", dir, name);
-    f = fopen(out, "wb");
-    if (!f) die_w(cw, "cannot write ", out);
-    memcpy(hdr, "NDDC", 4);
-    w32(hdr + 4, 3); w32(hdr + 8, size); w32(hdr + 12, nsec);
-    fwrite(hdr, 1, 16, f);
-    foff = 16u + (nsec + 1u) * 8u;
-    for (k = 0; k < nsec; k++) { ix[k].off = foff; foff += ix[k].size; }
-    for (k = 0; k < nsec; k++) {
-        u8 e[8];
-        w32(e, ix[k].list | ix[k].var); w32(e + 4, ix[k].off);
-        fwrite(e, 1, 8, f);
+    {
+        /* one buffer, one write: header, the index (key, file offset; the last entry is the end), then the sections */
+        u8* fb;
+        u32 pos = 16u + (nsec + 1u) * 8u;
+        for (k = 0; k < nsec; k++) { ix[k].off = pos; pos += ix[k].size; }
+        fb = (u8*)malloc(pos);
+        if (!fb) die_w(cw, "out of memory (dlc file)", NULL);
+        memcpy(fb, "NDDC", 4);
+        w32(fb + 4, 3); w32(fb + 8, size); w32(fb + 12, nsec);
+        for (k = 0; k < nsec; k++) {
+            w32(fb + 16u + k * 8u, ix[k].list | ix[k].var);
+            w32(fb + 16u + k * 8u + 4u, ix[k].off);
+        }
+        w32(fb + 16u + nsec * 8u, 0xffffffffu);
+        w32(fb + 16u + nsec * 8u + 4u, pos);
+        for (k = 0; k < nsec; k++) { memcpy(fb + ix[k].off, secs[k], ix[k].size); free(secs[k]); }
+        put_file(cw, dir, name, ".dlc", fb, pos);
+        free(fb);
+        foff = pos;
     }
-    { u8 e[8]; w32(e, 0xffffffffu); w32(e + 4, foff); fwrite(e, 1, 8, f); }
-    for (k = 0; k < nsec; k++) { fwrite(secs[k], 1, ix[k].size, f); free(secs[k]); }
-    fclose(f);
     cw->dlc_secs += nsec; cw->dlc_bytes += foff;
     if (foff > cw->dlc_maxb) cw->dlc_maxb = foff;
     if (t->nlist > cw->dlc_maxl) cw->dlc_maxl = t->nlist;
@@ -683,8 +702,6 @@ static void write_seam(const ShapeFix* s, const char* dir, const char* name) {
     u32 base, k, stat[12];
     u8 hdr[4 + 5 * 4 + 12 * 4];
     int r;
-    FILE* f;
-    char out[4096];
     tmp = malloc(s->size);
     if (!tmp) die_w(s->cw, "out of memory (seam copy)", NULL);
     memcpy(tmp, s->buf, s->size);
@@ -706,17 +723,24 @@ static void write_seam(const ShapeFix* s, const char* dir, const char* name) {
     w32(hdr + 16, t.nlist);
     w32(hdr + 20, t.ntp);
     for (k = 0; k < 12; k++) w32(hdr + 24 + k * 4, stat[k]);
-    snprintf(out, sizeof out, "%s/%s.seam", dir, name);
-    f = fopen(out, "wb");
-    if (!f) die_w(s->cw, "cannot write ", out);
-    fwrite(hdr, 1, sizeof hdr, f);
-    for (k = 0; k < t.nlist; k++) {
-        NdSeamList e = t.list[k];
-        e.addr -= base;
-        fwrite(&e, sizeof e, 1, f);
+    {
+        /* one buffer, one write: the header, the list entries (addr as the shape offset), the T points */
+        u32 len = (u32)sizeof hdr + t.nlist * (u32)sizeof(NdSeamList) + t.ntp * (u32)sizeof(NdTp);
+        u8* fb = (u8*)malloc(len);
+        u8* q = fb;
+        if (!fb) die_w(s->cw, "out of memory (seam file)", NULL);
+        memcpy(q, hdr, sizeof hdr);
+        q += sizeof hdr;
+        for (k = 0; k < t.nlist; k++) {
+            NdSeamList e = t.list[k];
+            e.addr -= base;
+            memcpy(q, &e, sizeof e);
+            q += sizeof e;
+        }
+        if (t.ntp) memcpy(q, t.tp, t.ntp * sizeof(NdTp));
+        put_file(s->cw, dir, name, ".seam", fb, len);
+        free(fb);
     }
-    if (t.ntp) fwrite(t.tp, sizeof(NdTp), t.ntp, f);
-    fclose(f);
     nd_seam_free(&t);
     free(tmp);
 }
@@ -730,30 +754,29 @@ static int ends_with_shape(const char* name) {
 /* PARCONV: one map. Converts <name> and writes <out_dir>/<name>.nds, .seam, .dlc. bin_dir: NULL reads the ROM. */
 static void sc_map(NdScW* cw, const char* name, const char* bin_dir, const char* out_dir) {
     ShapeFix s;
-    char out[4096];
-    FILE* f;
+    u32 t0, t1, t2;
     memset(&s, 0, sizeof s);
     s.cw = cw;
+    t0 = cw->ms ? cw->ms() : 0;
     convert_one(cw->rom, cw->rom_len, cw->tab, cw->tab_len, name, &s, bin_dir);
-    snprintf(out, sizeof out, "%s/%s.nds", out_dir, name);
-    f = fopen(out, "wb");
-    if (!f) die_w(cw, "cannot write ", out);
+    t1 = cw->ms ? cw->ms() : 0;
     {
-        u8 hdr[16];
-        u8* rb = malloc(s.n_reloc * 4 + 1);
+        u8* buf = malloc(16u + s.n_reloc * 4u + s.size);
         u32 k;
-        memcpy(hdr, "NDSH", 4);
-        w32(hdr + 4, 2);
-        w32(hdr + 8, s.size);
-        w32(hdr + 12, s.n_reloc);
-        fwrite(hdr, 1, 16, f);
-        for (k = 0; k < s.n_reloc; k++) w32(rb + k * 4, s.reloc[k]);
-        fwrite(rb, 1, s.n_reloc * 4, f);
-        fwrite(s.buf, 1, s.size, f);
-        free(rb);
+        if (!buf) die_w(cw, "out of memory (nds file)", name);
+        memcpy(buf, "NDSH", 4);
+        w32(buf + 4, 2);
+        w32(buf + 8, s.size);
+        w32(buf + 12, s.n_reloc);
+        for (k = 0; k < s.n_reloc; k++) w32(buf + 16u + k * 4u, s.reloc[k]);
+        memcpy(buf + 16u + s.n_reloc * 4u, s.buf, s.size);
+        put_file(cw, out_dir, name, ".nds", buf, 16u + s.n_reloc * 4u + s.size);
+        free(buf);
     }
-    fclose(f);
     write_seam(&s, out_dir, name);
+    t2 = cw->ms ? cw->ms() : 0;
+    cw->conv_ms += t1 - t0;
+    cw->write_ms += t2 - t1;
     cw->maps++;
     cw->total_bytes += s.size;
     cw->total_reloc += s.n_reloc;
@@ -762,92 +785,197 @@ static void sc_map(NdScW* cw, const char* name, const char* bin_dir, const char*
     free(s.buf);
 }
 
+/* PARCONV: the shared state of one run: the item list (shapes in table order), the atomic counters and the fault flag. */
+#define NDSC_MAXW 4u
+typedef struct ScItem { char name[17]; u32 weight; } ScItem;
+typedef struct ScShared {
+    const NdShapeConvStats* st;
+    const char* rom_path;
+    const char* bin_dir;
+    const char* out_dir;
+    ScItem* items;
+    u32 n;                       /* items */
+    u32 next;                    /* atomic: the next item to take */
+    u32 done;                    /* atomic: maps finished */
+    u32 fault;                   /* atomic: 1 after a fault in any worker */
+    u8* tab;                     /* the asset table (read only while the workers run) */
+    u32 tab_len;
+    u32 rom_len;
+    NdScW* wk[NDSC_MAXW];        /* the workers (their counters are summed after the join) */
+} ScShared;
+typedef struct ScArg { ScShared* sh; unsigned id; } ScArg;
+
+/* One worker: takes items from the shared counter until none is left. Its own ROM handle, scratch and fault jump. */
+static void sc_worker(void* arg) {
+    ScArg* a = (ScArg*)arg;
+    ScShared* sh = a->sh;
+    NdScW* cw = (NdScW*)calloc(1, sizeof *cw);
+    const NdShapeConvStats* st = sh->st;
+    sh->wk[a->id] = cw;
+    if (!cw) { __atomic_store_n(&sh->fault, 1u, __ATOMIC_RELEASE); return; }
+    cw->scr = (NdDlcScratch*)malloc(sizeof *cw->scr);
+    cw->words = (uint32_t*)malloc(2u * (ND_DLC_MAXOPS + 1u) * sizeof(uint32_t));
+    cw->ms = st->thr ? st->thr->ms : NULL;
+    cw->tab = sh->tab;
+    cw->tab_len = sh->tab_len;
+    cw->rom_len = sh->rom_len;
+    if (!cw->scr || !cw->words) { __atomic_store_n(&sh->fault, 1u, __ATOMIC_RELEASE); return; }
+    if (setjmp(cw->jb)) { cw->on = 0; __atomic_store_n(&sh->fault, 1u, __ATOMIC_RELEASE); return; }
+    if (!sh->bin_dir) {
+        cw->rom = fopen(sh->rom_path, "rb");
+        if (!cw->rom) die_w(cw, "cannot open ", sh->rom_path);
+    }
+    cw->on = 1;
+    for (;;) {
+        u32 i, d;
+        if (__atomic_load_n(&sh->fault, __ATOMIC_ACQUIRE)) break;
+        i = __atomic_fetch_add(&sh->next, 1u, __ATOMIC_ACQ_REL);
+        if (i >= sh->n) break;
+        sc_map(cw, sh->items[i].name, sh->bin_dir, sh->out_dir);
+        d = __atomic_add_fetch(&sh->done, 1u, __ATOMIC_ACQ_REL);
+        if (st->item) st->item(st->ctx, sh->items[i].name, sh->items[i].weight, cw->conv_ms, cw->write_ms);
+        if (st->progress) st->progress(st->ctx, d, sh->n);
+    }
+    cw->on = 0;
+    if (cw->rom) fclose(cw->rom);
+    cw->rom = NULL;
+}
+
 /* nd_shape_conv_run: the library entry (ASSETS S5). rom_path: the ROM file, read at the asset offsets only. st->bin_dir (not NULL): the
- * <name>.bin files of that folder instead of the ROM (host test). out_dir: receives <name>.nds, <name>.seam, <name>.dlc. */
+ * <name>.bin files of that folder instead of the ROM (host test). out_dir: receives <name>.nds, <name>.seam, <name>.dlc.
+ * st->workers and st->thr: the worker count (1..NDSC_MAXW) and the threads; with no thr, or workers 1, the calling thread does all maps. */
 int nd_shape_conv_run(const char* rom_path, const char* out_dir, NdShapeConvStats* st) {
     char path[4096];
-    NdScW* cw;
-    u32 i, n = 0, total = 0, done = 0, bytes = 0;
+    NdScW* m;
+    ScShared sh;
+    ScArg args[NDSC_MAXW];
+    void* th[NDSC_MAXW];
+    u32 i, n = 0, nw = 1, total_w = 0;
     const int bin = st->bin_dir != NULL;
-    cw = (NdScW*)calloc(1, sizeof *cw);
-    if (!cw) { fprintf(stderr, "nd_shape_conv: out of memory (worker)\n"); return 1; }
-    cw->scr = (NdDlcScratch*)malloc(sizeof *cw->scr);
-    if (!cw->scr) { free(cw); fprintf(stderr, "nd_shape_conv: out of memory (scratch)\n"); return 1; }
-    if (setjmp(cw->jb)) { cw->on = 0; goto cleanup; }
-    cw->on = 1;
+    int ok = 0;
+    memset(&sh, 0, sizeof sh);
+    memset(th, 0, sizeof th);
+    m = (NdScW*)calloc(1, sizeof *m);
+    if (!m) { fprintf(stderr, "nd_shape_conv: out of memory (worker)\n"); return 1; }
+    m->ms = NULL;
+    if (setjmp(m->jb)) { m->on = 0; goto cleanup; }
+    m->on = 1;
     if (bin) {
         DIR* d;
         struct dirent* de;
         snprintf(path, sizeof path, "%s", st->bin_dir);
         d = opendir(path);
-        if (!d) die_w(cw, "cannot open ", path);
-        cw->names = (char(*)[17])calloc(2048, 17);
-        if (!cw->names) die_w(cw, "out of memory (names)", NULL);
-        n = 0;
+        if (!d) die_w(m, "cannot open ", path);
+        sh.items = (ScItem*)calloc(2048, sizeof(ScItem));
+        if (!sh.items) die_w(m, "out of memory (names)", NULL);
         while ((de = readdir(d)) != NULL) {
             size_t l = strlen(de->d_name);
+            char nm[17];
             if (l < 11 || l > 16 + 4 || strcmp(de->d_name + l - 4, ".bin") != 0 || l - 4 > 16 || n >= 2048u) continue;
-            memcpy(cw->names[n], de->d_name, l - 4);
-            if (ends_with_shape(cw->names[n])) n++; else cw->names[n][0] = 0;
+            memcpy(nm, de->d_name, l - 4);
+            nm[l - 4] = 0;
+            if (!ends_with_shape(nm)) continue;
+            memcpy(sh.items[n].name, nm, 17);
+            sh.items[n].weight = 1u;
+            n++;
         }
         closedir(d);
-        total = n;
+        sh.bin_dir = st->bin_dir;
     } else {
-        cw->rom = fopen(rom_path, "rb");
-        if (!cw->rom) die_w(cw, "cannot open ", rom_path);
-        fseek(cw->rom, 0, SEEK_END);
-        cw->rom_len = (u32)ftell(cw->rom);
-        if (ASSET_TABLE + 0x14 > cw->rom_len) die_w(cw, "ROM too small", NULL);
-        fseek(cw->rom, ASSET_TABLE + 0x10, SEEK_SET);
-        { u8 w4[4]; if (fread(w4, 1, 4, cw->rom) != 4) die_w(cw, "ROM read failed", NULL); bytes = rbe(w4); }
-        if (bytes < ENTRY_SIZE || bytes > 0x20000 || ASSET_TABLE + bytes > cw->rom_len) die_w(cw, "bad asset table size", NULL);
-        cw->tab = (u8*)malloc(bytes);
-        if (!cw->tab) die_w(cw, "out of memory (table)", NULL);
-        fseek(cw->rom, ASSET_TABLE, SEEK_SET);
-        if (fread(cw->tab, 1, bytes, cw->rom) != bytes) die_w(cw, "ROM read failed (table)", NULL);
-        cw->tab_len = bytes;
-        n = bytes / ENTRY_SIZE;
-        for (i = 0; i < n; i++) {
+        FILE* rom;
+        u32 bytes = 0, k;
+        rom = fopen(rom_path, "rb");
+        if (!rom) die_w(m, "cannot open ", rom_path);
+        m->rom = rom;
+        fseek(rom, 0, SEEK_END);
+        sh.rom_len = (u32)ftell(rom);
+        if (ASSET_TABLE + 0x14 > sh.rom_len) die_w(m, "ROM too small", NULL);
+        fseek(rom, ASSET_TABLE + 0x10, SEEK_SET);
+        { u8 w4[4]; if (fread(w4, 1, 4, rom) != 4) die_w(m, "ROM read failed", NULL); bytes = rbe(w4); }
+        if (bytes < ENTRY_SIZE || bytes > 0x20000 || ASSET_TABLE + bytes > sh.rom_len) die_w(m, "bad asset table size", NULL);
+        sh.tab = (u8*)malloc(bytes);
+        if (!sh.tab) die_w(m, "out of memory (table)", NULL);
+        fseek(rom, ASSET_TABLE, SEEK_SET);
+        if (fread(sh.tab, 1, bytes, rom) != bytes) die_w(m, "ROM read failed (table)", NULL);
+        sh.tab_len = bytes;
+        sh.items = (ScItem*)calloc(bytes / ENTRY_SIZE + 1u, sizeof(ScItem));
+        if (!sh.items) die_w(m, "out of memory (items)", NULL);
+        for (k = 0; k < bytes / ENTRY_SIZE; k++) {
+            const u8* e = sh.tab + k * ENTRY_SIZE;
             char name[17];
-            memcpy(name, cw->tab + i * ENTRY_SIZE, 16);
+            memcpy(name, e, 16);
             name[16] = 0;
-            if (ends_with_shape(name)) total++;
+            if (!ends_with_shape(name)) continue;
+            memcpy(sh.items[n].name, name, 17);
+            sh.items[n].weight = rbe(e + 24); /* the decompressed length: the weight of the progress bar */
+            n++;
         }
+        fclose(rom);
+        m->rom = NULL;
+        sh.rom_path = rom_path;
     }
-    for (i = 0; i < n; i++) {
-        char name[17];
-        if (bin) memcpy(name, cw->names[i], 17);
-        else { memcpy(name, cw->tab + i * ENTRY_SIZE, 16); name[16] = 0; }
-        if (!ends_with_shape(name)) continue;
-        sc_map(cw, name, bin ? path : NULL, out_dir);
-        done++;
-        if (st->progress) st->progress(st->ctx, done, total);
+    for (i = 0; i < n; i++) total_w += sh.items[i].weight;
+    sh.st = st;
+    sh.n = n;
+    sh.out_dir = out_dir;
+    nw = st->workers ? st->workers : 1u;
+    if (nw > NDSC_MAXW) nw = NDSC_MAXW;
+    if (!st->thr || !st->thr->spawn) nw = 1;
+    if (nw > n && n > 0) nw = n;
+    if (st->plan) st->plan(st->ctx, n, total_w);
+    m->on = 0;
+    if (nw == 1) {
+        args[0].sh = &sh;
+        args[0].id = 0;
+        sc_worker(&args[0]);
+    } else {
+        /* the calling thread polls the progress (tick) while the workers run, then joins them */
+        for (i = 0; i < nw; i++) {
+            args[i].sh = &sh;
+            args[i].id = i;
+            th[i] = st->thr->spawn(sc_worker, &args[i], i);
+            if (!th[i] && i == 0) { sc_worker(&args[0]); }
+        }
+        for (;;) {
+            u32 d = __atomic_load_n(&sh.done, __ATOMIC_ACQUIRE);
+            if (st->thr->tick) st->thr->tick(st->ctx);
+            if (d >= n || __atomic_load_n(&sh.fault, __ATOMIC_ACQUIRE)) break;
+            if (st->thr->sleep_ms) st->thr->sleep_ms(100);
+        }
+        for (i = 0; i < nw; i++) if (th[i]) st->thr->join(th[i]);
     }
-    st->maps = cw->maps;
-    st->bytes = cw->total_bytes;
-    st->reloc = cw->total_reloc;
-    st->nop = cw->n_nop;
-    st->dlc_secs = cw->dlc_secs;
-    st->dlc_bytes = cw->dlc_bytes;
-    st->dlc_lists = cw->dlc_lists;
-    st->dlc_refused = cw->dlc_refused;
-    st->dlc_missing = cw->dlc_missing;
-    st->dlc_fullbad = cw->dlc_fullbad;
-    st->dlc_maxb = cw->dlc_maxb;
-    st->dlc_maxl = cw->dlc_maxl;
-    cw->on = 0;
-    cw->ok = 1;
-cleanup:
-    cw->on = 0;
-    if (cw->rom) fclose(cw->rom);
-    free(cw->tab);
-    free(cw->names);
-    free(cw->scr);
-    if (cw->vk_head) free(cw->vk_head);
-    if (cw->vk_next) free(cw->vk_next);
+    if (__atomic_load_n(&sh.fault, __ATOMIC_ACQUIRE)) goto cleanup;
     {
-        int ok = cw->ok;
-        free(cw);
-        return ok ? 0 : 1;
+        u32 w;
+        st->maps = 0; st->bytes = 0; st->reloc = 0; st->nop = 0;
+        st->dlc_secs = st->dlc_bytes = st->dlc_lists = st->dlc_refused = st->dlc_missing = st->dlc_fullbad = st->dlc_maxb = st->dlc_maxl = 0;
+        st->conv_ms = st->write_ms = 0;
+        for (w = 0; w < nw; w++) {
+            NdScW* c = sh.wk[w];
+            if (!c) continue;
+            st->maps += c->maps; st->bytes += c->total_bytes; st->reloc += c->total_reloc; st->nop += c->n_nop;
+            st->dlc_secs += c->dlc_secs; st->dlc_bytes += c->dlc_bytes; st->dlc_lists += c->dlc_lists;
+            st->dlc_refused += c->dlc_refused; st->dlc_missing += c->dlc_missing; st->dlc_fullbad += c->dlc_fullbad;
+            if (c->dlc_maxb > st->dlc_maxb) st->dlc_maxb = c->dlc_maxb;
+            if (c->dlc_maxl > st->dlc_maxl) st->dlc_maxl = c->dlc_maxl;
+            st->conv_ms += c->conv_ms; st->write_ms += c->write_ms;
+        }
+        st->total_weight = total_w;
     }
+    ok = 1;
+cleanup:
+    m->on = 0;
+    for (i = 0; i < NDSC_MAXW; i++) {
+        if (!sh.wk[i]) continue;
+        free(sh.wk[i]->scr);
+        free(sh.wk[i]->words);
+        if (sh.wk[i]->rom) fclose(sh.wk[i]->rom);
+        free(sh.wk[i]->vk_head);
+        free(sh.wk[i]->vk_next);
+        free(sh.wk[i]);
+    }
+    free(sh.tab);
+    free(sh.items);
+    free(m);
+    return ok ? 0 : 1;
 }
