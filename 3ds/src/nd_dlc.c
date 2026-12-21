@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "nd.h"
+#include "nd_f32.h"
 #include "nd_ops.h"
 #include "nd_op.h"
 #include "nd_fs.h"
@@ -32,7 +33,7 @@ static unsigned tp_at(const NdDlcEnv* env, unsigned* c, unsigned rt, unsigned* e
 /* the extra triangles and vertices of a receiver with k points: one edge, a fan from the opposite corner (k, k); more edges, a fan from the centroid (k + 2, k + 1) */
 static unsigned tp_xtri(unsigned k, unsigned em) { return !k ? 0 : (em & (em - 1u)) ? k + 2u : k; }
 static unsigned tp_xvtx(unsigned k, unsigned em) { return !k ? 0 : (em & (em - 1u)) ? k + 1u : k; }
-static int16_t rnd16(float f) { return (int16_t)(f < 0 ? f - 0.5f : f + 0.5f); }
+static int16_t rnd16(float f) { return (int16_t)(f < 0 ? nd_f32(f - 0.5f) : nd_f32(f + 0.5f)); }
 /* a new Vtx at p on the edge a-b of the triangle a b c: tc and colour (or normal) bytes from the barycentric weights of p in the plane of the triangle, so the
  * texture map of the split triangles is the affine map of the original one (a point up to eps off the edge moves the surface, not the texture); flag 0 */
 static void tp_vtx(uint8_t* d, const uint8_t* a, const uint8_t* b, const uint8_t* c, const int16_t p[3]) {
@@ -40,28 +41,28 @@ static void tp_vtx(uint8_t* d, const uint8_t* a, const uint8_t* b, const uint8_t
     float u[3], v[3], w[3], n[3], x[3], n2, wb = 0, wc = 0;
     memcpy(A, a, 12); memcpy(B, b, 12); memcpy(C, c, 12);
     for (int q = 0; q < 3; q++) { u[q] = (float)(B[q] - A[q]); v[q] = (float)(C[q] - A[q]); w[q] = (float)(p[q] - A[q]); }
-    n[0] = u[1] * v[2] - u[2] * v[1]; n[1] = u[2] * v[0] - u[0] * v[2]; n[2] = u[0] * v[1] - u[1] * v[0];
-    n2 = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+    n[0] = nd_f32(nd_f32(u[1] * v[2]) - nd_f32(u[2] * v[1])); n[1] = nd_f32(nd_f32(u[2] * v[0]) - nd_f32(u[0] * v[2])); n[2] = nd_f32(nd_f32(u[0] * v[1]) - nd_f32(u[1] * v[0]));
+    n2 = nd_f32(nd_f32(nd_f32(n[0] * n[0]) + nd_f32(n[1] * n[1])) + nd_f32(n[2] * n[2]));
     if (n2 > 0) {
         float r = 1.0f / n2;
-        x[0] = w[1] * v[2] - w[2] * v[1]; x[1] = w[2] * v[0] - w[0] * v[2]; x[2] = w[0] * v[1] - w[1] * v[0]; /* (p - a) x (c - a) */
-        wb = (x[0] * n[0] + x[1] * n[1] + x[2] * n[2]) * r;
-        x[0] = u[1] * w[2] - u[2] * w[1]; x[1] = u[2] * w[0] - u[0] * w[2]; x[2] = u[0] * w[1] - u[1] * w[0]; /* (b - a) x (p - a) */
-        wc = (x[0] * n[0] + x[1] * n[1] + x[2] * n[2]) * r;
+        x[0] = nd_f32(nd_f32(w[1] * v[2]) - nd_f32(w[2] * v[1])); x[1] = nd_f32(nd_f32(w[2] * v[0]) - nd_f32(w[0] * v[2])); x[2] = nd_f32(nd_f32(w[0] * v[1]) - nd_f32(w[1] * v[0])); /* (p - a) x (c - a) */
+        wb = nd_f32(nd_f32(nd_f32(nd_f32(x[0] * n[0]) + nd_f32(x[1] * n[1])) + nd_f32(x[2] * n[2])) * r);
+        x[0] = nd_f32(nd_f32(u[1] * w[2]) - nd_f32(u[2] * w[1])); x[1] = nd_f32(nd_f32(u[2] * w[0]) - nd_f32(u[0] * w[2])); x[2] = nd_f32(nd_f32(u[0] * w[1]) - nd_f32(u[1] * w[0])); /* (b - a) x (p - a) */
+        wc = nd_f32(nd_f32(nd_f32(nd_f32(x[0] * n[0]) + nd_f32(x[1] * n[1])) + nd_f32(x[2] * n[2])) * r);
     }
-    float wa = 1.0f - wb - wc;
+    float wa = nd_f32(nd_f32(1.0f - wb) - wc);
     D[0] = p[0]; D[1] = p[1]; D[2] = p[2]; D[3] = 0;
-    for (int q = 4; q < 6; q++) D[q] = rnd16(wa * (float)A[q] + wb * (float)B[q] + wc * (float)C[q]);
+    for (int q = 4; q < 6; q++) D[q] = rnd16(nd_f32(nd_f32(nd_f32(wa * (float)A[q]) + nd_f32(wb * (float)B[q])) + nd_f32(wc * (float)C[q])));
     memcpy(d, D, 12);
     for (int q = 12; q < 16; q++) {
-        float f = wa * (float)a[q] + wb * (float)b[q] + wc * (float)c[q] + 0.5f;
+        float f = nd_f32(nd_f32(nd_f32(nd_f32(wa * (float)a[q]) + nd_f32(wb * (float)b[q])) + nd_f32(wc * (float)c[q])) + 0.5f);
         d[q] = (uint8_t)(f < 0 ? 0 : f > 255.f ? 255 : f);
     }
 }
 static void tp_mid(uint8_t* d, const uint8_t* a, const uint8_t* b, const uint8_t* c) {
     int16_t A[6], B[6], C[6], D[6];
     memcpy(A, a, 12); memcpy(B, b, 12); memcpy(C, c, 12);
-    for (int q = 0; q < 6; q++) D[q] = rnd16(((float)A[q] + (float)B[q] + (float)C[q]) * (1.0f / 3.0f));
+    for (int q = 0; q < 6; q++) D[q] = rnd16(nd_f32(nd_f32(nd_f32((float)A[q] + (float)B[q]) + (float)C[q]) * (1.0f / 3.0f)));
     D[3] = 0;
     memcpy(d, D, 12);
     for (int q = 12; q < 16; q++) d[q] = (uint8_t)(((unsigned)a[q] + b[q] + c[q] + 1u) / 3u);

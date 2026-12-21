@@ -44,6 +44,8 @@ extern u16 gFrameBuf0[]; /* M01: the real 150KB frame buffer is the fallback, no
 static u8* rom_bytes;
 static u32 rom_size;
 static int rom_tried;
+static const char* rom_used = "papermario.z64"; /* ASSETS11: the ROM path this boot opened (the auto-found name too) */
+const char* pm_rom_path(void) { return rom_used; }
 static int rom_remap; /* 1: rom_bytes is the packed image (pm_rom_keep), 0: full image */
 
 /* V26: the N64 counts from the reset, so the game's gRandSeed += osGetCount() (main.c) starts the same on every boot and the demo scenes
@@ -271,6 +273,7 @@ int pm_rom_init(void) {
     static char found_rom[300];
     if (!f && pm_rom_find_in_dir("sdmc:/3ds/PaperMario", found_rom, sizeof found_rom)) f = fopen(path = found_rom, "rb");
     if (!f) return rom_fail(NULL, "ROM missing. Copy the US Paper Mario ROM to sdmc:/3ds/PaperMario/papermario.z64 (big-endian .z64).");
+    rom_used = path;
     if (fseek(f, 0, SEEK_END) != 0) return rom_fail(f, "Cannot read the ROM size. Check the SD card.");
     long sz = ftell(f);
     rewind(f);

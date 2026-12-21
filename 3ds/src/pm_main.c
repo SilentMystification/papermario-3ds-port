@@ -1180,9 +1180,9 @@ static void game_thread(void* arg) {
     { extern void pm_romfill_boot(void); pm_romfill_boot(); } /* ASSETS S4 lite build only */
 #endif
 #ifdef PM_NOASSET
-    pm_shape_boot_run("papermario.z64", 1); /* ASSETS S8: lite build, the shapes come from the SD data folder */
+    { extern const char* pm_rom_path(void); pm_shape_boot_run(pm_rom_path(), 1); } /* ASSETS S8: lite build, the shapes come from the SD data folder */
 #else
-    pm_shape_boot_run("papermario.z64", 0); /* ASSETS S8: first-time shape setup, then the data folder or the packed copy */
+    { extern const char* pm_rom_path(void); pm_shape_boot_run(pm_rom_path(), 0); } /* ASSETS S8: first-time shape setup, then the data folder or the packed copy */
 #endif
     { extern void pm_sd_probe(void); pm_sd_probe(); } /* SDPROBE: one-time SD read rates in the log */
     pm_mem_log("boot");

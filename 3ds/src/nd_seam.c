@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "nd.h"
+#include "nd_f32.h"
 #include "nd_ops.h"
 #include "nd_op.h"
 #include "nd_fs.h"
@@ -172,7 +173,7 @@ int nd_seam_soup_finish(NdSeamSoup* s, NdSeamTab* t) {
         for (unsigned k = 0; k <= ns; k++) {
             float f = (float)k * inv;
             int32_t S[3], lo[3], hi[3];
-            for (int q = 0; q < 3; q++) { float sv = (float)A[q] + (float)L[q] * f; S[q] = (int32_t)(sv < 0 ? sv - 0.5f : sv + 0.5f); lo[q] = (S[q] - 19) >> 6; hi[q] = (S[q] + 19) >> 6; }
+            for (int q = 0; q < 3; q++) { float sv = nd_f32((float)A[q] + nd_f32((float)L[q] * f)); S[q] = (int32_t)(sv < 0 ? nd_f32(sv - 0.5f) : nd_f32(sv + 0.5f)); lo[q] = (S[q] - 19) >> 6; hi[q] = (S[q] + 19) >> 6; }
             for (int cx = lo[0]; cx <= hi[0]; cx++)
                 for (int cy = lo[1]; cy <= hi[1]; cy++)
                     for (int cz = lo[2]; cz <= hi[2]; cz++)
@@ -231,8 +232,8 @@ int nd_seam_soup_finish(NdSeamSoup* s, NdSeamTab* t) {
             for (int q = 0; q < 3; q++) { int64_t d = B[q] - A[q]; L2 += d * d; }
             float f = L2 ? (float)hit[i].dot / (float)L2 : 0.f;
             for (int q = 0; q < 3; q++) {
-                float lp = (float)tr->lc[c][q] + f * ((float)tr->lc[cn][q] - (float)tr->lc[c][q]);
-                p->p[q] = (int16_t)(int32_t)(lp < 0 ? lp - 0.5f : lp + 0.5f);
+                float lp = nd_f32((float)tr->lc[c][q] + nd_f32(f * nd_f32((float)tr->lc[cn][q] - (float)tr->lc[c][q])));
+                p->p[q] = (int16_t)(int32_t)(lp < 0 ? nd_f32(lp - 0.5f) : nd_f32(lp + 0.5f));
             }
         }
         p->tri = hit[i].ord; p->edge = hit[i].edge;
@@ -358,8 +359,8 @@ static void list_decode(SWalk* w, uint32_t addr, const SXf* x, int depth) {
                 if (x->cls < 2) for (int q = 0; q < 3; q++) pos[v0 + k][q] = ob[q] + x->t[q];
                 else
                     for (int q = 0; q < 3; q++) {
-                        float f = (float)ob[0] * x->f[0][q] + (float)ob[1] * x->f[1][q] + (float)ob[2] * x->f[2][q] + x->f[3][q];
-                        pos[v0 + k][q] = (int32_t)(f < 0 ? f - 0.5f : f + 0.5f);
+                        float f = nd_f32(nd_f32(nd_f32(nd_f32((float)ob[0] * x->f[0][q]) + nd_f32((float)ob[1] * x->f[1][q])) + nd_f32((float)ob[2] * x->f[2][q])) + x->f[3][q]);
+                        pos[v0 + k][q] = (int32_t)(f < 0 ? nd_f32(f - 0.5f) : nd_f32(f + 0.5f));
                     }
                 live[v0 + k] = 1;
             }
