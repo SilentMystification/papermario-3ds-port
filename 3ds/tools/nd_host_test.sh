@@ -224,7 +224,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i
   while read -r t; do n=$(echo "$t" | tr / _); cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/ 2>/dev/null; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; done < /hso/run_hd.txt
   ran=0; while read -r t; do n=$(echo "$t" | tr / _); [ -s "$hd/$n.rc" ] && ran=$((ran + 1)); done < /hso/run_hd.txt; echo "host.d ran $ran of $(grep -c . /hso/run_hd.txt)"
   rm -rf "$hd"
-  [ "$hdfail" = 0 ] && [ "$(cat /hso/inline.rc 2>/dev/null || echo 0)" = 0 ]
+  sh /work/3ds/tools/hostd_unit.sh verdict /hso/hd /hso/run_hd.txt /hso/inline.rc || { echo "HOST VERDICT: a host.d unit or the inline block failed (container rc 1)"; exit 1; } # UNITFAIL: was lost (the stage line below set rc 0)
   stage L81
 ' > "$TMPLOG" 2>&1 < $OUT/host_in.tar || hrc=$?
 fi
@@ -271,6 +271,8 @@ if grep -a -q "cannot be preloaded" "$TMPLOG"; then echo "FAIL: a unit log has a
     docker run --rm -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache pm3ds-host:1 ccache -C > /dev/null 2>&1 || true; fi
 # TOOLDET: a gencache CACHECHECK FAIL line sets no fail in this script; it must fail the host PASS.
 grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }
+# UNITFAIL: a "host.d FAILED" line (a unit that ran, or the stored output of a hit) fails the PASS whatever the container rc said.
+sh 3ds/tools/hostd_unit.sh logfail "$TMPLOG" || { echo "FAIL: a host.d unit failed (host.d FAILED line)" >> "$TMPLOG"; fail=1; }
 cat "$TMPLOG"
 if [ "$fail" = 0 ]; then
     echo "ND HOST TESTS PASS"
