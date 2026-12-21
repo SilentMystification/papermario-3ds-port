@@ -171,11 +171,11 @@ SHVOL=pm3ds-shape
 sh_run() {
     w=$(pwd -W 2>/dev/null || pwd); rd=$(cd "$ASSET_BASE/ver/us" && pwd -W 2>/dev/null || pwd)
     shrc=0; MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_GEN_MEM:-6g}" -v "$w:/w:ro" -v "$rd/baserom.z64:/ar/ver/us/baserom.z64:ro" -v $SHVOL:/sh \
-        -e E="$SHAPE_E" -e U="t$$_$(date +%s)" -e C="$CACHE" -e SEED="${PM_SHAPE_SEED:-}" -e SH_CMD="$SH_CMD" -w /tmp pm3ds-host:1 sh -c '
+        -e E="$SHAPE_E" -e U="t$$_$(date +%s)" -e C="$CACHE" -e SH_CMD="$SH_CMD" -w /tmp pm3ds-host:1 sh -c '
         set -e; T=/sh/.tmp.$U; rm -rf $T; mkdir -p $T/f; cat > $T/key.txt; ln -s $T/f /out
         sh -c "$SH_CMD" > /tmp/so 2>&1 || { cat /tmp/so; rm -rf $T; echo "gen_shapes failed" >&2; exit 1; }
         cat /tmp/so
-        n=$(sed -n "s/^shapeconv maps \([0-9]*\) .*/\1/p" /tmp/so); [ -n "$SEED" ] && n=$((n + 1)) # SHAPECACHE seed
+        n=$(sed -n "s/^shapeconv maps \([0-9]*\) .*/\1/p" /tmp/so)
         c=$(ls $T/f | grep -c "\.nds$" || true)
         if [ -z "$n" ] || [ "$c" != "$n" ]; then rm -rf $T; echo "gen_shapes: $c .nds files, the converter wrote $n maps" >&2; exit 1; fi
         [ "$(sha1sum < $T/key.txt | cut -c1-40)" = "$E" ] || { rm -rf $T; echo "gen_shapes: key text and key differ" >&2; exit 1; }
