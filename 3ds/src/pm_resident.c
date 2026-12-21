@@ -49,7 +49,7 @@ void pr_init(PrState* s, const PrGraph* g) {
 
 int pr_add(PrState* s, uint16_t id, uint32_t bytes, uint8_t cls, uint16_t owner) {
     PrRes* r;
-    if (s->n_res >= PR_MAX_RES || cls > PR_CACHE) return PR_ERR_TABLE;
+    if (s->n_res >= PR_MAX_RES || cls > PR_HOT) return PR_ERR_TABLE;
     r = &s->res[s->n_res++];
     r->id = id;
     r->bytes = bytes;
@@ -112,6 +112,7 @@ const char* pr_err_text(int err) {
         case PR_OK: return "ok";
         case PR_ERR_PINNED: return "pinned set larger than the budget: plan stream list must stream";
         case PR_ERR_MANDATORY: return "current map and one-exit neighbours larger than the budget";
+        case PR_ERR_HOT: return "hot set larger than the budget (hot items never stream)";
         case PR_ERR_TABLE: return "residency table error (bad map index, full table or unknown id)";
         default: return "unknown residency error";
     }
@@ -137,7 +138,7 @@ static void bfs(PrState* s, uint16_t map) {
 
 void pr_plan_for_map(PrState* s, uint16_t map, const PrBudget* b, PrPlan* p) {
     uint16_t i, n_ord, n_load = 0;
-    uint32_t budget, total = 0, pinned = 0, mand, kept, rem;
+    uint32_t budget, total = 0, pinned = 0, hot = 0, mand, kept, rem;
     int stop;
 
     memset(p, 0, sizeof *p);
@@ -155,6 +156,7 @@ void pr_plan_for_map(PrState* s, uint16_t map, const PrBudget* b, PrPlan* p) {
     for (i = 0; i < s->n_res; i++) {
         total += s->res[i].bytes;
         if (s->res[i].cls == PR_PINNED) pinned += s->res[i].bytes;
+        if (s->res[i].cls == PR_HOT) hot += s->res[i].bytes;
     }
 
     /* everything fits (N3DS): load what is missing, evict nothing */
@@ -166,19 +168,25 @@ void pr_plan_for_map(PrState* s, uint16_t map, const PrBudget* b, PrPlan* p) {
         return;
     }
 
-    if (pinned > budget) {
-        /* stream list: largest pinned items first until the rest fits */
+    if (hot > budget) {
+        /* hot items never stream and never leave: the plan cannot hold them */
+        p->need_bytes = hot - budget;
+        p->err = PR_ERR_HOT;
+        return;
+    }
+    if (pinned + hot > budget) {
+        /* stream list: largest pinned items first until pinned + hot fits (hot alone fits, so this always ends) */
         n_ord = 0;
         for (i = 0; i < s->n_res; i++) {
             if (s->res[i].cls == PR_PINNED) s->ord[n_ord++] = i;
         }
         sort_ord(s, n_ord, stream_before);
-        rem = pinned;
+        rem = pinned + hot;
         for (i = 0; i < n_ord && rem > budget; i++) {
             p->stream[p->n_stream++] = s->res[s->ord[i]].id;
             rem -= s->res[s->ord[i]].bytes;
         }
-        p->need_bytes = pinned - budget;
+        p->need_bytes = pinned + hot - budget;
         p->err = PR_ERR_PINNED;
         return;
     }
@@ -187,7 +195,7 @@ void pr_plan_for_map(PrState* s, uint16_t map, const PrBudget* b, PrPlan* p) {
     mand = 0;
     for (i = 0; i < s->n_res; i++) {
         uint32_t d = dist_of(s, &s->res[i]);
-        s->keep[i] = (uint8_t)(s->res[i].cls == PR_PINNED || (s->res[i].cls == PR_MAP && d <= 1u));
+        s->keep[i] = (uint8_t)(s->res[i].cls == PR_PINNED || s->res[i].cls == PR_HOT || (s->res[i].cls == PR_MAP && d <= 1u));
         if (s->keep[i]) mand += s->res[i].bytes;
     }
     if (mand > budget) {
