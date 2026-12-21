@@ -9,7 +9,8 @@
 # postmerge_runs.jsonl (runs.jsonl lines of the checks; merge_row.sh step 5 adds them to main), postmerge_FAIL.txt.
 # The runner checks the queued commits oldest first, each in the worktree build3ds/wt/postmerge (detached at the commit; never the
 # main folder, so a merge can run at the same time): sh 3ds/tools/post_merge.sh <commit> <cold> <shots> (POST_MERGE: a replacement
-# for tests). cold 1 on every EVERY-th merge commit (merge count mod EVERY = 0), shots 1 on the next one (mod EVERY = 1); a --full
+# for tests). cold 1 on every job (BUILDCACHE: post_merge.sh runs the cold audit only when due, once a day or on a cache input change),
+# shots 1 on every EVERY-th merge commit (merge count mod EVERY = 1); a --full
 # job, or any job while postmerge_FAIL.txt exists, runs both. rc != 0 writes postmerge_FAIL.txt: merge_row.sh refuses a merge and
 # push_3ds.sh refuses a push while it exists. rc 0 of a job with cold 1 and shots 1 on a commit that descends from the FAIL commit
 # (not the same commit) removes the file.
@@ -58,13 +59,13 @@ pm_one() { # <commit> <cold> <shots>: one check in the worktree $W; prints its o
 }
 
 pm_drain() {
-    while j=$(ls "$Q"/*.job 2>/dev/null | sort | head -n 1); [ -n "$j" ]; do
+    while sh "$(dirname "$SELF")/pm_queue_collapse.sh" "$Q" >> build3ds/out/postmerge_runner.txt 2>&1 && j=$(ls "$Q"/*.job 2>/dev/null | sort | head -n 1); [ -n "$j" ]; do
         touch "$LK/pid"
         c=$(cut -d' ' -f1 "$j"); full=$(cut -s -d' ' -f2 "$j")
         s=$(git rev-parse --short "$c")
         n=$(git rev-list --merges --first-parent --count "$c")
         cold=0; shots=0
-        [ $((n % EVERY)) -eq 0 ] && cold=1
+        cold=1 # BUILDCACHE: post_merge.sh runs the cold audit only when due (once a day or a cache input change)
         [ $((n % EVERY)) -eq 1 ] && shots=1
         if [ -n "$full" ] || [ -f "$FAIL" ]; then cold=1; shots=1; fi
         o=build3ds/out/post_merge_$s.txt
@@ -101,6 +102,7 @@ pm_queue() { # [full] <commit>
     c=$(git rev-parse --verify -q "$2^{commit}") || { echo "postmerge: unknown commit $2" >&2; return 2; }
     mkdir -p "$Q"
     printf '%s %s\n' "$c" "$1" > "$Q/.tmp.$$" && mv -f "$Q/.tmp.$$" "$Q/$(date +%s%N).job" || return 2
+    sh "$(dirname "$SELF")/pm_queue_collapse.sh" "$Q" >> build3ds/out/postmerge_runner.txt 2>&1 # QCOLLAPSE: only the newest queued commit stays
     rm -f "build3ds/out/post_merge_$(git rev-parse --short "$c").done"
     nohup nice -n 19 ionice -c 3 sh "$SELF" --run >> build3ds/out/postmerge_runner.txt 2>&1 < /dev/null &
     echo "postmerge: queued $(git rev-parse --short "$c"), $(ls "$Q"/*.job 2>/dev/null | wc -l | tr -d ' ') in the queue; log build3ds/out/postmerge_runner.txt"
