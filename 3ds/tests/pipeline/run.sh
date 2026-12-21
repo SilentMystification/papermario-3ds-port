@@ -1,0 +1,240 @@
+#!/bin/sh
+# PIPETEST pipeline e2e (ws_PIPETEST): the REAL scripts in the real order against a temp fixture repo with a kit submodule
+# (3ds/tests/pipetest/fixture.sh). Run from the repo root (git on the host; the host image has no git):
+#   sh 3ds/tests/pipeline/run.sh          the real run: stages below, each prints "stage <name>: ok"
+#   sh 3ds/tests/pipeline/run.sh seed <name>   the real run with one seeded fault; it must fail at the named stage
+#   sh 3ds/tests/pipeline/run.sh all      the real run, then every seed (each must fail at its stage)
+# Seeds added for the six past failures: sharedtmp (the postmerge worktree at a fixed shared /tmp folder: runner),
+# stale (gc_ok accepts an entry without the hash check: cache), otherkit (the kit blobs of the key come from the kit folder,
+# not the gitlink commit: key). Kit only in a worktree store = nofetch (merge).
+# Stages: wt (wt_new.sh row, commit, kit commit in the worktree), dirty (merge_row refuses a dirty main, rc 2), lostkit
+# (merge_row refuses a row whose kit gitlink is in no store, rc 9), merge (merge_row merges; main's kit = the row kit),
+# failfile (merge_row refuses while postmerge_FAIL.txt exists, rc 8), runner (postmerge_bg.sh --run: a fresh-worktree job,
+# then a reused-worktree job after the gitlink moved; post_merge.sh steps 1-4 on the pm_smoke seams).
+# Seeds: dirty (stage merge), leftover (merge), nofetch (merge: the kit commit is not fetched into main), kitskip (runner: the
+# reused worktree keeps its old kit), smokefail (runner: a smoke step fails), sharedtmp, stale, otherkit (see below).
+set -u
+export PM_SMOKE_E2E=0 # the smoke of post_merge.sh runs this e2e in a real tree; here it would nest (the fixture has no run.sh)
+ROOT=$(git rev-parse --show-toplevel) || exit 2
+cd "$ROOT" || exit 2
+self="$ROOT/3ds/tests/pipeline/run.sh"
+mode=${1:-real}
+if [ "$mode" = all ]; then
+    rc=0
+    sh "$self" || rc=1
+    for s in dirty:merge leftover:merge nofetch:merge kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun; do
+        n=${s%%:*}; st=${s#*:}
+        out=$(sh "$self" seed "$n" 2>&1); r=$?
+        if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
+            echo "seed $n: caught at stage $st"
+        else
+            echo "seed $n: NOT caught at stage $st (rc $r)"; printf '%s\n' "$out" | tail -n 6; rc=1
+        fi
+    done
+    echo "pipeline e2e all: rc $rc"
+    exit $rc
+fi
+seed=""
+if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|leftover|nofetch|kitskip|smokefail>}; fi
+. "$ROOT/3ds/tests/pipetest/fixture.sh"
+
+CUR=setup
+stage() { CUR=$1; }
+ok() { echo "stage $CUR: ok"; }
+die() { echo "PIPELINE FAIL stage $CUR: $*"; exit 1; }
+
+# the stub of the step seams (post_merge.sh steps 1-4) and of the merge's side jobs
+export PM_STEP_GEN="sh 3ds/tools/pm_smoke.sh gen" PM_STEP_PREBUILD="sh 3ds/tools/pm_smoke.sh prebuild" \
+       PM_STEP_CHECK="sh 3ds/tools/pm_smoke.sh check" PM_STEP_HOST="sh 3ds/tools/pm_smoke.sh host"
+[ "$seed" = smokefail ] && export PM_SMOKE_FAIL=gen
+export PIPE_DOCTOR_FREE_KB=99999999 # the disk rule is tested in doctor.sh; the fixture folder is small
+cat > "$pt_T/wt_gc_stub.sh" <<'STUB'
+#!/bin/sh
+# stub for wt_gc.sh --apply --only <row>: removes the row worktree only
+row=$3
+if [ -d "build3ds/wt/$row" ]; then git worktree remove --force "build3ds/wt/$row"; fi
+exit 0
+STUB
+printf '#!/bin/sh\nexit 0\n' > "$pt_T/pm_queue_stub.sh"
+# POST_MERGE of the runner: the kit check (the kit of the worktree is the gitlink of the commit), then the real post_merge.sh
+cat > "$pt_T/post_kit.sh" <<'STUB'
+#!/bin/sh
+g=$(git ls-tree "$1" libs/ctr-devkit | awk '{print $3}'); h=$(git -C libs/ctr-devkit rev-parse HEAD 2>/dev/null)
+[ -n "$g" ] && [ "$g" = "$h" ] || { echo "kit stale: gitlink ${g:-none} checkout ${h:-none}"; exit 1; }
+exec sh 3ds/tools/post_merge.sh "$@"
+STUB
+export WT_GC="$pt_T/wt_gc_stub.sh" POSTMERGE_BG="$pt_T/pm_queue_stub.sh" BASE_ADOPT="true"
+
+rm -rf /tmp/pipetest_shared_postmerge
+stage setup
+pt_kit_repo "$pt_T/kitsrc" kit1 >/dev/null || die "fixture: kit repo"
+M="$pt_T/main"
+pt_main "$M" "$pt_T/kitsrc" >/dev/null || die "fixture: main repo"
+mkdir -p "$M/build3ds/out" || die "fixture: out folder"
+ok
+
+stage wt
+(cd "$M" && sh 3ds/tools/wt_new.sh rowA > "$pt_T/wtA.txt" 2>&1) || die "wt_new.sh rowA rc $? (output $pt_T/wtA.txt)"
+W="$M/build3ds/wt/rowA"
+[ "$(pt_kit_head "$W")" = "$(pt_gitlink "$M")" ] && [ -n "$(pt_gitlink "$M")" ] || die "kit of the new worktree is not the gitlink of main"
+printf 'row A\n' > "$W/rowA.txt" && pt_git -C "$W" add rowA.txt && pt_git -C "$W" commit -q -m "row A" || die "commit in the worktree"
+KA=$(pt_kit_commit "$W" kitA) || die "kit commit inside the worktree"
+[ -n "$KA" ] || die "kit commit has no id"
+ok
+
+stage dirty
+H0=$(pt_git -C "$M" rev-parse HEAD)
+: > "$M/dirty.txt"
+(cd "$M" && sh 3ds/tools/merge_row.sh rowA > "$pt_T/mdirty.txt" 2>&1); r=$?
+rm -f "$M/dirty.txt"
+[ "$r" = 2 ] || die "merge_row on a dirty main: rc $r, want 2 (output $pt_T/mdirty.txt)"
+[ "$(pt_git -C "$M" rev-parse HEAD)" = "$H0" ] || die "main moved on a refused merge"
+ok
+
+stage lostkit
+(cd "$M" && pt_git checkout -q -b rowL && pt_git update-index --cacheinfo 160000,0123456789012345678901234567890123456789,libs/ctr-devkit \
+    && pt_git commit -q -m "row L: kit commit in no store" && pt_git checkout -q main) || die "fixture: row L"
+(cd "$M" && sh 3ds/tools/merge_row.sh rowL > "$pt_T/mlost.txt" 2>&1); r=$?
+[ "$r" = 9 ] || die "merge_row of a lost kit commit: rc $r, want 9 (output $pt_T/mlost.txt)"
+pt_git -C "$M" branch -D rowL >/dev/null 2>&1
+ok
+
+stage merge
+case "$seed" in
+    dirty) : > "$M/dirty.txt" ;;
+    leftover) printf 'seeded\n' > "$M/build3ds/out/postmerge_FAIL.txt" ;;
+    nofetch) sed -i '/fetch -q "\$wgd"/d' "$M/3ds/tools/merge_row.sh" && pt_git -C "$M" commit -q -am "seed nofetch" || die "fixture: seed nofetch" ;;
+esac
+(cd "$M" && sh 3ds/tools/merge_row.sh rowA > "$pt_T/merge.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row rowA rc $r (output $pt_T/merge.txt)"
+[ "$(pt_kit_head "$M")" = "$(pt_gitlink "$M")" ] || die "main kit folder is not at the gitlink of main HEAD after the merge"
+[ "$(pt_kit_head "$M")" = "$KA" ] || die "main kit folder is not the row kit commit $KA"
+pt_git -C "$M/libs/ctr-devkit" cat-file -e "$KA" || die "kit commit $KA is not in main's store after the merge"
+ok
+
+stage failfile
+printf 'seeded for failfile\n' > "$M/build3ds/out/postmerge_FAIL.txt"
+(cd "$M" && sh 3ds/tools/wt_new.sh rowB > "$pt_T/wtB.txt" 2>&1) || die "wt_new.sh rowB rc $?: $(tr '\n' ' ' < "$pt_T/wtB.txt" | cut -c1-400)"
+printf 'row B\n' > "$M/build3ds/wt/rowB/rowB.txt" && pt_git -C "$M/build3ds/wt/rowB" add rowB.txt && pt_git -C "$M/build3ds/wt/rowB" commit -q -m "row B" || die "commit row B"
+(cd "$M" && sh 3ds/tools/merge_row.sh rowB > "$pt_T/mfail.txt" 2>&1); r=$?
+[ "$r" = 8 ] || die "merge_row with a FAIL file: rc $r, want 8 (output $pt_T/mfail.txt)"
+rm -f "$M/build3ds/out/postmerge_FAIL.txt"
+(cd "$M" && sh 3ds/tools/merge_row.sh rowB > "$pt_T/mfail2.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row after the FAIL file is removed: rc $r (output $pt_T/mfail2.txt)"
+ok
+
+stage runner
+case "$seed" in
+    sharedtmp) sed -i 's|W=build3ds/wt/postmerge|W=/tmp/pipetest_shared_postmerge|' "$M/3ds/tools/postmerge_bg.sh" && pt_git -C "$M" commit -q -am "seed sharedtmp" || die "fixture: seed sharedtmp" ;;
+    kitskip) sed -i 's/git -C "\$K" checkout -q -f --detach "\$ksha" || return 20/true/' "$M/3ds/tools/postmerge_bg.sh" && pt_git -C "$M" commit -q -am "seed kitskip" || die "fixture: seed kitskip" ;;
+esac
+CA=$(pt_git -C "$M" rev-parse HEAD)
+CB=$(pt_kit_commit "$M" kitB) || die "fixture: kit commit B on main"
+CB=$(pt_git -C "$M" rev-parse HEAD)
+rm -rf "$M/build3ds/wt/postmerge"
+mkdir -p "$M/build3ds/out/postmerge_q" || die "fixture: queue"
+echo "$CA" > "$M/build3ds/out/postmerge_q/001.job"; echo "$CB" > "$M/build3ds/out/postmerge_q/002.job"
+(cd "$M" && POST_MERGE="$pt_T/post_kit.sh" sh 3ds/tools/postmerge_bg.sh --run > "$pt_T/runner.txt" 2>&1); r=$?
+sA=$(pt_git -C "$M" rev-parse --short "$CA"); sB=$(pt_git -C "$M" rev-parse --short "$CB")
+[ "$r" = 0 ] || die "postmerge_bg.sh --run rc $r (output $pt_T/runner.txt)"
+grep -q "rc 0 " "$M/build3ds/out/post_merge_$sA.done" 2>/dev/null || die "fresh-worktree job $sA did not pass: $(tr '\n' ' ' < "$M/build3ds/wt/postmerge/build3ds/out/post_smoke.txt" 2>/dev/null | tail -c 400)"
+grep -q "rc 0 " "$M/build3ds/out/post_merge_$sB.done" 2>/dev/null || die "reused-worktree job $sB did not pass (done file $M/build3ds/out/post_merge_$sB.done)"
+[ "$(pt_kit_head "$M/build3ds/wt/postmerge")" = "$(pt_gitlink "$M" "$CB")" ] || die "kit of the postmerge worktree is not the gitlink of $sB"
+for st in gen prebuild check host; do
+    grep -q "pm_smoke $st " "$M/build3ds/wt/postmerge/build3ds/out/pm_steps.log" 2>/dev/null \
+        || die "step $st of post_merge.sh did not run (log $M/build3ds/wt/postmerge/build3ds/out/pm_steps.log)"
+done
+[ ! -f "$M/build3ds/out/postmerge_FAIL.txt" ] || die "postmerge_FAIL.txt written by a passing run"
+ok
+
+stage cache
+GCS="$pt_T/gencache_run.sh"
+if [ "$seed" = stale ]; then
+    { cat "$ROOT/3ds/tools/gencache.sh"; echo 'gc_ok() { [ -d "$1" ]; }'; } > "$GCS"
+else
+    cp "$ROOT/3ds/tools/gencache.sh" "$GCS"
+fi
+export GENCACHE_DIR="$pt_T/gc"
+printf 'cache payload\n' > "$pt_T/cf1.txt"
+( . "$GCS"; gc_put g K1 f.txt:"$pt_T/cf1.txt" ) || die "gc_put of a cache entry"
+dk=$( . "$GCS"; gc_dir g K1 )
+printf 'corrupt\n' > "$dk/f.txt"
+( . "$GCS"; gc_get g K1 f.txt:"$pt_T/cf2.txt" ) 2>/dev/null; r=$?
+[ "$r" = 1 ] || die "a stale cache entry (content differs from out.sha1) is a hit (rc $r)"
+[ ! -d "$dk" ] || die "a stale cache entry was not removed"
+ok
+
+stage key
+# the key of a commit reads the kit blobs of its gitlink commit (not the kit folder, which may hold a newer kit)
+want=$(pt_git -C "$M/libs/ctr-devkit" ls-tree "$(pt_gitlink "$M" "$CA")" kit.txt | awk '{print $3}')
+[ -n "$want" ] || die "fixture: no kit.txt blob at the gitlink of the older commit"
+BKDIR="$pt_T/bkdir"; mkdir -p "$BKDIR" && cp "$ROOT"/3ds/tools/*.py "$BKDIR/" || die "fixture: key tools"
+if [ "$seed" = otherkit ]; then
+    sed 's/tree = gl\[2\] if len(gl) > 2 and gl\[1\] == "commit" else "HEAD"/tree = "HEAD"/' "$ROOT/3ds/tools/build_key.py" > "$BKDIR/build_key.py"
+else
+    cp "$ROOT/3ds/tools/build_key.py" "$BKDIR/build_key.py"
+fi
+got=$(cd "$M" && PM_BUILD_REV="$CA" python3 -c "
+import sys; sys.path.insert(0, '$BKDIR'); import build_key as b
+print('\n'.join(b.in_manifest(['libs/ctr-devkit/kit.txt'])))" 2>&1)
+printf '%s\n' "$got" | grep -q "b:$want" || die "the key of $(pt_git -C "$M" rev-parse --short "$CA") has no kit blob b:$want: $(printf '%s' "$got" | tr "\n" " " | tail -c 400)"
+ok
+
+stage wtgc
+# wt_gc.sh (real, copied into the fixture): an unmerged row (commit not in main) is kept although its .wt_keep is there; a merged
+# row is removed. The tool's dry run does not change the folder; --apply does.
+cp "$ROOT/3ds/tools/wt_gc.sh" "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" add 3ds/tools/wt_gc.sh && pt_git -C "$M" commit -q -m "wt_gc fixture" || die "fixture: wt_gc"
+if [ "$seed" = wtgc ]; then
+    sed -i 's/if \[ "\$b" != DETACHED \] \&\& ! git merge-base/if false \&\& ! git merge-base/' "$M/3ds/tools/wt_gc.sh" && pt_git -C "$M" commit -q -am "seed wtgc" || die "fixture: seed wtgc"
+fi
+(cd "$M" && sh 3ds/tools/wt_new.sh gcA > "$pt_T/wtgcA.txt" 2>&1) || die "wt_new gcA"
+printf 'unmerged\n' > "$M/build3ds/wt/gcA/gcA.txt" && pt_git -C "$M/build3ds/wt/gcA" add gcA.txt && pt_git -C "$M/build3ds/wt/gcA" commit -q -m "gcA" || die "commit gcA"
+(cd "$M" && sh 3ds/tools/wt_new.sh gcM > "$pt_T/wtgcM.txt" 2>&1) || die "wt_new gcM"
+printf 'merged\n' > "$M/build3ds/wt/gcM/gcM.txt" && pt_git -C "$M/build3ds/wt/gcM" add gcM.txt && pt_git -C "$M/build3ds/wt/gcM" commit -q -m "gcM" || die "commit gcM"
+pt_git -C "$M" merge -q --no-ff -m "merge gcM" gcM || die "fixture: merge gcM into main"
+rm -f "$M/build3ds/wt/gcA/.wt_keep" # the unmerged-branch guard is under test (.wt_keep would keep gcA anyway)
+(cd "$M" && sh 3ds/tools/wt_gc.sh --apply > "$pt_T/wtgc_out.txt" 2>&1) || die "wt_gc.sh --apply rc $?"
+[ -d "$M/build3ds/wt/gcA" ] && pt_git -C "$M" rev-parse --verify -q gcA >/dev/null; ka=$?
+[ "$ka" = 0 ] || die "wt_gc removed an unmerged row gcA (or its branch) (output $pt_T/wtgc_out.txt)"
+[ -d "$M/build3ds/wt/gcA" ] || die "wt_gc removed the worktree of unmerged row gcA"
+[ ! -d "$M/build3ds/wt/gcM" ] || die "wt_gc kept the worktree of merged row gcM (output $pt_T/wtgc_out.txt)"
+ok
+
+stage hostrun
+# hostd_unit.sh (the container loop of nd_host_test.sh): a unit that exits 1 at its first guard, a unit killed by the cap (rc 124),
+# a passing unit, two runs in parallel with their own folders; the report prints no cp error and names each failed unit.
+HU="$ROOT/3ds/tools/hostd_unit.sh"
+case "$seed" in
+    setE) sed -e '2i set -e' -e 's/ || ur=\$?//' "$HU" > "$pt_T/hostd_seed.sh"; HU="$pt_T/hostd_seed.sh" ;;
+    norc) sed '/echo "\$ur" > "\$hd\/\$n.rc"/d' "$HU" > "$pt_T/hostd_seed.sh"; HU="$pt_T/hostd_seed.sh" ;;
+esac
+U="$pt_T/units"; mkdir -p "$U"
+printf 'echo pass\nexit 0\n' > "$U/pass.sh"
+printf 'echo first guard failed\nexit 1\n' > "$U/guard.sh"
+printf 'sleep 5\n' > "$U/slow.sh"
+LST="$pt_T/hd_list.txt"; printf '%s\n' "$U/pass.sh" "$U/guard.sh" "$U/slow.sh" > "$LST"
+for run in A B; do
+    mkdir -p "$pt_T/hd$run"
+    for u in pass guard slow; do HOSTD_CAP=1 sh "$HU" run "$U/$u.sh" "$pt_T/hd$run" "$(echo "$U/$u.sh" | tr / _)" & done
+done
+wait
+for run in A B; do
+    hd="$pt_T/hd$run"
+    g=$(echo "$U/guard.sh" | tr / _); sl=$(echo "$U/slow.sh" | tr / _); pa=$(echo "$U/pass.sh" | tr / _)
+    [ "$(cat "$hd/$pa.rc" 2>/dev/null)" = 0 ] || die "run $run: the passing unit has no rc 0 (rc file $hd/$pa.rc)"
+    [ "$(cat "$hd/$g.rc" 2>/dev/null)" = 1 ] || die "run $run: the unit that exits at its first guard has no rc 1 (rc file $hd/$g.rc, $(ls "$hd" | tr '\n' ' '))"
+    [ "$(cat "$hd/$sl.rc" 2>/dev/null)" = 124 ] || die "run $run: the unit killed by the cap has no rc 124 (rc $(cat "$hd/$sl.rc" 2>/dev/null))"
+    grep -q "first guard failed" "$hd/$g.log" || die "run $run: the log of the first-guard unit is missing"
+done
+out=$(sh "$HU" report "$pt_T/hdA" "$LST" 2>&1); r=$?
+[ "$r" = 1 ] || die "report rc $r, want 1 (a unit failed)"
+printf '%s\n' "$out" | grep -q "^host.d FAILED: $U/guard.sh (rc 1)" || die "report does not name the first-guard unit"
+printf '%s\n' "$out" | grep -q "^host.d FAILED: $U/slow.sh (rc 124)" || die "report does not name the capped unit"
+printf '%s\n' "$out" | grep -qi "cp:" && die "report printed a cp error"
+rm -f "$pt_T/hdA/$(echo "$U/pass.sh" | tr / _).rc"
+out=$(sh "$HU" report "$pt_T/hdA" "$LST" 2>&1)
+printf '%s\n' "$out" | grep -q "^host.d FAILED: $U/pass.sh (rc missing)" || die "a missing .rc is not a fail line naming the unit"
+ok
+
+echo "pipeline e2e ok: seed ${seed:-none}"
+exit 0

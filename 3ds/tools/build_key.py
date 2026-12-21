@@ -74,6 +74,19 @@ def submodule_roots():
     return [ln.split(None, 1)[1].strip() for ln in r.stdout.decode().splitlines() if ln.strip()]
 
 
+def module_git(root, *a):
+    """KITKEY: git on the object store of submodule root. A scratch build runs with GIT_DIR set to the superproject store,
+    which has no kit commits (the gitlink commit is in <common git dir>/modules/<name>). Same store as the submodule when GIT_DIR is unset."""
+    common = git("rev-parse", "--git-common-dir").strip()
+    name = root
+    r = subprocess.run(["git", "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$"], capture_output=True)
+    for ln in r.stdout.decode().splitlines():
+        k, v = ln.split(None, 1)
+        if v.strip() == root:
+            name = k[len("submodule."):-len(".path")]
+    return git("-C", root, "--git-dir=" + os.path.abspath(os.path.join(common, "modules", name)), *a)
+
+
 def in_manifest(paths):
     """A path inside a submodule (libs/ctr-devkit) is listed with the submodule's own git, under its prefix."""
     subs = [s for s in submodule_roots() if any(a == s or a.startswith(s + "/") for a in paths)]
@@ -107,7 +120,7 @@ def in_manifest_in(root, paths):
         if root:
             gl = git("ls-tree", REV, "--", root).split()
             tree = gl[2] if len(gl) > 2 and gl[1] == "commit" else "HEAD"
-            lst = git_in(root, "ls-tree", "-r", tree, "--", *paths)
+            lst = module_git(root, "ls-tree", "-r", tree, "--", *paths)
         else:
             lst = git("ls-tree", "-r", REV, "--", *paths)
         for ln in lst.splitlines():
@@ -317,6 +330,8 @@ def build_key(lines, env):
         t.append("rompak 1 %s" % env["ROMSHA"])
     if E.get("PM_NOASSET") == "1":  # S4: the lite build has zero stubs for the ROM arrays (romfill_tab.c is in the code ids)
         t.append("noasset 1")
+    if E.get("PM_HEADER") == "o3ds":  # PM_HEADER: the o3ds CIA is another output (n3ds keys stay as they were)
+        t.append("header o3ds")
     return sha1b(("\n".join(t) + "\n").encode("utf-8", "surrogateescape"))
 
 
@@ -405,7 +420,8 @@ def cmd_pre():
         print("texkey_bake: cache hit", file=sys.stderr)
     env["SHAPE_E"] = se = shape_key(lines, idm, ids[1][1], romsha)
     sh_hit = CACHE == "on" and (Path(GC_ROOT) / "shapevol" / se).is_file()
-    env["SH_MISS"] = 0 if sh_hit or (E.get("PM_KEY_ONLY") and CACHE != "check") else 1
+    # S9: the lite build (PM_NOASSET=1) has no romfs shape, so no shape job
+    env["SH_MISS"] = 0 if sh_hit or (E.get("PM_KEY_ONLY") and CACHE != "check") or E.get("PM_NOASSET") == "1" else 1
     if sh_hit:
         print("gen_shapes: cache hit", file=sys.stderr)
     k0 = gt_k0(lines, ids[1][1], ahash)

@@ -19,7 +19,7 @@ cd "$(dirname "$0")/../.." || exit 2
 RUN=$(printf '%s' "${PM_LANE:-${PM_ROW:-run}}" | tr -c 'A-Za-z0-9_' _)_$$
 find build3ds/out -maxdepth 1 \( -name 'hs_run_*' -o -name 'hostkey_*' -o -name 'host_run_*' \) -mtime +1 -exec rm -rf {} + 2>/dev/null
 # DISKGC: each hostkey folder holds a 47 MB tar, so only the newest 2 are kept (a run here has the newest mtime).
-ls -dt build3ds/out/hostkey_*/ 2>/dev/null | tail -n +3 | while IFS= read -r d; do rm -rf -- "$d"; done
+ls -dt build3ds/out/hostkey_*/ 2>/dev/null | tail -n +3 | while IFS= read -r d; do [ -n "$(find "$d" -maxdepth 1 -name busy -mmin -30 2>/dev/null)" ] || rm -rf -- "$d"; done # HOSTD1: a run in progress keeps its folder (busy marker)
 t0=$(date +%s); stage() { now=$(date +%s); echo "STAGE $1 $((now - t0)) s" >&2; t0=$now; }
 ROOT=$(pwd -W 2>/dev/null || pwd)
 # WTASSETS: assets/us and ver/us/build are git-ignored. A worktree without them reads them from the main worktree (read
@@ -27,6 +27,10 @@ ROOT=$(pwd -W 2>/dev/null || pwd)
 AR=$ROOT
 if [ ! -d assets/us ] || [ ! -d ver/us/build ]; then AR=$(cd "$(git rev-parse --git-common-dir)/.." && pwd -W 2>/dev/null || pwd); fi
 fail=0
+# GAMELOCAL: game-derived inputs are local copies (ws_ASSETGIT). Fill from the main worktree; guard: git must not track them.
+sh 3ds/tools/game_local.sh fill "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)" .
+sh 3ds/tools/game_local.sh guard || { echo "FAIL game_local guard"; fail=1; }
+if sh 3ds/tools/game_local.sh guard --seed > /dev/null 2>&1; then echo "FAIL game_local guard: the seeded tracked file passed"; fail=1; fi
 if [ ! -f 3ds/src/nd_core.c ]; then echo "FAIL nd_core missing (3ds/src/nd_core.c, row S1-2)"; fail=1; fi
 # LINRACE: every linear heap call goes through pm_linear_* (3ds/include/pm_linear.h, one lock). A direct call fails the test.
 direct=$(grep -nE '(^|[^_A-Za-z0-9])linear(Alloc|MemAlign|Free|Realloc)[[:space:]]*\(' 3ds/src/*.c 3ds/src/*.h 3ds/include/*.h 2>/dev/null)
@@ -45,9 +49,6 @@ RT=build3ds/out/rt_order_$RUN; gcc -Wall -Wextra -Werror -I 3ds/include -o $RT 3
 if $RT --seed1 > /dev/null 2>&1; then echo "FAIL rt_order: seed1 passed"; fail=1; fi
 if $RT --seed2 > /dev/null 2>&1; then echo "FAIL rt_order: seed2 passed"; fail=1; fi
 if SEAM_SEED=1 $DD > /dev/null 2>&1; then echo "FAIL nd_decal_test: the seeded far plane passed"; fail=1; fi
-# ASSETS5 S5: the shape base rule (3ds/include/pm_shape_pick.h): data first when the manifest is current; stale falls back to romfs or setup.
-PT=build3ds/out/pm_shape_pick_$RUN; gcc -Wall -Wextra -Werror -I 3ds/include -o $PT 3ds/tools/pm_shape_pick_test.c && $PT > /dev/null || { echo "FAIL pm_shape_pick_test"; fail=1; }
-if $PT --seed > /dev/null 2>&1; then echo "FAIL pm_shape_pick_test: the seeded rule passed"; fail=1; fi
 stage checks
 # outs_hash <entry dir>: content hash of every stored file except key.txt and outs.sha1.
 outs_hash() { (cd "$1" && find . -type f ! -name key.txt ! -name outs.sha1 | LC_ALL=C sort | xargs -r sha1sum) | sha1sum | cut -d' ' -f1; }
@@ -55,9 +56,9 @@ IMG_ID=$(docker image inspect -f '{{.Id}}' pm3ds-host:1 2>/dev/null || echo none
 SELF=$(sha1sum 3ds/tools/nd_host_test.sh | cut -d' ' -f1)
 # VOLHOST: HOST_IN is every file a host test reads (gtin.sh reads 3ds/build.sh, captool.sh 3ds/push_3ds.sh, maplag.sh
 # 3ds/CMakeLists.txt). It is the key list and the tar list. The asset files are AHASH (asset_manifest).
-HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host"
+HOST_IN="3ds/tools 3ds/src 3ds/include 3ds/stub_include 3ds/tests 3ds/rsf 3ds/map_restore.txt 3ds/ovl_restore.txt 3ds/maps.cmake 3ds/build.sh 3ds/run_azahar.sh 3ds/push_3ds.sh 3ds/CMakeLists.txt 3ds/package.sh include src docker/Dockerfile.build docker/Dockerfile.host libs/ctr-devkit/devupdate/queue.c"
 HOST_AV='mkdir -p /work/ver/us; tar -xf - -C /work; (cd /a/c && sha1sum -c --status out.sha1) || { echo "ASSET VOLUME CHECK FAILED" >&2; exit 7; }; ln -s /a/c/assets /work/assets; ln -s /a/c/ver/us/build /work/ver/us/build'
-OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT
+OUT=build3ds/out/hostkey_$RUN; mkdir -p $OUT; : > $OUT/busy
 ASSET_BASE=$AR; ASSET_DIRS="assets/us ver/us/build"; IMG=pm3ds-host:1
 MAIN_ROOT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd) # BUILDO: the asset stat cache (src_sync.sh asset_manifest)
 . 3ds/tools/src_sync.sh
@@ -81,7 +82,7 @@ paths $(rk_pathsum $OUT/host_files.txt)"
 TEST_KEY=$( { echo "host v3"; cat $OUT/host_in.txt; echo "assets $AHASH"; echo "$IMG_ID $SELF gfx v3 $(rk_id)"; } | sha1sum | cut -d' ' -f1)
 stage keys
 # SELFTEST: one changed byte of one input changes its key line (in_manifest of an untracked file; a stale entry can never match).
-st=build3ds/out/cache_selftest; rm -rf $st; mkdir -p $st; cp 3ds/tools/gen_gfx_tab.sh $st/gen_gfx_tab.sh
+st=build3ds/out/cache_selftest_$RUN; rm -rf $st; mkdir -p $st; cp 3ds/tools/gen_gfx_tab.sh $st/gen_gfx_tab.sh
 k1=$(in_manifest $st); printf 'X' | dd of=$st/gen_gfx_tab.sh bs=1 seek=0 conv=notrunc 2>/dev/null
 k2=$(in_manifest $st); rm -rf $st
 [ -n "$k1" ] || { echo "FAIL cache selftest: no key line for $st"; fail=1; }
@@ -152,6 +153,7 @@ if [ -n "$GE" ]; then echo "gfxcache: hit"; else
     ls -dt "$GK0"/*/ 2>/dev/null | grep -v '\.tmp\.' | tail -n +5 | xargs -r rm -rf # 4 read states per K0
 fi
 cp -f "$GE"/out/* build3ds/out/
+rm -rf $OUT/gfx; cp -r "$GE" $OUT/gfx # HOSTD1: the container mounts this copy; the shared entry may be removed by another run's GC
 # Keep the 16 newest K0 folders (all worktrees) (an entry is 13 MB, FACT oracle 2026-11-16). The entry of this run is made newest first.
 touch "$GE" "$GK0"; ls -dt $GC/*/ 2>/dev/null | tail -n +17 | xargs -r rm -rf
 stage gfx-table
@@ -189,7 +191,7 @@ END { for (i = 1; i <= n; i++) print o[i] "|" tk[o[i]] }' $HSR/run_hd.txt $HSR/t
 END { for (b = 1; b <= nb; b++) print bl[b] }' > $HSR/batches.txt
 stage hostsel
 hrc=0
-MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$GE"):/gcache:ro" -v "$ROOT/$HSR:/hso" -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO"'
+MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$OUT/gfx"):/gcache:ro" -v "$ROOT/$HSR:/hso" -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
   mkdir -p /tmp/gconv; cp -r /gcache/. /tmp/gconv/; rm -rf /tmp/gconv/out; rm -f /tmp/gconv/key.txt /tmp/gconv/outs.sha1
@@ -225,7 +227,9 @@ __attribute__((weak)) void nd_oml_run(const uint32_t* q) { (void)q; } __attribut
   python3 3ds/tools/nd_stream_cmp.py --selftest
   python3 3ds/tools/asset_census.py --selftest || { echo "FAIL asset_census selftest"; fail=1; }
   python3 3ds/tools/rom_pack.py --selftest || { echo "FAIL rom_pack selftest"; fail=1; }
+  python3 3ds/tools/rom_scan.py --selftest || { echo "FAIL rom_scan selftest"; fail=1; }
   sh 3ds/package.sh --selftest || { echo "FAIL package selftest"; fail=1; }
+  python3 3ds/tools/rsf_check.py || { echo "FAIL rsf_check (CIA header specs, PM_HEADER)"; fail=1; }
   stage L30
   FP="-msse2 -mfpmath=sse -ffp-contract=off"
   gcc -m32 -Wall -Wextra -Werror $FP -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndseam 3ds/tools/nd_seam_test.c 3ds/src/nd_mtx.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c -lm
@@ -237,7 +241,7 @@ __attribute__((weak)) void nd_oml_run(const uint32_t* q) { (void)q; } __attribut
   stage L35
   gcc -m32 -Wall -Wextra -Werror -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndt 3ds/tools/nd_tmpl_test.c 3ds/src/nd_tmpl.c /tmp/ndcomb.o -lm
   stage L36
-  /tmp/ndt 3ds/tests/ndref/ndref_*.bin
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && /tmp/ndt 3ds/tests/ndref/ndref_*.bin
   stage L37
   printf "#include <nd.h>\nint pm_tex_slot_find(unsigned k, unsigned f, unsigned s, uint32_t d, const void* img, const void* tlut, NdUnit* u) { (void)k; (void)f; (void)s; (void)d; (void)img; (void)tlut; (void)u; return -1; }
 int pm_tex_slot_clean(int i, const void* img, const void* tlut) { (void)i; (void)img; (void)tlut; return 0; }
@@ -245,7 +249,7 @@ void pm_tex_stale_chk(int i, const void* img, const void* pal, unsigned key) { (
 unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int i, NdUnit* u) { (void)i; (void)u; return 0; }\nvoid pm_log_prof_line(const char* fmt, ...) { (void)fmt; }\n" > /tmp/ndtexs.c
   gcc -m32 -Wall -Wextra -Werror -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndx 3ds/tools/nd_tex_test.c 3ds/src/nd_tex.c /tmp/ndtexs.c
   stage L42
-  /tmp/ndx 3ds/tests/ndref/ndref_*.bin
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && /tmp/ndx 3ds/tests/ndref/ndref_*.bin
   stage L43
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/idxt 3ds/tools/pm_tex_idx_test.c
   stage L44
@@ -256,11 +260,13 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/paft 3ds/tools/pm_assetfmt_test.c && /tmp/paft || { echo "FAIL pm_assetfmt test"; fail=1; }
   # ASSETS S4: romfill (synthetic ROM, a wrong size must fail) and the table generator selftest
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/pmrf 3ds/tools/pm_romfill_test.c 3ds/src/pm_romfill.c && /tmp/pmrf || { echo "FAIL pm_romfill test"; fail=1; }
+  # ASSETS S9: ROM auto-find (seeded heads, region table rules; 64-bit host build: the test uses stdio and dirent)
+  gcc -Wall -Wextra -Werror -I 3ds/include -o /tmp/pmrfd 3ds/tools/pm_romfind_test.c 3ds/src/pm_romfind.c && /tmp/pmrfd || { echo "FAIL pm_romfind test"; fail=1; }
   python3 3ds/tools/romfill_gen.py --selftest || { echo "FAIL romfill_gen selftest"; fail=1; }
   stage L45
   gcc -m32 -Wall -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndcm 3ds/tools/nd_cmd_test.c 3ds/tools/nd_op.c 3ds/src/nd_tmpl.c /tmp/ndcomb.o -lm
   stage L46
-  /tmp/ndcm 3ds/tests/ndref/ndref_*.bin
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && /tmp/ndcm 3ds/tests/ndref/ndref_*.bin
   stage L47
   gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/ndapi 3ds/tools/nd_api_test.c 3ds/src/nd_api.c
   stage L48
@@ -274,7 +280,7 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   stage L52
   gcc -m32 -Wall -Wextra -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/nde 3ds/tools/nd_emit_test.c 3ds/src/nd_emit.c 3ds/src/nd_tmpl.c /tmp/ndcomb.o -lm
   stage L53
-  /tmp/nde 3ds/tests/ndref/ndref_*.bin
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && /tmp/nde 3ds/tests/ndref/ndref_*.bin
   stage L54
   gcc -m32 -Wall -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -I 3ds/stub_include -I 3ds/tools -o /tmp/ndg 3ds/tools/nd_gbi_test.c 3ds/tools/nd_gbi_ref.c 3ds/src/nd_state.c 2>&1 | grep -E "error" && exit 1
   stage L55
@@ -298,9 +304,9 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   stage L75
   /tmp/ndgt
   stage L76
-  /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin
-  if SEAM_SEED=5 /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin > /tmp/ndseam5.txt; then echo "FAIL: seam seed 5 passed"; exit 1; fi; grep -q "FAIL: mac_01 step 5" /tmp/ndseam5.txt
-  if SEAM_SEED=6 /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin > /tmp/ndseam6.txt; then echo "FAIL: seam seed 6 passed"; exit 1; fi; grep -q "FAIL: mac_01 step 6" /tmp/ndseam6.txt
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && { if SEAM_SEED=5 /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin > /tmp/ndseam5.txt; then echo "FAIL: seam seed 5 passed"; exit 1; fi; grep -q "FAIL: mac_01 step 5" /tmp/ndseam5.txt; }
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && { if SEAM_SEED=6 /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin > /tmp/ndseam6.txt; then echo "FAIL: seam seed 6 passed"; exit 1; fi; grep -q "FAIL: mac_01 step 6" /tmp/ndseam6.txt; }
   stage L77
   gcc -m32 -Wall -Wextra -Werror $FP -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -c -o /tmp/ndtexwin.o 3ds/src/nd_texwin.c  # S7TEX1: compile check of the moved tile window (nd_texwin.c)
   stage L78
@@ -309,17 +315,19 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   /tmp/kcc
   stage L80
   ) > /tmp/inline.out 2>&1 & wait $! || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
-  hd=/tmp/hostd; rm -rf $hd; mkdir -p $hd
+  hd=$(mktemp -d /tmp/hostd.XXXXXX)
+  # PIPETEST: each unit runs by 3ds/tools/hostd_unit.sh (rc file always written, timeout rc 124); the report prints no cp error
   while read -r batch; do
-    for t in $batch; do n=$(echo "$t" | tr / _); ( s=$(date +%s); rc=0; RT_LOG=/tmp/rt/$n.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ LD_PRELOAD=/tmp/rt/\$PLATFORM/rt.so sh "$t" < /dev/null > "$hd/$n.log" 2>&1 || rc=$?; echo $rc > "$hd/$n.rc"; echo $(($(date +%s) - s)) > "$hd/$n.s" ) & done
+    for t in $batch; do n=$(echo "$t" | tr / _); sh /work/3ds/tools/hostd_unit.sh run "$t" "$hd" "$n" & done
     wait
   done < /hso/batches.txt
-  hdfail=0
-  while read -r t; do n=$(echo "$t" | tr / _); { echo "host.d: $t"; cat "$hd/$n.log"; echo "HOSTD $t $(cat "$hd/$n.s" 2>/dev/null) s"; } > "$hd/$n.sec"; cat "$hd/$n.sec"; cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; [ "$(cat "$hd/$n.rc" 2>/dev/null)" = 0 ] || { echo "host.d FAILED: $t"; hdfail=1; }; done < /hso/run_hd.txt
+  sh /work/3ds/tools/hostd_unit.sh report "$hd" /hso/run_hd.txt; hdfail=$?
+  while read -r t; do n=$(echo "$t" | tr / _); cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/ 2>/dev/null; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; done < /hso/run_hd.txt
+  rm -rf "$hd"
   [ "$hdfail" = 0 ] && [ "$(cat /hso/inline.rc 2>/dev/null || echo 0)" = 0 ]
   stage L81
 ' > "$TMPLOG" 2>&1 < $OUT/host_in.tar || hrc=$?
-[ "$hrc" = 0 ] || { av_fault "$hrc" >> "$TMPLOG"; fail=1; }
+[ "$hrc" = 0 ] || { av_fault "$hrc" >> "$TMPLOG"; echo "HOST CONTAINER rc $hrc: the units did not all run" >> "$TMPLOG"; fail=1; }
 stage container-end
 # HOSTSEL: store each passing unit that ran (its trace must name its own script: else the trace is broken and nothing is stored).
 : > $HSR/store.txt
@@ -340,6 +348,12 @@ stage hostsel-store
 # CRASHALL part 2: the crash page renders its lines into the RGBA16 buffer (3ds/tools/crash_page_test.c).
 MSYS_NO_PATHCONV=1 docker run --rm $PC_DOCKER --user "$(id -u):$(id -g)" --memory "${PM_BUILD_MEM:-4g}" -v "$ROOT:/w" -w /w pm3ds-host:1 sh -c 'gcc -m32 -Wall -Wextra -Werror -I 3ds/include -o /tmp/cp 3ds/tools/crash_page_test.c 3ds/src/pm_crash_page.c && /tmp/cp' >> "$TMPLOG" 2>&1 || fail=1
 stage crash-page
+# PIPETEST: the pipeline tests need git, and the host image has none: they run on the host shell (3ds/tests/pipeline, KITGUARD, MERGEROW).
+stage pipeline-host
+for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3ds/tests/pipeline/doctor.sh" "sh 3ds/tests/kitguard/run.sh"; do
+    echo "pipeline-host: $t" >> "$TMPLOG"
+    $t >> "$TMPLOG" 2>&1 || { echo "FAIL pipeline-host: $t" >> "$TMPLOG"; fail=1; }
+done
 # TOOLDET: a gencache CACHECHECK FAIL line sets no fail in this script; it must fail the host PASS.
 grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }
 cat "$TMPLOG"

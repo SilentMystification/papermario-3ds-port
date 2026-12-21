@@ -39,6 +39,7 @@ gc_get() {
     case "${PM_CACHE:-on}" in off|check) return 1 ;; esac
     d=$(gc_dir "$g" "$k")
     gc_ok "$d" "$k" || return 1
+    : > "$d/busy" 2>/dev/null # PIPETEST: a hit marks the entry busy (gc_trim keeps it for 30 min)
     for p in "$@"; do [ -f "$d/${p%%:*}" ] || { rm -rf "$d"; return 1; }; done
     for p in "$@"; do
         f=${p#*:}
@@ -86,6 +87,7 @@ gc_get_dir() {
     case "${PM_CACHE:-on}" in off|check) return 1 ;; esac
     d=$(gc_dir "$1" "$2")
     gc_ok "$d" "$2" || return 1
+    : > "$d/busy" 2>/dev/null # PIPETEST: a hit marks the entry busy (gc_trim keeps it for 30 min)
     e=$(basename "$d"); n=$(grep -c . "$d/out.sha1")
     if [ "$(cat "$4" 2>/dev/null)" = "$e" ] && [ "$(ls -A "$3" 2>/dev/null | wc -l | tr -d ' ')" = "$n" ]; then return 0; fi
     rm -rf "$3"; mkdir -p "$3"
@@ -119,7 +121,17 @@ gc_put_dir() {
     return 0
 }
 
-# gc_trim <gen>: keeps the newest GENCACHE_KEEP (default 12) entries of the gen.
+# gc_trim <gen>: keeps the newest GENCACHE_KEEP (default 12) entries of the gen. PIPETEST: an entry with a busy marker (a hit
+# of the last 30 min, written by gc_get and gc_get_dir: a parallel run may read it) is kept whatever its rank; a temp folder
+# (<key dir>.tmp.<pid>) older than a day is an orphan of a run that died and is removed.
 gc_trim() {
-    ls -1dt "$GC_ROOT/$1"/*/ 2>/dev/null | grep -v '\.tmp\.' | tail -n +$((${GENCACHE_KEEP:-12} + 1)) | while read -r x; do rm -rf "$x"; done
+    keep=${GENCACHE_KEEP:-12}; i=0
+    for x in $(ls -1dt "$GC_ROOT/$1"/*/ 2>/dev/null); do
+        case "$x" in *.tmp.*) continue ;; esac
+        i=$((i + 1)); [ "$i" -le "$keep" ] && continue
+        [ -n "$(find "$x/busy" -mmin -30 2>/dev/null)" ] && continue
+        rm -rf "$x"
+    done
+    find "$GC_ROOT/$1" -maxdepth 1 -name '*.tmp.*' -mmin +1440 -exec rm -rf {} + 2>/dev/null
+    return 0
 }

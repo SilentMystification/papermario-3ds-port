@@ -1127,6 +1127,7 @@ static void writer_main(void* arg) {
 int pm_log_writer_core(void) { return writer_core; }
 unsigned pm_log_writer_hb(void) { return writer_hb; }
 unsigned pm_log_dropped(void) { return q_drop_total + q_dropped; }
+unsigned pm_log_abandoned(void) { return q_abandoned; } /* QSTAT: the drain's abandoned positions, for the queue stat line */
 
 static int start_writer(int id, int core) {
     LightEvent_Clear(&ev_started);
