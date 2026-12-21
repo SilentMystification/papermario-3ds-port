@@ -18,7 +18,8 @@ void pm_rs_auread_get(unsigned* n, unsigned* bytes, unsigned* max, unsigned* chu
 int pm_rom_stream_start(const char* path, unsigned char* block, unsigned size, const PmRsSeg* keep, unsigned nkeep, unsigned resident);
 /* STREAM2: resident = bytes of the packed image in the block; the keep ranges past it stream through the block cache (pm_os.c). */
 int pm_rs_file_read(unsigned addr, void* out, unsigned n); /* n bytes at ROM address addr from the file, or -1 */
-unsigned pm_rs_piece_boot(void); /* the SD piece size of this boot (pr_piece_bytes of the probe rate) */
+unsigned pm_rs_piece_boot(void);
+int pm_rs_worker_start(void (*fn)(void*), const char* name); /* STREAM5: the ROM cache worker thread (pm_romload.c) */ /* the SD piece size of this boot (pr_piece_bytes of the probe rate) */
 void pm_rom_stream_poll_slow(void);
 /* Game thread, top of each frame: shows the fatal screen when a chunk read failed. One load once the stream is done. */
 static inline void pm_rom_stream_poll(void) {

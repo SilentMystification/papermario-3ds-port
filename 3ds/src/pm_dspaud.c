@@ -148,6 +148,20 @@ static const char* sample_build(const DspaSample* s, Ent* out, int owner, unsign
     return NULL;
 }
 
+/* STREAM5: a sample whose bytes stream (pm_rom_ptr gives NULL) is decoded from a copy: pm_rom_copy reads the cache (a warm slot is a
+ * memcpy) or the SD (a miss: one synchronous read per piece on this thread). The copy is freed after the decode. */
+void pm_rom_copy(unsigned addr, void* out, unsigned n);
+static const char* sample_build_any(const DspaSample* s, Ent* out, int owner, unsigned now) {
+    if (s->rom) return sample_build(s, out, owner, now);
+    u8* tmp = (u8*)malloc(s->bytes);
+    if (!tmp) return "no heap for the sample copy";
+    pm_rom_copy((unsigned)s->key, tmp, s->bytes);
+    DspaSample t = *s;
+    t.rom = tmp;
+    const char* why = sample_build(&t, out, owner, now);
+    free(tmp);
+    return why;
+}
 /* BTLWIPE F4: pre-decoded samples. The pre-decode thread (pm_prefetch.c, core 1, lowest priority) builds entries and puts them in this ring;
  * the render thread moves them into the table at its next cache lookup. One producer, one consumer, no lock: the render thread never waits
  * for the low priority thread. */
@@ -180,7 +194,7 @@ void pm_dspa_predecode(const DspaSample* list, int n) {
     if (!pm_dspa_enabled) return;
     for (int k = 0; k < n; k++) {
         const DspaSample* s = &list[k];
-        if (!s->rom || !s->book || s->bytes < 9) continue;
+        if (!s->book || s->bytes < 9) continue; /* STREAM5: a streamed sample is decoded from a copy (sample_build_any) */
         int have = 0;
         for (int i = 0; i < MAXENT && !have; i++) if (ents[i].mem && ents[i].key == s->key) have = 1;
         for (unsigned t = pre_tail; t != pre_head && !have; t++) if (pre_ring[t & (PRE_N - 1)].key == s->key) have = 1;
@@ -188,7 +202,7 @@ void pm_dspa_predecode(const DspaSample* list, int n) {
         if (have) continue;
         if (pre_head - __atomic_load_n(&pre_tail, __ATOMIC_ACQUIRE) >= PRE_N) return;
         Ent* p = &pre_ring[pre_head & (PRE_N - 1)];
-        if (sample_build(s, p, 0, 0)) continue;
+        if (sample_build_any(s, p, 0, 0)) continue;
         pre_n_dec++;
         __atomic_store_n(&pre_head, pre_head + 1, __ATOMIC_RELEASE);
     }
@@ -200,11 +214,11 @@ static Ent* cache_get(const DspaSample* s) {
     if (pre_head != pre_tail) pre_drain(now);
     for (int i = 0; i < MAXENT; i++)
         if (ents[i].mem && ents[i].key == s->key) { ents[i].stamp_ms = now; c_hit++; return &ents[i]; }
-    if (!s->rom || !s->book || s->bytes < 9) return sample_drop("no rom data, book or size", s);
+    if (!s->book || s->bytes < 9) return sample_drop("no book or size", s); /* STREAM5: no ROM pointer is not a drop: the copy path reads it */
     c_miss++;
     unsigned long long t0 = svcGetSystemTick();
     Ent d;
-    const char* why = sample_build(s, &d, 1, now);
+    const char* why = sample_build_any(s, &d, 1, now);
     if (why) return sample_drop(why, s);
     Ent* e = cache_room(d.bytes, 60, now); /* the room made in sample_build: a free entry and the bytes */
     if (!e) { pm_linear_free(d.mem); return sample_drop("no cache entry after the room was made", s); }

@@ -56,6 +56,8 @@ static int rom_remap; /* 1: rom_bytes is the packed image (pm_rom_keep), 0: full
  * the allocation. A byte outside every segment streams: the block cache (rc, pm_romcache.c) fills its slots from the block and the file. */
 static RomSeg* rom_segs;
 static unsigned rom_nseg;
+static int rcw_on; /* STREAM5: the warm worker runs */
+static void rc_warm_main(void* arg);
 static RomCache rc;
 static int rc_on;
 static u8* rc_mem;
@@ -431,6 +433,8 @@ int pm_rom_init(void) {
         }
         LightLock_Init(&rc_lock);
         rc_on = 1;
+        rcw_on = pm_rs_worker_start(rc_warm_main, "rc_warm"); /* STREAM5: the warm worker */
+        if (!rcw_on) pm_log_w("rom cache: no warm thread, the map and sample warms are off");
     }
     if (!pm_rom_stream_start(path, block, rom_size, (const PmRsSeg*)rom_segs, rom_nseg, 0xFFFFFFFFu)) {
         free(block);
@@ -572,6 +576,75 @@ static void pi_read_raw(u32 rom_addr, void* buf, u32 size) {
     }
     if (!pm_on_audio()) pm_tex_invalidate(buf, size); /* AU1c: the audio thread reads sound data, never a texture. The cache belongs to core 0. */
     PH_POP();
+}
+
+/* STREAM5: the helpers for the sample and the map warm (prefetch and render threads). All cache calls take rc_lock, one SD slot per lock
+ * hold, so the render thread waits at most one slot read (piece bytes at the SD rate) behind a warm. A resident image (rc_on 0): no-ops. */
+int pm_rom_streams(void) { return rc_on; }
+void pm_rom_copy(unsigned addr, void* out, unsigned n) { pi_read_raw(addr, out, n); } /* any range: resident copy, cache, or SD */
+#define RCW_N 64u
+static u32 rcw_r[RCW_N][2];
+static unsigned rcw_n;
+static volatile int rcw_pending;
+/* Pin the slots of the sample ranges r[0..n) that stream (a resident range needs no slot). Replaces the pins of the last call. */
+void pm_rom_pin_set(const unsigned (*r)[2], unsigned n) {
+    unsigned i;
+    if (!rc_on) return;
+    LightLock_Lock(&rc_lock);
+    rc_unpin_all(&rc);
+    LightLock_Unlock(&rc_lock);
+    for (i = 0; i < n; i++) {
+        u32 a, e = r[i][0] + r[i][1];
+        int resident = 0;
+        if (rom_segs) { int si = rs_find(rom_segs, rom_nseg, r[i][0]); resident = si >= 0 && r[i][0] + r[i][1] <= rom_segs[si].start + rom_segs[si].len; }
+        if (resident) continue;
+        for (a = r[i][0] & ~(rc.slot_bytes - 1u); a < e; a += rc.slot_bytes) {
+            LightLock_Lock(&rc_lock);
+            if (rc_pin(&rc, a) != 0) { LightLock_Unlock(&rc_lock); break; } /* no more pinnable slots: the rest is read on demand */
+            LightLock_Unlock(&rc_lock);
+        }
+    }
+}
+/* Protect the slots of the ranges r[0..n) (the current map and its exits) and queue them for the warm worker. The protect list is set
+ * here, before the worker reads anything. */
+void pm_rom_warm_post(const unsigned (*r)[2], unsigned n) {
+    unsigned i;
+    if (!rc_on || !rcw_on) return;
+    if (n > RCW_N) n = RCW_N;
+    LightLock_Lock(&rc_lock);
+    rc_protect_clear(&rc);
+    for (i = 0; i < n; i++) {
+        rcw_r[i][0] = r[i][0]; rcw_r[i][1] = r[i][1];
+        rc_protect(&rc, r[i][0], r[i][1]);
+    }
+    rcw_n = n;
+    __atomic_store_n(&rcw_pending, 1, __ATOMIC_RELEASE);
+    LightLock_Unlock(&rc_lock);
+}
+/* The warm worker: loads the queued ranges slot by slot (rc_warm never evicts a protected or pinned slot). Lowest priority. */
+static void rc_warm_main(void* arg) {
+    (void)arg;
+    for (;;) {
+        if (__atomic_load_n(&rcw_pending, __ATOMIC_ACQUIRE)) {
+            u32 r[RCW_N][2];
+            unsigned i, n;
+            LightLock_Lock(&rc_lock);
+            n = rcw_n;
+            memcpy(r, rcw_r, sizeof(r[0]) * n);
+            __atomic_store_n(&rcw_pending, 0, __ATOMIC_RELEASE);
+            LightLock_Unlock(&rc_lock);
+            for (i = 0; i < n; i++) {
+                u32 a, e = r[i][0] + r[i][1];
+                for (a = r[i][0] & ~(rc.slot_bytes - 1u); a < e; a += rc.slot_bytes) {
+                    LightLock_Lock(&rc_lock);
+                    rc_warm(&rc, a, rc.slot_bytes);
+                    LightLock_Unlock(&rc_lock);
+                }
+            }
+        } else {
+            svcSleepThread(2000000LL);
+        }
+    }
 }
 
 /* BOOT2 (fix a): au_read_rom while the stream runs: the exact n bytes from the file (pm_rs_read_direct), not the 128 KB chunks that

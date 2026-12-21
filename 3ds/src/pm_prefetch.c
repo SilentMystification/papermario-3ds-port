@@ -144,6 +144,8 @@ unsigned char* pm_prefetch_nb_take(int i, unsigned* node, unsigned* key, const u
     return b;
 }
 
+void pm_rom_pin_set(const unsigned (*r)[2], unsigned n); /* pm_os.c */
+static unsigned pf_pin[PF_SMP][2]; /* STREAM5: the song's sample ranges for the pin */
 static void pf_main(void* arg) {
     (void)arg;
     for (;;) {
@@ -155,6 +157,9 @@ static void pf_main(void* arg) {
         int song = __atomic_exchange_n(&pf_song, -1, __ATOMIC_ACQ_REL);
         if (song < 0) continue;
         int n = au_song_samples(song, pf_smp, PF_SMP);
+        /* STREAM5: the sample ranges of the song now playing are pinned in the ROM cache (a song change unpins the last set) */
+        for (int k = 0; k < n && k < PF_SMP; k++) { pf_pin[k][0] = (unsigned)(uintptr_t)pf_smp[k].key; pf_pin[k][1] = pf_smp[k].bytes; }
+        pm_rom_pin_set(pf_pin, (unsigned)(n < PF_SMP ? n : PF_SMP));
         for (int k = 0; k < n; k++) {
             pf_maps();
             bs_maps();
