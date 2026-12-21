@@ -75,8 +75,9 @@ build_slot_take() {
                     BUILD_SLOT=$k; BUILD_SLOT_DIR=$s; BUILD_SLOT_SHELL=${BASHPID:-$$}
                     export BUILD_SLOT
                     echo "buildslot: slot $k taken"
-                    # CPUPRIO: the host test pool (hostslots) takes low cores; a build takes high cores first (cpu_pool.sh)
-                    pcls=high; case "$dir" in */hostslots) pcls=low ;; esac
+                    # PIPE3D: the class of the take (cpu_pool.sh): a host test pool (hostslots) is test, a build is build;
+                    # PM_POOL_CLASS (gate, audit) overrides it
+                    pcls=build; case "$dir" in */hostslots) pcls=test ;; esac; [ -n "${PM_POOL_CLASS:-}" ] && pcls=$PM_POOL_CLASS
                     pc_take "$PM_JOB_CPUS" "$pcls" || return 1
                     return 0
                 fi
