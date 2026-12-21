@@ -27,7 +27,7 @@ exit 0
 STUB
 cat > "$T/pm_stub.sh" <<'STUB'
 #!/bin/sh
-# stub for postmerge_bg.sh --queue <commit>: queues nothing
+# stub for the POSTMERGE_BG queue call of merge_row.sh: queues nothing
 echo "queued $2"
 exit 0
 STUB

@@ -6,7 +6,7 @@
 #
 #   python3 3ds/tools/pipe_layers.py check [--root DIR] [--list FILE]
 # Components are found in the code: the named layers (NAMES below) that appear in 3ds/tools or 3ds/tests, and the scripts
-# that build.sh, merge_row.sh and post_merge.sh call from 3ds/tools. Exit 1 (FAIL) when a component has no line, a line
+# that build.sh, and merge_row.sh call from 3ds/tools. Exit 1 (FAIL) when a component has no line, a line
 # names a test file that does not exist, a line has a bad field, a cache has no cachecheck, or a called script is missing.
 # A line with NOTEST is a WARN only: the count is printed.
 import os, re, sys
@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 NAMES = ["HOSTSEL", "BASEREUSE", "POSTASYNC", "CPUPOOL", "DISKGC", "MAINBIN", "WTSYNC", "PCLOAD", "ROOTOWN",
          "TOOLDET", "PIPETEST", "KITGUARD", "MERGEQ", "CPUPRIO"]
-CALLERS = ["3ds/build.sh", "3ds/tools/merge_row.sh", "3ds/tools/post_merge.sh"]
+CALLERS = ["3ds/build.sh", "3ds/tools/merge_row.sh"]
 KINDS = {"layer", "cache", "audit", "pool", "script"}
 SELF_FILES = {"pipe_layers.py", "pipe_layers.txt"}
 CALL_RE = re.compile(r"3ds/tools/([A-Za-z0-9_]+\.(?:sh|py))")

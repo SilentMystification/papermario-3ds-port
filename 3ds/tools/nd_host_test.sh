@@ -160,7 +160,7 @@ stage gfx-table
 # HOSTSEL (3ds/tools/hostsel.py): one result entry per unit (the inline block, each host.d script), keyed by K0 (below) and the
 # content id of every file the unit read (traced, 3ds/tools/readtrace.c). A unit with a hit does not run; its stored output is
 # printed. hostsel.py adds the path list of the tar to K0 (new, removed, created files). The command lines and the environment of
-# every unit are text of this script (self) or of the image (img). PM_HOSTSEL=all runs every unit and fails a unit that had a hit but fails now (the post-merge check, post_merge.sh 4).
+# every unit are text of this script (self) or of the image (img). PM_HOSTSEL=all runs every unit and fails a unit that had a hit but fails now (the daily audit, 3ds/tools/pm.d/audit.sh).
 PY=python; command -v python >/dev/null 2>&1 || PY=python3; command -v py >/dev/null 2>&1 && PY="py -3"
 HS=$MAINR/build3ds/hostsel; HSR=build3ds/out/hs_run_$RUN; rm -rf $HSR; mkdir -p $HSR/hd $HSR/rt
 printf '%s\n' "hostsel v1" "img $IMG_ID" "self $SELF" "assets $AHASH" "rk $(rk_id)" "gfx $(sha1sum < "$GE/key.txt" | cut -c1-40)" > $HSR/k0.txt

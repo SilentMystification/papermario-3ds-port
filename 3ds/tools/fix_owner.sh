@@ -3,7 +3,7 @@
 #   sh 3ds/tools/fix_owner.sh                 lists the root-owned top paths of the folder (no change)
 #   sh 3ds/tools/fix_owner.sh --apply         chown -R <you> of the listed paths in the allow list only (one docker run each)
 #   sh 3ds/tools/fix_owner.sh --apply <path>  the same for one listed path (it must match the allow list)
-# Allow list: build3ds/wt/postmerge/..., build3ds/base_..., 3ds/src/nd_*.c (generated). Other paths are printed with the command
+# Allow list: build3ds/base_..., 3ds/src/nd_*.c (generated). Other paths are printed with the command
 # for the orchestrator; this script never chowns them. Never "/" or a path outside the folder.
 set -u
 ROOT=$(pwd -W 2>/dev/null || pwd)
@@ -20,7 +20,7 @@ list_root() {
 
 allowed() {
     case "$1" in
-        build3ds/wt/postmerge/*|build3ds/wt/postmerge|build3ds/base_*) return 0 ;;
+        build3ds/base_*) return 0 ;;
         3ds/src/nd_*.c) return 0 ;;
     esac
     return 1

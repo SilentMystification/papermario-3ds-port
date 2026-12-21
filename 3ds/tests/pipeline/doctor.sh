@@ -62,16 +62,6 @@ mkdir -p "$M/build3ds/out/hostkey_fix" && touch -d "2 hours ago" "$M/build3ds/ou
 (cd "$M" && PIPE_DOCTOR_FREE_KB=99999999 sh 3ds/tools/pipe_doctor.sh --fix > "$pt_T/fixout" 2>&1); r=$?
 [ "$r" = 0 ] && [ ! -d "$M/build3ds/out/hostkey_fix" ] && grep -q "^DOCTOR FIXED stale hostkey folder build3ds/out/hostkey_fix/" "$pt_T/fixout"; pt_check "doctor: --fix removes a stale hostkey folder and rc 0" $?
 
-# fail: a FAIL file of an older commit that HEAD fixes (HEAD passed) is a leftover; a FAIL file of HEAD itself is not
-H=$(pt_git -C "$M" rev-parse HEAD); sH=$(pt_git -C "$M" rev-parse --short HEAD); P=$(pt_git -C "$M" rev-parse HEAD~1)
-printf 'commit %s\nstep 21\noutput x\ntime now\n' "$P" > "$M/build3ds/out/postmerge_FAIL.txt"
-printf 'post_merge %s rc 0 cold 1 shots 1\n' "$H" > "$M/build3ds/out/post_merge_$sH.done"
-out=$(run_dr); r=$?
-printf '%s\n' "$out" | grep -q "^DOCTOR FAIL leftover"; pt_check "doctor: seeded leftover FAIL file fails" $?
-printf 'commit %s\nstep 21\noutput x\ntime now\n' "$H" > "$M/build3ds/out/postmerge_FAIL.txt"
-out=$(run_dr); r=$?
-[ "$r" = 0 ]; pt_check "doctor: FAIL file of HEAD itself is not a leftover" $?
-
 echo "doctor: $pt_pass PASS, $pt_fail FAIL"
 [ "$pt_fail" -eq 0 ] || exit 1
 exit 0
