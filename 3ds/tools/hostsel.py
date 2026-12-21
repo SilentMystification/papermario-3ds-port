@@ -2,19 +2,23 @@
 """HOSTSEL: one result cache per host test unit of nd_host_test.sh (the inline block, each host.d script).
 
 Store: <root>/<16 hex of sha1(K0 of the unit)>/<16 hex of sha1(full key)>/ with key.txt, reads.txt, out.txt, out.sha1.
-K0 (nd_host_test.sh writes it, the unit name is added here): image, the script, the assets, the trace tool, the path list of
-HOST_IN, the gfx table entry. Full key = K0 + "path id" of every file the unit read (3ds/tools/readtrace.c trace, kept only
-when the path is in the HOST_IN list; ids from host_in.txt, the in_manifest content ids). Only a passing unit is stored.
+K0 (nd_host_test.sh writes it, the unit name is added here): hostsel version, image, assets, the trace tool, the runner
+(hostd_unit.sh and host_prep.sh). It holds no path list and no script hash: a unit's inputs are its traced reads only.
+Traced reads (3ds/tools/readtrace.c, RT_KINDS=1): a file (its content id from host_in.txt), a folder listed or opened
+("<dir>/", "./" for the root: the sha1 of the names of its children in host_in.txt), and a failed open or probe ("!<path>":
+the id of the path now, "-" when it is absent, so a file created later misses). A "@<path>" read is a file below the shared
+/tmp/gconv: it adds the reads of the prep step (prep log). Only a passing unit is stored.
 Cache safety (docs/handoff/plan_buildspeed.md): every lookup recomputes the full key of each stored read list and needs key.txt
 equal and out.sha1 equal to the sha1 of out.txt and reads.txt; a failed entry is removed. A new entry is a temp folder, one rename.
 Usage:
   hostsel.py lookup <root> <k0 file> <host_in.txt> <units file> <hits out>   one line "<unit>\\t<entry dir>" per hit
-  hostsel.py store <root> <k0 file> <host_in.txt> <list>   list lines: unit, trace log, out file, must read (tab separated)
+  hostsel.py store <root> <k0 file> <host_in.txt> <list> [prep log]          list lines: unit, trace log, out file, must, needs
   hostsel.py selftest                                                        seeded faults (host.d/hostsel.sh)
 """
 import hashlib, os, shutil, sys, tempfile, time
 
 KEEP = 4  # read states kept per unit K0
+VER = "hostsel v2"
 
 
 def sha1(b):
@@ -32,15 +36,47 @@ def load_ids(p):
     return ids
 
 
-def k0_of(k0, unit, ids):
-    """K0 of a unit: the K0 text of nd_host_test.sh, the sha1 of the full path list of the tar (every HOST_IN file: a new, a
-    removed or a created once-probed file changes it; this covers each directory listing, glob and failed open of a unit,
-    which the trace does not log), and the unit name."""
-    return k0.rstrip("\n") + "\npaths " + sha1("\n".join(sorted(ids)).encode("utf-8")) + "\nunit " + unit
+_dirs_cache = {}
+
+
+def dir_index(ids):
+    """Folder name -> set of the child names in ids ("./" is the root). Built once per id map."""
+    key = id(ids)
+    if key in _dirs_cache:
+        return _dirs_cache[key][1]
+    idx = {}
+    for p in ids:
+        parts = p.split("/")
+        for i in range(len(parts)):
+            parent = "/".join(parts[:i]) + "/" if i else "./"
+            idx.setdefault(parent, set()).add(parts[i])
+    _dirs_cache[key] = (ids, idx)  # keeps ids alive, so its id() is not reused
+    return idx
+
+
+def k0_of(k0, unit):
+    """K0 of a unit: the K0 text of nd_host_test.sh and the unit name. No path list (a new or removed file of the tree is
+    seen through the traced reads only)."""
+    return k0.rstrip("\n") + "\nunit " + unit
+
+
+def value_of(t, ids, dirs):
+    if t.endswith("/"):
+        return "d:" + sha1("\n".join(sorted(dirs.get(t, ()))).encode("utf-8"))
+    if t.startswith("!"):
+        return ids.get(t[1:], "-")
+    return ids.get(t, "-")
 
 
 def full_key(k0u, reads, ids):
-    return k0u + "\nreads\n" + "\n".join("%s\t%s" % (p, ids.get(p, "-")) for p in reads)
+    dirs = dir_index(ids)
+    return k0u + "\nreads\n" + "\n".join("%s\t%s" % (t, value_of(t, ids, dirs)) for t in reads)
+
+
+def keep_read(t, ids):
+    """A trace token that is an input: a listed file, a folder, a failed probe, a /tmp/gconv read. A file the unit made
+    itself (not in the tar list) is no input."""
+    return t.endswith("/") or t.startswith(("!", "@")) or t in ids
 
 
 def entry_ok(d, key):
@@ -79,7 +115,8 @@ def lookup_unit(root, k0u, ids):
 
 
 def log_paths(log):
-    """The paths of a trace log (None when the log is missing). A "@<path>" path is a read below the shared /tmp/gconv."""
+    """The trace tokens of a log (None when the log is missing). Field 2 of each line: a path, "<dir>/", "!<path>" or
+    "@<path>" (a read below the shared /tmp/gconv)."""
     try:
         txt = open(log, encoding="utf-8", errors="replace").read()
     except OSError:
@@ -107,7 +144,7 @@ def store_unit(root, k0u, ids, log, out, must=None, extra=(), prep=None):
         if pp is None:
             return None, 0
         allp |= pp
-    reads = sorted(allp & set(ids))
+    reads = sorted(t for t in allp if keep_read(t, ids))
     key = full_key(k0u, reads, ids)
     kd = os.path.join(root, sha1(k0u.encode("utf-8"))[:16])
     d = os.path.join(kd, sha1(key.encode("utf-8"))[:16])
@@ -144,43 +181,47 @@ def store_unit(root, k0u, ids, log, out, must=None, extra=(), prep=None):
 def selftest():
     r = tempfile.mkdtemp()
     try:
-        ids = {"a.c": "b:1", "b.h": "b:2", "u.c": "b:3"}
+        ids = {"a.c": "b:1", "b.h": "b:2", "u.c": "b:3", "sub/x.h": "b:6"}
         log = os.path.join(r, "log"); out = os.path.join(r, "out")
-        open(log, "w").write("cc1\ta.c\nsh\tb.h\nsh\tmade.o\n")
+        # a.c, b.h: files; sub/: a folder listed; !inc/probe.h: a failed probe; made.o: made by the unit (no input)
+        open(log, "w").write("cc1\ta.c\nsh\tb.h\nsh\tmade.o\nsh\tsub/\nsh\t!inc/probe.h\n")
         open(out, "w").write("unit ok\n")
-        root = os.path.join(r, "hs"); k0u = k0_of("K v1", "t1", ids)
-        look = lambda i: lookup_unit(root, k0_of("K v1", "t1", i), i)
+        root = os.path.join(r, "hs"); k0u = k0_of("K v2", "t1")
+        def look(i, k=k0u):
+            return lookup_unit(root, k, i)
         def chk(c, msg):
             if not c:
                 raise SystemExit("hostsel FAIL: " + msg)
-        chk(lookup_unit(root, k0u, ids) is None, "hit on an empty store")
+        chk(look(ids) is None, "hit on an empty store")
         d, n = store_unit(root, k0u, ids, log, out)
-        chk(n == 2, "reads %d, want 2 (made.o is no input)" % n)
-        chk(lookup_unit(root, k0u, ids) == d, "no hit after store")
-        chk(lookup_unit(root, k0_of("K v1", "t2", ids), ids) is None, "another unit hit")
-        chk(lookup_unit(root, k0_of("K v2", "t1", ids), ids) is None, "another K0 hit")
+        chk(n == 4, "reads %d, want 4 (a.c b.h sub/ !inc/probe.h; made.o is no input)" % n)
+        chk(look(ids) == d, "no hit after store")
+        chk(lookup_unit(root, k0_of("K v2", "t2"), ids) is None, "another unit hit")
+        chk(lookup_unit(root, k0_of("K v3", "t1"), ids) is None, "another K0 hit")
         chk(look(dict(ids, **{"u.c": "b:9"})) == d, "an unread file edit missed")
         chk(look(dict(ids, **{"a.c": "b:9"})) is None, "a read file edit hit")
-        chk(look({"b.h": "b:2", "u.c": "b:3"}) is None, "a removed read file hit")
-        chk(look(dict(ids, **{"n.c": "b:4"})) is None, "a new file in a scanned folder hit")
-        chk(look({"a.c": "b:1", "b.h": "b:2"}) is None, "a deleted unread file hit")
+        chk(look({"b.h": "b:2", "u.c": "b:3", "sub/x.h": "b:6"}) is None, "a removed read file hit")
+        chk(look(dict(ids, **{"n.c": "b:4"})) == d, "a new unread file at the root missed")
+        chk(look(dict(ids, **{"sub/n.h": "b:5"})) is None, "a new file in a listed folder hit")
+        chk(look(dict(ids, **{"sub/x.h": "b:7"})) == d, "an edit in a listed folder (names kept) missed")
         chk(look(dict(ids, **{"inc/probe.h": "b:5"})) is None, "a created probed-missing file hit")
-        chk(look(ids) == d, "no hit after the list cases")
+        chk(look({"a.c": "b:1", "b.h": "b:2", "sub/x.h": "b:6"}) == d, "a deleted unread file missed")
         open(os.path.join(d, "out.txt"), "a").write("X")
-        chk(lookup_unit(root, k0u, ids) is None, "a changed stored byte hit")
+        chk(look(ids) is None, "a changed stored byte hit")
         chk(not os.path.isdir(d), "the failed entry stayed")
+        d, n = store_unit(root, k0u, ids, log, out)
         chk(store_unit(root, k0u, ids, log, out, "u.c")[0] is None, "a trace without its must file was stored")
         chk(store_unit(root, k0u, ids, log + ".none", out)[0] is None, "a missing trace was stored")
         # HSDEP: a needed unit's reads and the prep reads (for "@" paths) join the key
         xlog = os.path.join(r, "xlog"); plog = os.path.join(r, "plog"); glog = os.path.join(r, "glog")
         open(xlog, "w").write("cc1\tu.c\n"); open(plog, "w").write("cc1\tp.h\n"); open(glog, "w").write("cc1\ta.c\nsh\t@nd_gfx_tab.o\n")
-        ids2 = dict(ids, **{"p.h": "b:7"}); k2 = k0_of("K v1", "t1", ids2)
+        ids2 = dict(ids, **{"p.h": "b:7"}); k2 = k0_of("K v2", "t4")
         d2, n2 = store_unit(root, k2, ids2, log, out, None, [xlog], plog)
-        chk(n2 == 3, "needs: reads %d, want 3 (a.c b.h + u.c of the needed unit)" % n2)
+        chk(n2 == 5, "needs: reads %d, want 5 (a.c b.h sub/ !inc/probe.h + u.c of the needed unit)" % n2)
         chk(lookup_unit(root, k2, dict(ids2, **{"u.c": "b:9"})) is None, "an edit read only by the needed unit hit")
-        k3 = k0_of("K v1", "t3", ids2)
+        k3 = k0_of("K v2", "t3")
         d3, n3 = store_unit(root, k3, ids2, glog, out, None, [], plog)
-        chk(n3 == 2, "prep: reads %d, want 2 (a.c + p.h of the prep)" % n3)
+        chk(n3 == 3, "prep: reads %d, want 3 (@nd_gfx_tab.o a.c p.h)" % n3)
         chk(lookup_unit(root, k3, dict(ids2, **{"p.h": "b:9"})) is None, "an edit read only by the /tmp/gconv prep hit")
         chk(store_unit(root, k3, ids2, glog, out, None, [], plog + ".none")[0] is None, "a unit with @ reads was stored without the prep log")
         chk(store_unit(root, k2, ids2, log, out, None, [xlog + ".none"], plog)[0] is None, "a unit was stored without its needed unit's log")
@@ -189,7 +230,7 @@ def selftest():
         chk(lookup_unit(root, k0u, ids) is None, "a changed read list hit")
     finally:
         shutil.rmtree(r, ignore_errors=True)
-    print("hostsel ok (empty, store, hit, unit, K0, unread hit, read miss, removed read, new file, deleted file, probe, byte, must, no trace, needs, prep, read list)")
+    print("hostsel ok (empty, store, hit, unit, K0, unread hit, read miss, removed read, root and folder files, probe, byte, must, no trace, needs, prep, read list)")
 
 
 def main(a):
@@ -199,7 +240,7 @@ def main(a):
         root, k0, ids, units, hits = a[2], open(a[3], encoding="utf-8").read(), load_ids(a[4]), a[5], a[6]
         with open(hits, "w", encoding="utf-8", newline="\n") as f:
             for u in [l.strip() for l in open(units, encoding="utf-8") if l.strip()]:
-                d = lookup_unit(root, k0_of(k0, u, ids), ids)
+                d = lookup_unit(root, k0_of(k0, u), ids)
                 if d:
                     f.write("%s\t%s\n" % (u, d))
         return 0
@@ -211,7 +252,7 @@ def main(a):
             f = l.rstrip("\r\n").split("\t")
             u, log, out, must = f[:4]
             extra = [x for x in (f[4].split(",") if len(f) > 4 else []) if x]
-            d, n = store_unit(a[2], k0_of(k0, u, ids), ids, log, out, must, extra, prep)
+            d, n = store_unit(a[2], k0_of(k0, u), ids, log, out, must, extra, prep)
             if d is None:
                 print("HOSTSEL FAULT: the read trace of %s (or of a unit it needs, or of the /tmp/gconv prep) is missing or lacks %s. Nothing stored for it." % (u, must))
                 bad = 1

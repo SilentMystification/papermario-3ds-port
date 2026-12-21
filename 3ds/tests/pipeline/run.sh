@@ -22,7 +22,7 @@ mode=${1:-real}
 if [ "$mode" = all ]; then
     rc=0
     sh "$self" || rc=1
-    for s in dirty:merge brokenfixture:brokenfixture nofetch:merge kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun; do
+    for s in dirty:merge brokenfixture:brokenfixture nofetch:merge kitskip:runner smokefail:runner sharedtmp:runner stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload; do
         n=${s%%:*}; st=${s#*:}
         out=$(sh "$self" seed "$n" 2>&1); r=$?
         if [ "$r" -ne 0 ] && printf '%s\n' "$out" | grep -q "^PIPELINE FAIL stage $st:"; then
@@ -290,6 +290,29 @@ printf '%s\n' "$out" | grep -qi "cp:" && die "report printed a cp error"
 rm -f "$pt_T/hdA/$(echo "$U/pass.sh" | tr / _).rc"
 out=$(sh "$HU" report "$pt_T/hdA" "$LST" 2>&1)
 printf '%s\n' "$out" | grep -q "^host.d FAILED: $U/pass.sh (rc missing)" || die "a missing .rc is not a fail line naming the unit"
+ok
+
+stage preload
+# PRELOAD (PIPE2 rule 4): a unit log with a "cannot be preloaded" line (the trace shim was missing: no read trace, or a ccache
+# entry that replays the line) must give the unit rc 1 in host_sched.py; a clean unit stays rc 0. Seed nopre: the check is cut out.
+HS="$ROOT/3ds/tools/host_sched.py"
+[ "$seed" = nopre ] && { python3 - "$HS" "$pt_T/hs_seed.py" <<'PYEOF'
+import sys, re
+s = open(sys.argv[1]).read()
+s = s.replace('"cannot be preloaded" in', 'False and "cannot be preloaded" in')
+open(sys.argv[2], "w").write(s)
+PYEOF
+HS="$pt_T/hs_seed.py"; }
+P="$pt_T/pre"; mkdir -p "$P/out"
+printf 'echo clean\n' > "$P/clean.sh"
+printf 'echo "ERROR: ld.so: object x from LD_PRELOAD cannot be preloaded (cannot open shared object file): ignored." >&2\n' > "$P/bad.sh"
+printf '%s\n%s\n' "$P/clean.sh" "$P/bad.sh" > "$P/run.txt"; : > "$P/tok.txt"; : > "$P/times.txt"
+# the runner stub has no shim (the host has none): it runs the unit and writes rc and s, as hostd_unit.sh does
+printf 'ur=0; sh "$2" < /dev/null > "$3/$4.log" 2>&1 || ur=$?; echo $ur > "$3/$4.rc"; echo 0 > "$3/$4.s"\n' > "$P/runner.sh"
+PM_HOSTD_UNIT="$P/runner.sh" PM_HOST_TIMES="$P/times.txt" PM_HOST_JOBS=2 python3 "$HS" "$P/run.txt" "$P/tok.txt" "$P/out" > /dev/null 2>&1
+cl=$(echo "$P/clean.sh" | tr / _); bd=$(echo "$P/bad.sh" | tr / _)
+[ "$(cat "$P/out/$cl.rc" 2>/dev/null)" = 0 ] || die "a clean unit has no rc 0"
+[ "$(cat "$P/out/$bd.rc" 2>/dev/null)" = 1 ] || die "a unit log with a cannot-be-preloaded line does not fail (rc $(cat "$P/out/$bd.rc" 2>/dev/null))"
 ok
 
 echo "pipeline e2e ok: seed ${seed:-none}"
