@@ -101,7 +101,10 @@ def main():
         ref = os.path.join(GOLD, n + ".png")
         if img is None:
             rows.append((n, "RUN FAILED", "", "", " ".join(err))); failed += 1; continue
-        if update or not os.path.exists(ref):
+        if not update and not os.path.exists(ref):
+            # GAMELOCAL: the reference is a local copy (not in git). Missing: not run; --update makes it.
+            rows.append((n, "skipped", "", "", "skipped: no local golden %s.png (golden.py --update %s makes it)" % (n, n))); continue
+        if update:
             same = [o for o in SCENES if o != n and os.path.exists(os.path.join(GOLD, o + ".png"))
                     and open(os.path.join(GOLD, o + ".png"), "rb").read() == img_bytes(img)]
             if same:

@@ -88,3 +88,11 @@ compile_commands.json
 rows.pkl
 
 3ds/include/pm_build.h
+
+# Game-derived files: local copies only, never committed (ws_ASSETGIT). The list is GAME_LOCAL_LIST in 3ds/tools/game_local.sh.
+/3ds/golden/*.png
+/3ds/tests/ndref/ndref_*.bin
+/3ds/tests/ndref/picbase_census_toad_*.ppm
+/3ds/tests/ndwalk/*.bin
+/3ds/tests/flame/n64_isk03.bin
+/3ds/tests/corpus/order1_sample.gvin

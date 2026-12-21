@@ -16,6 +16,7 @@
 #include "rom_remap.h"
 #include "pm_romload.h"
 #include "pm_region.h"
+#include "pm_romfind.h"
 
 void osInvalICache(void* addr, s32 nbytes) {
     (void)addr;
@@ -266,6 +267,9 @@ int pm_rom_init(void) {
     FILE* pk = fopen("romfs:/rom.pak", "rb");
     FILE* f = pk ? pk : fopen(path, "rb");
     if (!f) f = fopen(path = "baserom.us.z64", "rb");
+    /* S9: no ROM under the known names: the ROM folder is scanned for an accepted region (pm_romfind.c, no setting needed) */
+    static char found_rom[300];
+    if (!f && pm_rom_find_in_dir("sdmc:/3ds/PaperMario", found_rom, sizeof found_rom)) f = fopen(path = found_rom, "rb");
     if (!f) return rom_fail(NULL, "ROM missing. Copy the US Paper Mario ROM to sdmc:/3ds/PaperMario/papermario.z64 (big-endian .z64).");
     if (fseek(f, 0, SEEK_END) != 0) return rom_fail(f, "Cannot read the ROM size. Check the SD card.");
     long sz = ftell(f);
