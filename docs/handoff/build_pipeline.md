@@ -25,6 +25,11 @@ New workspace, asset and shape volumes (cold<pid>), no ccache, no cache read or 
 during the generators (phase 1 with empty generator files of an old mtime, phase 2 with the real files). The cold asset
 volume is a copy of the shared one only when every file has the blob id of a fresh hash of the host files.
 Proof of equal bytes: `PM_LANE=<l> PM_BUILD_REV=<c> PM_CACHE=off sh 3ds/build.sh` with the old and the new tools: same elf, same 3dsx.
+## Cache entries (one place: 3ds/tools/gencache.sh gc_ok, gc_trim; PIPETEST)
+A generator entry is a miss, and its folder is removed, when key.txt is missing (half written), when key.txt is another
+key (an older tool version), or when a file differs from out.sha1. A hit writes a busy marker (30 min): gc_trim keeps a busy
+entry, keeps the newest GENCACHE_KEEP, and removes a temp folder older than a day. Tests: 3ds/tests/host.d/gencache_gc.sh.
+
 ## Rules for a tool change
 1. Never change the container paths /src and /work: the elf holds them (debug info), so the bytes change.
 2. A new input of a step goes into its key. Never key on a time, a path or a commit id alone.
