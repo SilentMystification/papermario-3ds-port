@@ -8,6 +8,7 @@
 #include "ultra64.h"
 #include "gbi_custom.h"
 #include "nd_int.h"
+#include "nd_cullbox.h"
 #include "pm_gpu.h"
 #include "nd.h"
 #include "nd_snap.h"
@@ -26,6 +27,8 @@ u8 vert_live[64];
 int tri_since_vtx;
 u8 vert_scr[64];
 unsigned char vert_cb[64]; /* DIP1: clip bits of vert_p, made once at G_VTX */
+extern float combined_k[4][4]; extern int pm_tw_on; /* nd_mtx_set.c, pm_nusys.c (INTERPB1) */
+unsigned char vert_cbk[64]; /* INTERPB1: clip bits of the K view, made at G_VTX (gv loads); 0 without a K copy */
 float vert_p[64][4]; /* PO2: clip space x y z w of a vertex, transformed once when it is loaded (G_VTX) */
 u8 vert_litf[64]; /* GV5: bit 0 = loaded lit, bit 1 = loaded lit with texgen, bit 2 = the lights changed since (the colour was made then): the CPU path only */
 u8 vert_gvf[64]; /* GV1: bit 0 = vert_p valid, bit 1 = the ring copy's S, T and colour read (gv_xf, GM-3). 3 for every vertex made. */
@@ -93,6 +96,13 @@ float cull_cross(const float* p1, const float* p2, const float* p3) {
     return cross;
 }
 
+static unsigned char gv_clip_k(const Vtx* v) { /* INTERPB1: clip bits of an object vertex under the K view (combined_k) */
+    const float(*m)[4] = combined_k;
+    float x = (float)v->v.ob[0], y = (float)v->v.ob[1], z = (float)v->v.ob[2];
+    float p[4] = { m[0][0] * x + m[1][0] * y + m[2][0] * z + m[3][0], m[0][1] * x + m[1][1] * y + m[2][1] * z + m[3][1],
+                   m[0][2] * x + m[1][2] * y + m[2][2] * z + m[3][2], m[0][3] * x + m[1][3] * y + m[2][3] * z + m[3][3] };
+    return (unsigned char)clip_bits4(p);
+}
 int nd_spr_walk; /* WALLSHADE: 1 while nd_walk_spr runs the walker words of a sprite (the shaded sprite fallback) */
 void gv_params_calc(unsigned tss, GvP* o) { int tw = 1, th = 1; pm_tex_size(&tw, &th); nd_bsrc = nd_ep_bs; NdGvC gc; nd_apw_gvc(&gc); pm_gbi_gv_at(tss, ND_GEOM(), tw, th, o, &gc); /* NWS4C */ nd_bsrc = NULL; if (nd_ap->in.dual_on && nd_spr_walk) for (int q = 0; q < 4; q++) { o->cm[q] *= dual_f[q]; o->ca[q] *= dual_f[q]; } } /* S3N-3b: not static, the ndmcheck compare calls it. KZN04: the shade colour of a shaded sprite, only for the sprite (WALLSHADE) */ /* NWS4B */
 
@@ -279,12 +289,12 @@ static int gv_tri_core(const int* idx) {
     int a = idx[0], b = idx[1], c = idx[2];
     int why = -1;
     const unsigned rm = pm_gv_rejm; /* WIDE4: 0x2c with wide and an orthographic matrix (pm_gpu_set_mvp): the UI spans clip x -1.25..1.25, so the x planes reject nothing (the GPU clips at the screen edge) */
-    if ((vert_cb[a] & vert_cb[b] & vert_cb[c]) & rm) { n_out++; ctr_out = 1; PH_ADD(C_GVREJ, 1); GP_LAP(GPL_EARLY); return 1; }
+    if (nd_tri_out_view(vert_cb[a], vert_cb[b], vert_cb[c], vert_cbk[a], vert_cbk[b], vert_cbk[c], rm, pm_tw_on)) { n_out++; ctr_out = 1; PH_ADD(C_GVREJ, 1); GP_LAP(GPL_EARLY); return 1; }
     if ((vert_cb[a] | vert_cb[b] | vert_cb[c]) & 0x2f) {
         if (!(vert_gvf[a] & 1) && vert_cb[a]) gv_xf(a);
         if (!(vert_gvf[b] & 1) && vert_cb[b]) gv_xf(b);
         if (!(vert_gvf[c] & 1) && vert_cb[c]) gv_xf(c);
-        if ((vert_cb[a] & vert_cb[b] & vert_cb[c]) & rm) { n_out++; ctr_out = 1; PH_ADD(C_GVREJ, 1); GP_LAP(GPL_EARLY); return 1; }
+        if (nd_tri_out_view(vert_cb[a], vert_cb[b], vert_cb[c], vert_cbk[a], vert_cbk[b], vert_cbk[c], rm, pm_tw_on)) { n_out++; ctr_out = 1; PH_ADD(C_GVREJ, 1); GP_LAP(GPL_EARLY); return 1; }
     }
     if (vert_scr[a] | vert_scr[b] | vert_scr[c]) why = GVR_SCR;
     else if (vert_tss[a] != vert_tss[b] || vert_tss[a] != vert_tss[c]) why = GVR_TSS;
@@ -534,7 +544,8 @@ void nd_geom_vtx(u32 w0, u32 w1, const NdW2* list, uint32_t geom, uint32_t tss) 
         }
         if (gv) { gv_load_n += n; PH_ADD(C_GVLOAD, n); }
         int gp1_cls = GP1_CROSS;
-        unsigned char gp1_p = 0;
+        unsigned char gp1_p = 0, gp1_kp = 0;
+        int gp1_kcls = GP1_CROSS;
         s16 gp1_lo[3] = { 32767, 32767, 32767 }, gp1_hi[3] = { -32768, -32768, -32768 };
         if (gv) {
             for (unsigned j = 0; j < n; j++)
@@ -544,6 +555,7 @@ void nd_geom_vtx(u32 w0, u32 w1, const NdW2* list, uint32_t geom, uint32_t tss) 
                     if (o > gp1_hi[q]) gp1_hi[q] = o;
                 }
             gp1_cls = gp1_box_class(gp1_lo, gp1_hi, combined, &gp1_p);
+            if (pm_tw_on) gp1_kcls = gp1_box_class(gp1_lo, gp1_hi, (const float(*)[4])combined_k, &gp1_kp); /* INTERPB1: the K view of the load */
             if (gp1_cls == GP1_IN) { gp1_ld_in++; gp1_vx_in += n; }
             else if (gp1_cls == GP1_OUT) { gp1_ld_out++; gp1_vx_out += n; }
             else { gp1_ld_cross++; gp1_vx_cross += n; }
@@ -555,6 +567,12 @@ void nd_geom_vtx(u32 w0, u32 w1, const NdW2* list, uint32_t geom, uint32_t tss) 
             vert_live[v0 + i] = 1;
             vert_scr[v0 + i] = 0;
             vert_litf[v0 + i] = (u8)(gv && lit_ld ? 1 | ((geom & G_TEXTURE_GEN) ? 2 : 0) : 0);
+            if (gv) { /* INTERPB1: the K bits of the vertex: the K class (IN 0, OUT its subset bits, CROSS per vertex under combined_k) */
+                unsigned char kb = 0;
+                if (pm_tw_on && gp1_kcls == GP1_OUT) kb = gp1_kp;
+                else if (pm_tw_on && gp1_kcls == GP1_CROSS) kb = gv_clip_k(&src[i]);
+                vert_cbk[v0 + i] = kb;
+            } else vert_cbk[v0 + i] = 0;
             if (gv && lit_ld) lit_pending = 1;
             if (gv && gp1_cls == GP1_IN) {
                 vert_cb[v0 + i] = 0;

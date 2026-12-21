@@ -103,6 +103,7 @@ extern u8 vert_litf[64];
 extern u8 vert_live[64];
 extern u8 vert_scr[64];
 extern unsigned char vert_cb[64];
+extern unsigned char vert_cbk[64]; /* INTERPB1: clip bits of the K view (combined_k), set at the load; the trivial reject needs both views */
 extern unsigned ent_skipgen;
 extern unsigned gp1_ld_cross;
 extern unsigned gp1_ld_in;

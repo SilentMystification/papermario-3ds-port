@@ -26,6 +26,7 @@ typedef struct {
     unsigned node, idx;
     unsigned site, socc; /* INTERP8: call site and its occurrence */
     int ni;
+    unsigned cnt; /* FLKRX: the occurrences of (node, site) in the step (site_cnt) */
     Mtx* dest;
     float mf[4][4];
 } Leaf;
@@ -264,6 +265,17 @@ static int scroll_round(float t, int d) {
 #define I8_SAME(o, l) ((o)->node != (l)->node || (o)->site != (l)->site || (o)->socc != (l)->socc)
 #endif
 
+/* FLKRX: the occurrences of (node, site) recorded in the step that owns sotab (gen == frames + 1). The probe order is pm_interp_record's. */
+static unsigned site_cnt(unsigned node, unsigned site) {
+    unsigned h = (node ^ (site * 2246822519u)) >> (32 - RT_BITS);
+    for (int k = 0; k < SO_N; k++, h = (h + 1u) & (SO_N - 1u)) {
+        const SO* e = &sotab[h];
+        if (e->gen != frames + 1u) return 0u;
+        if (e->node == node && e->site == site) return e->n;
+    }
+    return 0u;
+}
+
 void pm_interp_lerp(float t) {
     int paired = 0;
     memset(rtab, 0, RT_SIZE * sizeof(RT));
@@ -276,6 +288,7 @@ void pm_interp_lerp(float t) {
         scsh[i][1] = scroll_round(t, scwrap(e->cur[1] - e->prev[1], e->w[1]));
     }
     if (!recording || !pnleaf) return;
+    for (int i = 0; i < nleaf; i++) leaves[i].cnt = site_cnt(leaves[i].node, leaves[i].site);
     memset(ptab, 0, PT_SIZE * sizeof(short));
 #ifdef INTERP8_FAULT
     memset(ntab, 0, NT_SIZE * sizeof(short));
@@ -306,6 +319,7 @@ void pm_interp_lerp(float t) {
         for (; ptab[h]; h = (h + 1) & (PT_SIZE - 1)) {
             Leaf* o = &pleaves[ptab[h] - 1];
             if (I8_SAME(o, l)) continue;
+            if (o->cnt != l->cnt) break; /* FLKRX: the site has another count than the step before (a draw died or spawned): no pair */
             hit = 1; if (!memcmp(o->mf, l->mf, sizeof o->mf)) ik_st++; /* IK0 */
             float (*r)[4] = repl[paired];
             for (j = 0; j < 16; j++) r[j >> 2][j & 3] = (1.f - t) * o->mf[j >> 2][j & 3] + t * l->mf[j >> 2][j & 3];
@@ -328,6 +342,7 @@ void pm_interp_stop(void) {
     previous_camera_epoch = camera_epoch;
     if (!recording) return;
     recording = 0;
+    for (int i = 0; i < nleaf; i++) leaves[i].cnt = site_cnt(leaves[i].node, leaves[i].site); /* FLKRX: the counts of this step, for the next pairing */
     memcpy(pleaves, leaves, nleaf * sizeof(Leaf));
     memcpy(pnodes, nodes, nnode * sizeof(Node));
     pnleaf = nleaf;
