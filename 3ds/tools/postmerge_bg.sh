@@ -9,7 +9,8 @@
 # postmerge_runs.jsonl (runs.jsonl lines of the checks; merge_row.sh step 5 adds them to main), postmerge_FAIL.txt.
 # The runner checks the queued commits oldest first, each in the worktree build3ds/wt/postmerge (detached at the commit; never the
 # main folder, so a merge can run at the same time): sh 3ds/tools/post_merge.sh <commit> <cold> <shots> (POST_MERGE: a replacement
-# for tests). cold 1 on every EVERY-th merge commit (merge count mod EVERY = 0), shots 1 on the next one (mod EVERY = 1); a --full
+# for tests). cold 1 on every job (BUILDCACHE: post_merge.sh runs the cold audit only when due, once a day or on a cache input change),
+# shots 1 on every EVERY-th merge commit (merge count mod EVERY = 1); a --full
 # job, or any job while postmerge_FAIL.txt exists, runs both. rc != 0 writes postmerge_FAIL.txt: merge_row.sh refuses a merge and
 # push_3ds.sh refuses a push while it exists. rc 0 of a job with cold 1 and shots 1 on a commit that descends from the FAIL commit
 # (not the same commit) removes the file.
@@ -57,7 +58,7 @@ pm_drain() {
         s=$(git rev-parse --short "$c")
         n=$(git rev-list --merges --first-parent --count "$c")
         cold=0; shots=0
-        [ $((n % EVERY)) -eq 0 ] && cold=1
+        cold=1 # BUILDCACHE: post_merge.sh runs the cold audit only when due (once a day or a cache input change)
         [ $((n % EVERY)) -eq 1 ] && shots=1
         if [ -n "$full" ] || [ -f "$FAIL" ]; then cold=1; shots=1; fi
         o=build3ds/out/post_merge_$s.txt
