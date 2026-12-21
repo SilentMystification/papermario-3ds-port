@@ -1184,6 +1184,7 @@ static void game_thread(void* arg) {
 #else
     pm_shape_boot_run("papermario.z64", 0); /* ASSETS S8: first-time shape setup, then the data folder or the packed copy */
 #endif
+    { extern void pm_sd_probe(void); pm_sd_probe(); } /* SDPROBE: one-time SD read rates in the log */
     pm_mem_log("boot");
     pm_zbuf_reserve(); /* PAUSEC: the pause picture, while the heap is whole (after the ROM, so the ROM check is unchanged) */
     nd_rec_reserve(); /* HWFIX: stream chunks 0 and 1 of both contexts, while the heap is whole */

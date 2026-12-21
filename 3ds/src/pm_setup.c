@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <stdlib.h>
 #include "nd_shape_conv.h"
 #include "pm_assetfmt.h"
 #include "pm_shape_pick.h"
@@ -15,6 +16,8 @@
 #include "pm_setup_bar.h"
 #include "nd_shape_conv.h"
 #include <3ds.h>
+
+unsigned pm_ticks(void); unsigned pm_tick_hz(void); /* pm_main.c */
 
 #define PM_DATA_DIR "sdmc:/3ds/PaperMario/data"
 #define PM_MANIFEST_PATH PM_DATA_DIR "/manifest.txt"
@@ -251,4 +254,50 @@ int pm_shape_boot_run(const char* rom_path, int lite) {
         pm_log_w("setup: nothing to do");
     }
     return pm_shape_boot_pick(lite, fnv);
+}
+
+/* SDPROBE: one-time SD throughput probe (boot). An 8 MB scratch file is written once, then read at 4 KB, 64 KB, 256 KB and 1 MB per call
+ * with the stdio buffer off. The rates go to the log at warn level. The marker file keeps the probe to one run per install. */
+#define PM_PROBE_PATH PM_DATA_DIR "/sdprobe.bin"
+#define PM_PROBE_MARK PM_DATA_DIR "/sdprobe.txt"
+#define PM_PROBE_BYTES (8u * 1024u * 1024u)
+void pm_sd_probe(void) {
+    static const unsigned sz[4] = { 4096u, 65536u, 262144u, 1048576u };
+    unsigned char* blk;
+    struct stat mk;
+    FILE* f;
+    if (stat(PM_PROBE_MARK, &mk) == 0) return;
+    if (pm_setup_mkdir(PM_DATA_DIR) != 0) return;
+    blk = malloc(1048576u); /* 1 MB block, freed at the end of the probe (boot heap) */
+    if (!blk) { pm_log_w("sd probe: no 1 MB block"); return; }
+    f = fopen(PM_PROBE_PATH, "rb");
+    if (!f) {
+        f = fopen(PM_PROBE_PATH, "wb");
+        if (!f) { pm_log_w("sd probe: cannot write %s", PM_PROBE_PATH); return; }
+        memset(blk, 0x5a, 1048576u);
+        for (unsigned k = 0; k < PM_PROBE_BYTES; k += 1048576u) fwrite(blk, 1, 1048576u, f);
+        fclose(f);
+        f = fopen(PM_PROBE_PATH, "rb");
+        if (!f) { free(blk); return; }
+    }
+    fseek(f, 0, SEEK_END); /* the size of an older file is not checked: a short file is read as far as it goes */
+    for (int i = 0; i < 4; i++) {
+        unsigned got = 0, t0, t1;
+        double mbs;
+        fseek(f, 0, SEEK_SET);
+        setvbuf(f, NULL, _IONBF, 0);
+        t0 = pm_ticks();
+        while (got < PM_PROBE_BYTES) {
+            size_t n = fread(blk, 1, sz[i], f);
+            if (n == 0) break;
+            got += (unsigned)n;
+        }
+        t1 = pm_ticks();
+        mbs = t1 > t0 ? (double)got / (1024.0 * 1024.0) / ((double)(t1 - t0) / (double)pm_tick_hz()) : 0.0;
+        pm_log_w("sd probe read %u KB per call: %.2f MB/s (%u bytes)", sz[i] / 1024u, mbs, got);
+    }
+    fclose(f);
+    free(blk);
+    f = fopen(PM_PROBE_MARK, "wb");
+    if (f) { fputs("probe done\n", f); fclose(f); }
 }
