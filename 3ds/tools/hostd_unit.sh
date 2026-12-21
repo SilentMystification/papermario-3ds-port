@@ -11,10 +11,12 @@ case "$mode" in
 run)
     t=${2:?unit}; hd=${3:?folder}; n=${4:?name}; cap=${HOSTD_CAP:-600}
     s=$(date +%s)
-    export LD_PRELOAD='/tmp/rt/$PLATFORM/rt.so' # literal: the dynamic loader expands $PLATFORM (x86_64, i386), as the loop did before
-    export RT_LOG="/tmp/rt/$n.log" RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/
     ur=0
-    timeout "$cap" sh "$t" < /dev/null > "$hd/$n.log" 2>&1 || ur=$?
+    # The trace shim is set only inside this subshell: date, echo and the runner's own steps run without it, so a missing shim
+    # (the pipeline fixture runs this script on the host) prints nothing outside the unit log.
+    ( export LD_PRELOAD='/tmp/rt/$PLATFORM/rt.so' # literal: the dynamic loader expands $PLATFORM (x86_64, i386)
+      export RT_LOG="/tmp/rt/$n.log" RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/
+      exec timeout "$cap" sh "$t" < /dev/null > "$hd/$n.log" 2>&1 ) || ur=$?
     echo "$ur" > "$hd/$n.rc"
     echo $(( $(date +%s) - s )) > "$hd/$n.s"
     exit 0 ;;

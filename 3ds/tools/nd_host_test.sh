@@ -354,7 +354,11 @@ for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3
 done
 # PRELOAD (HOSTSPEED): a unit whose child lost the trace shim ("cannot be preloaded") runs with no read trace, so its stored read list would miss inputs.
 if ! printf "%s\n" "ERROR: ld.so: object x from LD_PRELOAD cannot be preloaded" | grep -q "cannot be preloaded"; then echo "FAIL preload gate selftest" >> "$TMPLOG"; fail=1; fi
-if grep -a -q "cannot be preloaded" "$TMPLOG"; then echo "FAIL: a unit log has a cannot-be-preloaded line (no read trace for that unit)" >> "$TMPLOG"; fail=1; fi
+# ROOT CAUSE (HOSTSPEED): ccache stores the stderr of a compile and replays it on every hit. A miss that ran while the shim was
+# missing stored the preload error lines, so each later hit of that entry printed them (95 lines per run, same units). The entry is
+# poisoned: the fail below also clears the host ccache volume, so the next run recompiles clean.
+if grep -a -q "cannot be preloaded" "$TMPLOG"; then echo "FAIL: a unit log has a cannot-be-preloaded line (no read trace for that unit; ccache volume cleared)" >> "$TMPLOG"; fail=1
+    docker run --rm -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache pm3ds-host:1 ccache -C > /dev/null 2>&1 || true; fi
 # TOOLDET: a gencache CACHECHECK FAIL line sets no fail in this script; it must fail the host PASS.
 grep -q "CACHECHECK FAIL" "$TMPLOG" && { echo "FAIL: a CACHECHECK FAIL line" >> "$TMPLOG"; fail=1; }
 cat "$TMPLOG"
