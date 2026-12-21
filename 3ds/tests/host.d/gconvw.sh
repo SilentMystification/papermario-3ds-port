@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # GCONVW: the own-TU split of gen_gfx_syms.py. The fixture (3ds/tests/gconvw/w.c, namespace tw) gives one TU file; it must equal
 # exp_tu0.c (written by hand). GCONVSPLIT: a TU file is gconv_tu_<source path, other characters as _>.c. CR bytes are dropped first: the generator and the checkout differ in line endings on Windows (mechanical fix, FXREST1). The seeded fault (DEF without the N(x) form) must differ. The TU object needs the gconv_sym section.
 F="-DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -DVERSION=us -D_MIPS_SZLONG=32 -Dnullptr=NULL"

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # FADE2: the room door ramp (rooms.c) writes ShroudTintAmt, the same value the sky reads (background.c:199). The room shroud is
 # no longer a second value (RoomShroudAmt is gone), so models and sky read one amount. The battle zeroes the world shroud at
 # start (16C8E0.c, after the save) and restores it at the end. The functions are extracted from src/model.c (the real code).
@@ -30,7 +31,7 @@ int main(void) {
     return !ok;
 }
 EOT
-gcc -m32 -w -o $N/t $N/new.c || { echo "fade2 FAIL build"; exit 1; }
+sh 3ds/tools/hostlink.sh -m32 -w -o $N/t $N/new.c || { echo "fade2 FAIL build"; exit 1; }
 $N/t || exit 1
 # (c) the room door ramp writes the tint amount (no second amount)
 check_rooms() { grep -q "mdl_set_shroud_tint_params(0, 0, 0, alpha);" "$1"; }

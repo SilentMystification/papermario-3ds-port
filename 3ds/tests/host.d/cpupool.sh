@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # CPUPOOL: pc_take and pc_release of 3ds/tools/cpu_pool.sh on a private pool (PM_CPUPOOL_DIR in /tmp): 2 of 2 cores taken, released,
 # and a core of a dead holder (pid 999999) is freed by the next take.
 D=/tmp/cpupool_t; rm -rf $D; mkdir -p $D

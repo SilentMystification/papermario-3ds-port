@@ -1,4 +1,5 @@
 # GENKEY: seeded faults of the read-set keys (3ds/tools/readkey.sh with gencache.sh gc_get/gc_put). Cases: first put and hit;
+# HOSTTIER: fast
 # a changed id of a read file misses; a changed id of a listed file that was not read hits; a changed stored output misses and
 # its entry goes; PM_CACHE=off and check never hit; a file added to or removed from a listed folder, a created probe, and a file in a new subfolder miss (a file in an unlisted folder hits; sh and python agree);
 # a trace without a must file stops (exit 1); rk_paths adds a GC_EXCL output.

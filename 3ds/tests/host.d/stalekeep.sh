@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # BASE3 (STALEKEEP): a run log with a "shot stale" line keeps its run folder (game output and shots) under the stale dir before the
 # ingest and the cleanup remove it. keep_stale_run (bench.py) copies the folder; a clean log keeps nothing.
 # SEEDED: the old rule (the cleanup removes the folder, nothing is copied) must fail case 1.

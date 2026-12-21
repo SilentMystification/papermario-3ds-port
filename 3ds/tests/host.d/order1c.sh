@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 sh 3ds/tools/game_local.sh need 3ds/tests/corpus/order1_sample.gvin || exit 0  # GAMELOCAL: skipped (not run) when the local game file is missing
 # ORDER1c (GVIN1): the order test on real records. The corpus is a gvin dump (nd_geom.c gvin_dump, switch gvin): 3ds/tests/corpus/order1_sample.gvin
 # (the synthetic records of `nd_order_test --emit`). The orchestrator records the console dumps (switch gvin) for mac_01, mim_01, isk_02, tik_01 and the Kamek intro.
@@ -31,12 +32,12 @@ __attribute__((weak)) int pm_interp_repl;
 __attribute__((weak)) const float (*pm_interp_find(const void* m))[4] { (void)m; return 0; }
 __attribute__((weak)) uint32_t f32tof24(float f) { (void)f; return 0u; }
 WEAK
-build() { gcc $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_order_test.c 3ds/src/nd_model.c $LIBS $N/weak.c; }
+build() { sh 3ds/tools/hostlink.sh $FL $FP -I 3ds/tools -o "$1" 3ds/tools/nd_order_test.c 3ds/src/nd_model.c $LIBS $N/weak.c; }
 build $N/t || { echo "order1c FAIL build"; exit 1; }
 [ -f $S ] || { echo "order1c FAIL no corpus $S"; exit 1; }
 got=$($N/t --corpus $S 2>&1) || { echo "$got"; echo "order1c FAIL"; exit 1; }
 case "$got" in *"order ok 200 corpus"*) ;; *) echo "$got"; echo "order1c FAIL"; exit 1;; esac
-gcc $FL $FP -I 3ds/tools -DND_ORDER_SEED -o $N/tr 3ds/tools/nd_order_test.c 3ds/src/nd_model.c $LIBS $N/weak.c || { echo "order1c FAIL seed build"; exit 1; }
+sh 3ds/tools/hostlink.sh $FL $FP -I 3ds/tools -DND_ORDER_SEED -o $N/tr 3ds/tools/nd_order_test.c 3ds/src/nd_model.c $LIBS $N/weak.c || { echo "order1c FAIL seed build"; exit 1; }
 $N/tr --corpus $S > $N/seed.out 2>&1
 grep -q '^FAIL' $N/seed.out || { echo "order1c seed not seen: $(cat $N/seed.out)"; exit 1; }
 echo "order1c seed output:"; head -3 $N/seed.out

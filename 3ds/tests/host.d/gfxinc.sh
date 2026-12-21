@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # GFXINC: self-test of the gconv object cache 3ds/tools/gconv_objcache.py (cache safety rule 4). Seeded faults: one changed
 # byte of an #include file, of an .incbin file and of a stored object; a key.txt of another key; PM_CACHE=off; a cachecheck of a
 # changed entry. Each must give a miss (or CACHECHECK FAIL). A hit must give the bytes of a plain compile. Prints "gfxinc ok".

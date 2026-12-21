@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # WINDOWS6: the GPU render setters flush only on a state change. The five setters (pm_gpu_set_mix, _nocolor, _memblend, _render, _zmark) are
 # cut from 3ds/src/pm_gpu.c by awk and compiled with a harness (flush() counts the calls). The harness applies a pane state and a room state
 # in the nd_render_apply order, 20 pairs, and checks each apply's flush count against the state changes of the shadow model. A repeat of
@@ -65,11 +66,11 @@ int main(void) {
 }
 EOT
 F="-m32 -w -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include"
-gcc $F -o $T/w6_t $T/w6_h.c -lm || { echo "windows6 FAIL build"; exit 1; }
+sh 3ds/tools/hostlink.sh $F -o $T/w6_t $T/w6_h.c -lm || { echo "windows6 FAIL build"; exit 1; }
 $T/w6_t || { echo "windows6 FAIL"; exit 1; }
 # the seed: the compare of pm_gpu_set_render removed (a repeat state flushes): the test must fail
 sed '/if (zcmp == gs.r_zcmp/d' $T/w6_h.c > $T/w6_seed.c
 cmp -s $T/w6_seed.c $T/w6_h.c && { echo "windows6 seed not made"; exit 1; }
-gcc $F -o $T/w6_seed $T/w6_seed.c -lm || { echo "windows6 seed build FAIL"; exit 1; }
+sh 3ds/tools/hostlink.sh $F -o $T/w6_seed $T/w6_seed.c -lm || { echo "windows6 seed build FAIL"; exit 1; }
 if $T/w6_seed > /dev/null; then echo "windows6 FAIL: the seeded fault passed"; exit 1; fi
 echo "windows6 seed ok"

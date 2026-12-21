@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # LCNOBUILD: listcen.py does not count an asset whose only include is commented out. Fixture: one dead and one live asset list.
 # The seed (a copy with NOBUILD_RULE = False) must count the dead asset too.
 PY=${PY:-python3}

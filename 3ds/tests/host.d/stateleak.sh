@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # STATELEAK: a draw reads no state of an earlier unrelated draw. Prints `stateleak ok 4`. Runs 3ds/tools/nd_stateleak_test.c (A: the walker
 # cconst is not read by a leg 4 model draw; B: the model snap keeps its own dual_on; C: the sky restores fog, blend, prim, env) and
 # D (the text of the walker model call in pm_gpu.c has no read of gs.r_mix, r_mixcol, gs.r_zmark, r_replace or cconst). Each seeded
@@ -39,7 +40,7 @@ __attribute__((weak)) void* gMapShapeData;
 __attribute__((weak)) char __end__[1];
 EOF
 # build <out> <nd_model.c> <include dir with sv.inc and rs.inc>
-build() { gcc $FL $FP -I "$3" -I 3ds/tools -o "$1" 3ds/tools/nd_stateleak_test.c "$2" $LIBS $N/weak.c; }
+build() { sh 3ds/tools/hostlink.sh $FL $FP -I "$3" -I 3ds/tools -o "$1" 3ds/tools/nd_stateleak_test.c "$2" $LIBS $N/weak.c; }
 # B (text): nd_msnap.c reads the record's dual_on in its one line (the runtime part is in the test)
 textB() { [ "$(grep -cF 'ms_cur->d_dual' "$1")" = 1 ]; }
 textB 3ds/src/nd_msnap.c || { echo "stateleak FAIL B text"; exit 1; }

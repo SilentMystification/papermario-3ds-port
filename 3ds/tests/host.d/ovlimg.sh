@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # OVLIMG: D_80156910 (src/screen_overlays.c) is the 160 x 120 RGBA16 image of D_8014EA48: an unsigned char array of 0x9600 bytes with an
 # initializer, so gen_gfx_syms.py maps it as GS_IMG (RAW rule) and D_8014EA48 gets an itab and is gset ok (/tmp/gconv of nd_host_test.sh).
 # Seeded fault: a copy of src/screen_overlays.c with the old `BSS s32 D_80156910;` gives no GS_IMG entry.

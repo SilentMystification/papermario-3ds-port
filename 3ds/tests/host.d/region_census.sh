@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # REGION1: region_census.py reads seeded splat files. A row whose size differs between us and pal is counted as a size difference.
 # The census is read only: it writes its output under the seed folder only.
 D=/tmp/regcen_seed; rm -rf $D; mkdir -p $D/ver/us $D/ver/pal $D/ver/jp

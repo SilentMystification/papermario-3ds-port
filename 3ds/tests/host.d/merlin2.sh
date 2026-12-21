@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # MERLIN2: the crystal ball rectangle geometry (src/world/area_mac/mac_01/crystal_ball_gfx.c). The centre and the size line are
 # extracted from the source into $N/geom.c, and the test checks the values for 4:3 (w 0) and wide (w 1). Prints `merlin2 ok`.
 # Seeded fault: the wide constants set equal to the 4:3 ones must print `merlin2 FAIL`.
@@ -32,8 +33,8 @@ int main(void) {
 EOF
 }
 mk $N "$L"
-gcc -Wall -o $N/t $N/geom.c || { echo "merlin2 FAIL build"; exit 1; }
+sh 3ds/tools/hostlink.sh -Wall -o $N/t $N/geom.c || { echo "merlin2 FAIL build"; exit 1; }
 mk $N/seed "$SL"
-gcc -Wall -o $N/seed/t $N/seed/geom.c || { echo "merlin2 FAIL seed build"; exit 1; }
+sh 3ds/tools/hostlink.sh -Wall -o $N/seed/t $N/seed/geom.c || { echo "merlin2 FAIL seed build"; exit 1; }
 case "$($N/seed/t)" in "merlin2 FAIL"*) ;; *) echo "merlin2 seeded fault not seen"; exit 1;; esac
 $N/t || exit 1

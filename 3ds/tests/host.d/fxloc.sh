@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # FXLOC: fxtype.py --local on the fixture 3ds/tests/fxloc/a.c. hA (read by the handle local dl, which only nd_draw_list uses) and dl become
 # NdLst; hB stays (its local `other` has another use). The seeded fault: a copy with LOCAL_RULE = False rewrites hB, and the test must see
 # that. Prints `fxloc test ok` or fails.

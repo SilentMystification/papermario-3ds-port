@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # SHAPEVK (ASSETS S5/S8): the converter output is byte-equal at VK_BITS 17 and 13 on the largest map (sam_11_shape, 196224 B .nds).
 # VK_BITS is the vertex dedup table size (3ds/src/nd_shape_conv.c, ND_SC_VK_BITS). The matches are exact, so the table size must not change
 # any byte. Prints "shapevk ok <n> files". Seeded fault: one byte of the 13 output changed must differ.
@@ -8,8 +9,8 @@ rm -rf $v; mkdir -p $v/base/assets/us/mapfs/geom $v/o17 $v/o13
 cp /work/assets/us/mapfs/geom/sam_11_shape.bin $v/base/assets/us/mapfs/geom/
 FL="-DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include"
 FP="-msse2 -mfpmath=sse -ffp-contract=off -fexcess-precision=standard"
-gcc -m32 -O2 -Wall $FP $FL -DND_SC_VK_BITS=17 -o $v/c17 3ds/tools/nd_shape_conv_main.c 3ds/src/nd_shape_conv.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c
-gcc -m32 -O2 -Wall $FP $FL -DND_SC_VK_BITS=13 -o $v/c13 3ds/tools/nd_shape_conv_main.c 3ds/src/nd_shape_conv.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c
+sh 3ds/tools/hostlink.sh -m32 -O2 -Wall $FP $FL -DND_SC_VK_BITS=17 -o $v/c17 3ds/tools/nd_shape_conv_main.c 3ds/src/nd_shape_conv.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c
+sh 3ds/tools/hostlink.sh -m32 -O2 -Wall $FP $FL -DND_SC_VK_BITS=13 -o $v/c13 3ds/tools/nd_shape_conv_main.c 3ds/src/nd_shape_conv.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c
 $v/c17 $v/base $v/o17 bin > $v/c17.txt
 $v/c13 $v/base $v/o13 bin > $v/c13.txt
 cmp -s $v/c17.txt $v/c13.txt || { echo "shapevk FAIL: the summary lines differ"; exit 1; }

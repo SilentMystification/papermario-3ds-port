@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # PIPEGUARD: pipe_budget.py and pipe_layers.py on seeded fixtures in /tmp (no repo file is read): a stage over its budget gives
 # OVER and exit 1, within budget exit 0, record appends a line that check reads; a layer list missing a component exits 1,
 # a clean list exits 0, a cache without cachecheck exits 1. Prints "pipeguard ok", exit 1 on a failure.

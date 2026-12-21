@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # BOX4: the item draws set their own cycle and alpha compare. draw_coin_sparkles leaves G_CYC_1CYCLE and G_AC_NONE in the
 # pipeline, and a later item draw inherited them (box, no alpha test). Checked: appendGfx_item_entity and the popup icon draw
 # (cycle then alpha compare, 2 pairs), func_801491E4 (cycle first), and the got-item outline PSO (alpha compare threshold).

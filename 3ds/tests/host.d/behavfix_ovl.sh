@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # BEHAVFIX: overlay and map statics get their initial value at a load. The linker blocks come from the real generator.
 set -e
 T=/tmp/bf_ovl; rm -rf $T; mkdir -p $T/gen/3ds/tools $T/gen/3ds/ld $T/gen/3ds/src
@@ -19,7 +20,7 @@ done
 # the --defsym ranges of CMakeLists.txt that carry a tag
 grep -q 'PM_OVL_DEFSYM pause ' 3ds/stub_include/ovl_tags.h
 D="-Wl,--defsym,pause_ROM_START=__ov_pause_b0 -Wl,--defsym,pause_ROM_END=__ov_pause_b0"
-gcc $F -static -no-pie -o $T/t 3ds/tools/nd_ovl_test.c 3ds/src/pm_ovl.c 3ds/src/pm_mapdata.c $T/gen/3ds/src/map_restore_table.c $OBJS \
+sh 3ds/tools/hostlink.sh $F -static -no-pie -o $T/t 3ds/tools/nd_ovl_test.c 3ds/src/pm_ovl.c 3ds/src/pm_mapdata.c $T/gen/3ds/src/map_restore_table.c $OBJS \
     $D -Wl,--unresolved-symbols=ignore-all -Wl,-T,$T/blocks.ld
 $T/t
 grep -q -- '--defsym,${seg}_ROM_START=__ov_${seg}_b0' 3ds/CMakeLists.txt # an address inside the image: a number here stops the 3dsx load

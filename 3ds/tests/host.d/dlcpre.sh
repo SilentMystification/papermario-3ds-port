@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # MAPLAG (b): decode_yay0 calls pm_dlc_preload after the shape invalidation and the drain; dlc_reset keeps the tables of the current gen.
 # Each seeded fault must print its exact line. The tr and awk strip CR (autocrlf checkout).
 mkdir -p build3ds/out/dlcpre_seed

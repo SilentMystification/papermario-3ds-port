@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # FXTYPE: fxtype.py on the fixture 3ds/tests/fxtype/a.c. hA (only a gSPDisplayList use) becomes NdLst and the file gets nd_gtab.h; hB (a local
 # reads it) stays. The seeded fault: a copy with USE_RULE = False rewrites hB, and the test must see that. Prints `fxtype test ok` or fails.
 T=/tmp/fxtype; PY=${PY:-python3}

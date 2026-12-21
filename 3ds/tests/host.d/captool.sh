@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: slow
 # CAPTOOL: pm_logrecv diagnosis, retry and #PMLIVE (test_pm_logrecv.py), capture_check judge (test_capture_check.py),
 # and the push echo prints the real 3dslink argv. Seed: the old echo line fails the argv check.
 python3 3ds/tools/test_pm_logrecv.py || exit 1

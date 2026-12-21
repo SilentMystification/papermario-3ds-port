@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # CHAPW1: the chapter card's 2D title rect (pm_gpu_rect.c px) maps 1.25 x with the scene bracket open in wide (as the 3D stage does), and its scissor
 # class (pm_gpu.c pm_scissor_ui) is 3D in that case. The two real lines are extracted from the sources. Prints `chapw1 ok`.
 # Seeded faults: px with the Fullscreen-only term (pm_stretch) and the scissor without the bracket term must print FAIL.
@@ -53,7 +54,7 @@ int main(void) {
 }
 EOT
   } > $N/$v.c
-  gcc -m32 -w -o $N/$v $N/$v.c || { echo "chapw1 FAIL build $v"; exit 1; }
+  sh 3ds/tools/hostlink.sh -m32 -w -o $N/$v $N/$v.c || { echo "chapw1 FAIL build $v"; exit 1; }
 done
 $N/real || exit 1
 $N/seed >/dev/null && { echo "chapw1 seed not caught"; exit 1; }

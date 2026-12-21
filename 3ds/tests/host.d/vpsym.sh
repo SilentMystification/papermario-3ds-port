@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # THEATVP: gen_gfx_syms.py maps a top-level `Vp NAME =` object (the address of gsSPViewport, e.g. src/curtains.c TheaterViewport)
 # as GS_VP with its sizeof end. Seeded fault: VP_RULE off drops the entry.
 R=$(pwd); W=/tmp/vpsym; rm -rf $W && mkdir -p $W/a $W/o $W/f

@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # GBIHDR: gbiprune.py on the fixture 3ds/tests/gbiprune/case. Real: only gDPC is dead (gsDPB lives through the body of gDPA).
 # Seeded fault: without src/user.c, gDPA and gsDPB die too (dead 3 lines 4). Prints `gbiprune ok seed ok` or fails.
 T=${GBIPRUNE_T:-/tmp/gbiprunecase}

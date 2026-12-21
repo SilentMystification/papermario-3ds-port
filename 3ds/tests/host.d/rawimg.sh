@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # RAWIMG: gen_gfx_syms.py maps a top-level `unsigned char NAME[] =` array (a texture or palette written as C bytes, e.g.
 # src/entity/model/HeartBlockContent.c) as GS_IMG with its sizeof end. Seeded fault: RAW_RULE off drops the entry.
 R=$(pwd); W=/tmp/rawimg; rm -rf $W && mkdir -p $W/a $W/o $W/f

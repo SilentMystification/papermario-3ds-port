@@ -1,4 +1,5 @@
 #!/bin/sh
+# HOSTTIER: fast
 # HSCHED: 3ds/tools/host_sched.py runs every unit when one unit fails. Seeded fault: unit bad.sh exits 3 first in the list.
 # Pass: the 4 units all write .rc and .s, bad.sh has rc 3, the 3 good units have rc 0 and their marker files exist.
 D=/tmp/hsched_t; rm -rf $D; mkdir -p $D/out
