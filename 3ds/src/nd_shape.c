@@ -7,6 +7,7 @@
 #include "ultra64.h"
 #include "gbi_custom.h"
 #include "nd_int.h"
+#include "nd_cullbox.h"
 #include "pm_gpu.h"
 #include "nd.h"
 #include "nd_snap.h"
@@ -507,43 +508,20 @@ __attribute__((noinline)) void dlc_set_geom(u32 g) {
 /* The matrix id of `combined` (the same search as the G_VTX code), GV_NONE when the table is full. */
 __attribute__((noinline)) unsigned dlc_gmi(void) { return gv_matrix_id(0); }
 
-/* Box test against the clip planes of clip_bits4. Returns 1 when every vertex of the box is outside one plane (by a margin for the float error of the interpreter). */
-/* one plane: the box is outside a + bw * w + kc (a coordinate, bw the w factor, kc a constant; outside means < 0 when pos, else > 0), by the margin */
-static inline int box_plane_out(const float* lo, const float* hi, const float (*m)[4], int a, float bw, float kc, int pos) {
-    float k = m[3][a] + bw * m[3][3] + kc, mn = k, mx = k, mag = k < 0 ? -k : k;
-    for (int q = 0; q < 3; q++) {
-        float c = m[q][a] + bw * m[q][3], x = c * lo[q], y = c * hi[q];
-        if (x < y) { mn += x; mx += y; } else { mn += y; mx += x; }
-        mag += (x < 0 ? -x : x) > (y < 0 ? -y : y) ? (x < 0 ? -x : x) : (y < 0 ? -y : y);
-    }
-    float eps = mag * 1e-5f + 1e-3f;
-    return pos ? mx < -eps : mn > eps;
-}
-static const struct { signed char a, b; } dlc_pl[5] = { { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { 2, -1 } }; /* coordinate, sign of w: x + w < 0, x - w > 0, y + w < 0, y - w > 0, z - w > 0 */
-/* HC8 step 4: the stereo two-eye test (sx set) is cold: its own function, the same planes and eps rule as the mono loop below. */
-static int __attribute__((noinline, cold)) dlc_box_out_stereo(const float lo[3], const float hi[3], const float (*m)[4], float ce, float cc) {
-    int out = 0;
-    for (int p = 0; p < 5; p++) {
-        const float b = (float)dlc_pl[p].b;
-        int o = dlc_pl[p].a == 0 ? box_plane_out(lo, hi, m, 0, b + ce, -cc, dlc_pl[p].b > 0) && box_plane_out(lo, hi, m, 0, b - ce, cc, dlc_pl[p].b > 0)
-                                 : box_plane_out(lo, hi, m, dlc_pl[p].a, b, 0.f, dlc_pl[p].b > 0);
-        if (o) out = 1;
-    }
-    return out;
-}
+/* Box test against the clip planes of clip_bits4: nd_cullbox.h (nd_box_out, the planes and the stereo rule). */
 __attribute__((noinline)) int dlc_box_out(const DlcGrp* g, const float (*m)[4]) {
-    float lo[3] = { g->lo[0], g->lo[1], g->lo[2] }, hi[3] = { g->hi[0], g->hi[1], g->hi[2] };
+    const float lo[3] = { g->lo[0], g->lo[1], g->lo[2] }, hi[3] = { g->hi[0], g->hi[1], g->hi[2] };
     /* STEREO: one matrix for both eyes; the shader moves N64 clip x by e (w - cw), e = +-nd_eye_cull_e, for a perspective matrix. An x plane is out
      * only when the box is out of it for both eyes (each eye is a w factor b + e and a constant -e cw). */
-    const float ce = nd_eye_cull_e, cc = nd_eye_cull_k * nd_proj_wn; /* e and e * cw (EYECW: cw = conv * nd_proj_wn) */
-    const int sx = ce > 0.f && (m[0][3] != 0.f || m[1][3] != 0.f || m[2][3] != 0.f);
-    if (sx) return dlc_box_out_stereo(lo, hi, m, ce, cc);
-    int out = 0;
-    for (int p = 0; p < 5; p++) {
-        const float b = (float)dlc_pl[p].b;
-        if (box_plane_out(lo, hi, m, dlc_pl[p].a, b, 0.f, dlc_pl[p].b > 0)) out = 1;
-    }
-    return out;
+    return nd_box_out(lo, hi, m, nd_eye_cull_e, nd_eye_cull_k * nd_proj_wn); /* e and e * cw (EYECW: cw = conv * nd_proj_wn) */
+}
+/* INTERPB1 (docs/handoff/plan_interp.md): an L frame draws each list twice, the L view (combined, the interpolated camera) and the K copy
+ * (combined_k, the key camera, the same command words and group ranges). A group is out only when it is out under both views. */
+extern float combined_k[4][4];
+extern int pm_tw_on;
+static inline int dlc_out_view(const DlcGrp* g) {
+    const float lo[3] = { g->lo[0], g->lo[1], g->lo[2] }, hi[3] = { g->hi[0], g->hi[1], g->hi[2] };
+    return nd_box_out_view(lo, hi, (const float(*)[4])combined, (const float(*)[4])combined_k, pm_tw_on, nd_eye_cull_e, nd_eye_cull_k * nd_proj_wn);
 }
 
 
@@ -720,7 +698,7 @@ int pm_dlc_vis_mask(const void* lv, uint64_t* out, uint32_t oml, uint32_t omh) {
     uint64_t vm = 0;
     const int wzd = PMDL("wzcull"); /* FFOG: the cache-hit cull (model_vis_same) also counts (dlc_wz_note) */
     for (unsigned k = 0; k < e->ngrp; k++) {
-        const int wzc = dlc_box_out(&e->grp[k], m);
+        const int wzc = dlc_out_view(&e->grp[k]);
         if (wzd) dlc_wz_note(&e->grp[k], m, wzc);
         if (!wzc) vm |= 1ull << k;
     }
@@ -776,7 +754,7 @@ int pm_dlc_native_ranges(const void* lv, uint32_t entry, NdRng* out, unsigned ma
     uint64_t vm = 0;
     for (unsigned k = 0; k < e->ngrp; k++) {
         const DlcGrp* g = &e->grp[k];
-        const int wzc = dlc_box_out(g, m);
+        const int wzc = dlc_out_view(g);
         if (wzd) dlc_wz_note(g, m, wzc);
         if (wzc) continue;
         if (k < 64u) vm |= 1ull << k;
@@ -886,7 +864,7 @@ int nd_sg_try(const void* lv) {
         if (k + 1 < e->ngrp) { __builtin_prefetch(g + 1); __builtin_prefetch(g[1].sd); }
         dlc_c.grp++;
         if (pm_ph_cen) sp0_grp++;
-        const int wzc = dlc_box_out(g, m);
+        const int wzc = dlc_out_view(g);
         if (wzd) dlc_wz_note(g, m, wzc);
         if (wzc) {
             tri_since_vtx = g->tsv_exit;
