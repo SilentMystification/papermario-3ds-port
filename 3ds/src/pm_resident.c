@@ -252,3 +252,45 @@ void pr_plan_for_map(PrState* s, uint16_t map, const PrBudget* b, PrPlan* p) {
     p->n_load = n_load;
     p->kept_bytes = kept;
 }
+
+/* STREAM1: boot plan (see pm_resident.h). Required items first; their sum must fit the budget. Then the optional items in the
+ * order given: one is kept when it fits the budget left, else it streams and the next one is tried. */
+int pr_boot_plan(const PrBootItem* it, unsigned n, uint32_t budget_bytes, PrBootPlan* p) {
+    uint32_t req = 0, hot = 0, left;
+    unsigned i;
+    if (n > PR_BOOT_MAX || !it || !p) return PR_ERR_TABLE;
+    for (i = 0; i < PR_BOOT_MAX; i++) p->keep[i] = 0;
+    p->budget_bytes = budget_bytes;
+    p->kept_bytes = 0;
+    p->need_bytes = 0;
+    p->err = PR_OK;
+    for (i = 0; i < n; i++) {
+        if (it[i].cls == PR_HOT) hot += it[i].bytes;
+        if (it[i].cls == PR_PINNED || it[i].cls == PR_HOT) req += it[i].bytes;
+    }
+    if (hot > budget_bytes) { p->err = PR_ERR_HOT; p->need_bytes = hot - budget_bytes; return p->err; }
+    if (req > budget_bytes) { p->err = PR_ERR_PINNED; p->need_bytes = req - budget_bytes; return p->err; }
+    left = budget_bytes - req;
+    for (i = 0; i < n; i++) {
+        if (it[i].cls == PR_PINNED || it[i].cls == PR_HOT) {
+            p->keep[i] = 1;
+            p->kept_bytes += it[i].bytes;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        if (it[i].cls != PR_CACHE) continue;
+        if (it[i].bytes <= left) {
+            p->keep[i] = 1;
+            p->kept_bytes += it[i].bytes;
+            left -= it[i].bytes;
+        }
+    }
+    return p->err;
+}
+
+/* STREAM1: piece size rule (see pm_resident.h). Doubles while the doubled piece still reads in PR_PIECE_MS at rate_bps. */
+uint32_t pr_piece_bytes(uint32_t rate_bps) {
+    uint32_t piece = PR_PIECE_MIN;
+    while (piece < PR_PIECE_MAX && (((uint64_t)piece << 1) * 50u) <= (uint64_t)rate_bps) piece <<= 1;
+    return piece;
+}
