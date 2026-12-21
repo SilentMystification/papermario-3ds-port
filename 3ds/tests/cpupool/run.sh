@@ -73,13 +73,6 @@ if [ "$w" -le 30 ]; then ok "F a build gets its cores within 30 s while 3 jobs r
 wait
 export PM_CPU_CAP=4 PM_CPU_LOW_CAP=2
 
-# G. queue collapse: the newest and the full job stay; older plain jobs go (pm_queue_collapse.sh).
-Q="$T/q"; mkdir -p "$Q"
-printf 'aaa\n' > "$Q/1000.job"; printf 'bbb full\n' > "$Q/2000.job"; printf 'ccc\n' > "$Q/3000.job"; printf 'ddd\n' > "$Q/4000.job"
-sh "$ROOT/3ds/tools/pm_queue_collapse.sh" "$Q" > /dev/null
-left=$(ls "$Q"/*.job 2>/dev/null | xargs -n1 basename 2>/dev/null | tr '\n' ' ')
-if [ "$left" = "2000.job 4000.job " ]; then ok "G collapse keeps the full job and the newest"; else bad "G collapse left: $left"; fi
-
 rm -rf "$T"
 [ "$fail" = 0 ] && echo "cpupool: all PASS" || echo "cpupool: FAILED"
 exit $fail

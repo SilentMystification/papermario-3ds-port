@@ -16,8 +16,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 BUDGET_CSV = os.environ.get("PM_PIPE_BUDGET") or os.path.join(ROOT, "3ds", "logs", "pipe_budget.csv")
 TIMES = os.environ.get("PM_PIPE_TIMES") or os.path.join(ROOT, "build3ds", "out", "pipe_times.jsonl")
-QUEUE_DIR = os.path.join(ROOT, "build3ds", "out", "postmerge_q")
-FAIL_FILE = os.path.join(ROOT, "build3ds", "out", "postmerge_FAIL.txt")
 GATE_STAGE = "fast_gate_total"
 
 
@@ -111,9 +109,7 @@ def status(times_path):
         l1 = os.getloadavg()[0]
     except OSError:
         l1 = -1.0
-    queue = len([n for n in os.listdir(QUEUE_DIR) if n.endswith(".job")]) if os.path.isdir(QUEUE_DIR) else 0
-    fail = "yes" if os.path.isfile(FAIL_FILE) else "no"
-    print("pipe gate=%s load=%.2f/%d queue=%d fail=%s mergeq=%s" % (gate_s, l1, os.cpu_count() or 1, queue, fail, mergeq_line()))
+    print("pipe gate=%s load=%.2f/%d mergeq=%s" % (gate_s, l1, os.cpu_count() or 1, mergeq_line()))
     return 0
 
 

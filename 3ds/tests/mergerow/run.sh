@@ -123,14 +123,6 @@ p=no
 if [ "$rc" = 0 ] && [ $((t1 - t0)) -lt 30 ] && [ -f g.txt ]; then p=yes; fi
 result $p "(l) an unchecked-out active submodule is not cloned by the gate: rc=$rc in $((t1 - t0)) s"
 
-# (h) a post-merge FAIL file in main does not refuse a merge: merged, rc 0
-mk h; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
-git checkout -q main; mkdir -p build3ds/out; printf 'commit 0123\nstep 3\n' > build3ds/out/postmerge_FAIL.txt
-rc=$(run)
-p=no
-if [ "$rc" = 0 ] && [ -f g.txt ] && [ -z "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
-result $p "(h) post-merge FAIL file does not refuse a merge rc=$rc"
-
 # (i) no post-merge queue and no wait: the merge takes under 5 s with stubs
 mk i; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
 git checkout -q main
@@ -138,16 +130,6 @@ t0=$(date +%s); sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?; t1=$(date +%s)
 p=no
 if [ "$rc" = 0 ] && [ $((t1 - t0)) -lt 5 ] && ! grep -q "post_merge" "$OUT"; then p=yes; fi
 result $p "(i) no post-merge queue: merge_row took $((t1 - t0)) s rc=$rc"
-
-# (j) two merges in a row, a FAIL file between them: both land
-mk j; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
-git checkout -q -b Y main; echo y > y.txt; git add y.txt; git commit -q -m "Y: y"; git checkout -q main
-sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
-mkdir -p build3ds/out; printf 'commit 0123\nstep 3\n' > build3ds/out/postmerge_FAIL.txt
-sh "$SCRIPT" Y "$MSG" > "$T/out2.txt" 2>&1; rc2=$?
-p=no
-if [ "$rc" = 0 ] && [ "$rc2" = 0 ] && [ -f g.txt ] && [ -f y.txt ]; then p=yes; fi
-result $p "(j) merge after a FAIL file lands rc=$rc rc2=$rc2"
 
 if [ "$pass" = "$n" ]; then echo "mergerow: $pass/$n PASS"; exit 0; fi
 echo "mergerow: $pass/$n PASS"; exit 1

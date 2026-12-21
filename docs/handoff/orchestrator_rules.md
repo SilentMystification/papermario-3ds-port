@@ -40,7 +40,7 @@ EVERY TURN: 0 A user question is TOP PRIORITY: answer it first. A state the user
 0. SHIP: when the user asks to deploy, merge, or push, run ONE background job: `sh 3ds/tools/ship.sh <ip> <row>...` (merge each ready row, build, binchk, push). No merger agent, no second build, no chat step between merge and push. The user's ask to deploy is the push word. Tell coders to start no build or bench while it runs. A stop line `SHIP_STOP` in build3ds/out/ship_merge.txt goes to a Haiku merger or coder at once.
 1. `sh 3ds/tools/merge_row.sh <row>` (main clean). ship.sh calls it.
 2. Rebuild main in the background with `sh 3ds/build.sh` before a push. ship.sh does it.
-3. `postmerge_FAIL.txt` blocks merges (exit 8). Tool fault: fix with plain git, then `postmerge_bg.sh --queue`. Code fault: never override. A full pass on a newer commit clears it.
+3. The daily audit (`sh 3ds/tools/pm.d/audit.sh --status`) never blocks a merge. A FAIL turns the merge gate cache off until a PASS. Read build3ds/out/audit_<step>.txt for the cause.
 4. Budget: no reset by hand or by script. A row out of budget continues as a new row id (new worktree and branch from the old tip, fresh budget); the old row's runs stay in the record.
 
 ## Console
