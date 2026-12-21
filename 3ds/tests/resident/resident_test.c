@@ -335,7 +335,7 @@ static void test_determinism(void) {
 static void test_table(void) {
     CHECK(pr_map_index(&pr_graph, "mim_01") >= 0, "mim_01 in table");
     CHECK(pr_map_index(&pr_graph, "no_such") < 0, "unknown map index");
-    CHECK(pr_graph.n == 488, "map count %u", (unsigned)pr_graph.n);
+    CHECK(pr_graph.n == 489, "map count %u", (unsigned)pr_graph.n);
     CHECK(pr_budget_bytes(&(PrBudget){ 10, 20 }) == 0, "budget floor");
     CHECK(pr_budget_bytes(&(PrBudget){ 30, 20 }) == 10, "budget diff");
 }
