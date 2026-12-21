@@ -80,7 +80,7 @@ in_manifest $HOST_IN | grep -v -E "$HOST_GEN" > $OUT/host_in.txt
 cut -f1 $OUT/host_in.txt > $OUT/host_files.txt
 GFX_K0="gfx v3
 img $IMG_ID
-self $SELF
+gen sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw
 assets $AHASH
 rk $(rk_id)"
 RK_PATHS=$OUT/host_files.txt # PIPE3B: the tar list gives the folder name lists and created probes of the read keys, not a K0 line
