@@ -29,6 +29,7 @@ void pm_gx_room(void); /* HANG1a */
 #include "pm_thread.h"
 #include "pm_gpu_int.h"
 #include "nd_cullbox.h" /* WIND1: nd_wind_eff */
+#include "pm_setup_bar.h" /* SETUP4: pm_setup_redraw_due (top text) */
 #include "nd_wind_batch.h" /* LAG1W: per-entry winding, reversed triangles */
 extern float combined[4][4]; /* nd_mtx_set.c (WIND1) */
 #include "pm_flipfps.h"
@@ -3688,18 +3689,32 @@ void pm_gpu_bottom_text(const char* text) {
 /* SETUP2: setup progress text on the top screen, the same console mechanism as pm_gpu_bottom_text (the top console is made here,
  * once). Used by the first-time setup only (pm_setup.c). */
 static PrintConsole top_con;
+static char top_last[400]; /* SETUP4: the text of the last top draw */
+static int top_drawn;
+/* SETUP4: the top is double buffered. Each update clears and draws the back buffer, stores it and swaps once, so the shown
+ * picture is always a whole text. An unchanged text is not drawn again (no clear). */
 void pm_gpu_top_text(const char* text) {
     pm_con_lock();
     if (!top_con.consoleInitialised) {
         pm_gfx_init();
         consoleInit(GFX_TOP, &top_con);
+        gfxSetDoubleBuffering(GFX_TOP, true);
     } else {
         consoleSelect(&top_con);
         consoleSetWindow(&top_con, 0, 0, 50, 30);
     }
+    if (!pm_setup_redraw_due(top_drawn ? top_last : NULL, text)) { pm_con_unlock(); return; }
     consoleClear();
     printf("%s", text);
     fflush(stdout);
+    {
+        u16 pw = 0, lw = 0;
+        u8* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &pw, &lw); /* the back buffer: the one the console drew */
+        if (fb) pm_fb_store(fb, (u32)pw * lw * 3); /* the CPU writes are stored before the swap (as the crash page) */
+    }
+    gfxScreenSwapBuffers(GFX_TOP, false);
+    snprintf(top_last, sizeof top_last, "%s", text);
+    top_drawn = 1;
     pm_con_unlock();
 }
 
