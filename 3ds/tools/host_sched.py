@@ -56,6 +56,17 @@ def work(unit, n):
     done_q.put(unit)
 
 
+# TIMES (PIPE2): longest unit first. The times file (host unit seconds of the last full run, /hso/times.txt) orders the start;
+# a unit with no time goes first (unknown is treated as long).
+tms = {}
+try:
+    for line in open(os.environ.get("PM_HOST_TIMES", "/hso/times.txt")):
+        f = line.split()
+        if len(f) == 2:
+            tms[f[0]] = float(f[1])
+except OSError:
+    pass
+units.sort(key=lambda u: -tms.get(u, 1e9))
 pending = list(units)
 running = {}  # unit -> its tokens
 t0 = time.time()

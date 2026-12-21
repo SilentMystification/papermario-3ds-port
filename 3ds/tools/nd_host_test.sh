@@ -184,6 +184,7 @@ echo "hostsel: hit $(grep -c . $HSR/hits.txt) of $(grep -c . $HSR/units.txt) uni
 if [ -s $HSR/run_hd.txt ]; then grep -o -H -E '(/tmp|build3ds/out)/[A-Za-z0-9_./-]*' $(cat $HSR/run_hd.txt) /dev/null > $HSR/tok.txt || true; else : > $HSR/tok.txt; fi
 stage hostsel
 hrc=0
+cp -f host_times.txt $HSR/times.txt 2>/dev/null || : > $HSR/times.txt
 MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro -v "$(wpath "$OUT/gfx"):/gcache:ro" -v "$ROOT/$HSR:/hso" -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=4G $( [ "${PM_CACHE:-on}" = off ] && echo "-e CCACHE_DISABLE=1" ) -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso\" EXIT; $HOST_AV; $RK_SO; [ -x /usr/lib/ccache/gcc ] && export PATH=/usr/lib/ccache:\$PATH"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
@@ -320,6 +321,8 @@ unsigned pm_tex_slot_gen(int i) { (void)i; return 0; }\nint pm_tex_slot_unit(int
   stage L81
 ' > "$TMPLOG" 2>&1 < $OUT/host_in.tar || hrc=$?
 [ "$hrc" = 0 ] || { av_fault "$hrc" >> "$TMPLOG"; echo "HOST CONTAINER rc $hrc: the units did not all run" >> "$TMPLOG"; fail=1; }
+# TIMES: a full run refreshes the tracked times file (the next full run starts the longest units first).
+[ "${PM_HOSTSEL:-on}" = all ] && grep -a '^HOSTD ' "$TMPLOG" | awk '{print $2, $3}' > host_times.txt
 # SCHED: every selected unit must write its rc: "host.d ran N of M" (fails when N < M).
 hdm=$(grep -c . $HSR/run_hd.txt); hdn=$(grep -a '^host.d ran ' "$TMPLOG" | tail -n 1 | awk '{print $3}')
 [ "$hdn" = "$hdm" ] || { echo "FAIL host.d ran ${hdn:-0} of $hdm units" >> "$TMPLOG"; fail=1; }
