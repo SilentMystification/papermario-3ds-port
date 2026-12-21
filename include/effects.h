@@ -1095,7 +1095,8 @@ typedef struct FireFlowerFXData {
     /* 0x38 */ s32 unk_38;
     /* 0x3C */ s32 unk_3C;
     /* 0x40 */ Vec3i unk_40;
-} FireFlowerFXData; // size = 0x4C
+    /* 0x4C */ u32 serial; /* FLKRX2: spawn serial, a new one at each reset (pm_interp_serial) */
+} FireFlowerFXData; // size = 0x50
 
 typedef struct RecoverFXData {
     /* 0x00 */ s32 type;
@@ -2615,7 +2616,8 @@ typedef struct EffectInstance {
     /* 0x08 */ s32 numParts;
     /* 0x0C */ EffectInstanceDataPtr data;
     /* 0x10 */ struct EffectSharedData* shared;
-} EffectInstance; // size = 0x14
+    /* 0x14 */ u32 serial; /* FLKRX2: spawn serial of this instance (pm_interp_serial), the node key of its draws */
+} EffectInstance; // size = 0x18
 
 // composite struct for watt effects -- NOT the same as StaticStatusFXData
 typedef struct WattEffectData {

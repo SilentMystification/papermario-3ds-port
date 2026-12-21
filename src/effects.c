@@ -127,7 +127,7 @@ void render_effects_scene(void) {
         EffectInstance* effectInstance = gEffectInstances[i];
 
         if (effectInstance != nullptr) {
-            FI_OPEN("effect_render", FI_TAG(0x70000000, i, effectInstance->shared->effectIndex));
+            FI_OPEN("effect_render", effectInstance->serial); /* FLKRX2: keyed by the instance serial, not the slot i */
             if (effectInstance->flags & FX_INSTANCE_FLAG_ENABLED) {
                 if (effectInstance->flags & FX_INSTANCE_FLAG_HAS_UPDATED) {
                     if (gGameStatusPtr->context != CONTEXT_WORLD) {
@@ -168,7 +168,7 @@ void render_effects_UI(void) {
 
                     renderUI = effectInstance->shared->renderUI;
                     if (renderUI != stub_effect_delegate) {
-                        FI_OPEN("effect_renderUI", FI_TAG(0x70000000, i, effectInstance->shared->effectIndex));
+                        FI_OPEN("effect_renderUI", effectInstance->serial); /* FLKRX2: keyed by the instance serial, not the slot i */
                         if (cond) {
                             Camera* camera = &gCameras[gCurrentCameraID];
 
@@ -214,6 +214,7 @@ EffectInstance* create_effect_instance(EffectBlueprint* effectBp) {
     // Allocate space for the new instance
     gEffectInstances[i] = newEffectInst = general_heap_malloc(sizeof(*newEffectInst));
     ASSERT(newEffectInst != nullptr);
+    newEffectInst->serial = pm_interp_serial(); /* FLKRX2: a new node key for each instance, also when the slot i is reused */
 
     sharedData = &gEffectSharedData[0];
     newEffectInst->effectID = effectBp->effectID;

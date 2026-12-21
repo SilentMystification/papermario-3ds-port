@@ -42,6 +42,12 @@ int pm_interp_repl;
 int pm_interp_skip; /* F06-5: set by pm_frame_loop when the last step took more than 2 vblanks */
 static unsigned nskip;
 void pm_interp_skip_count(void) { nskip++; }
+/* FLKRX2: a spawn serial (never 0). A leaf pairs by (node, site, occurrence), so two objects that share one node and one call site are
+ * told apart by order only: a draw that dies and one that spawns in the same step pair the wrong matrices. An object drawn from a pool
+ * or a reused slot or heap block takes a serial at spawn and opens its own node with it (FI_OPEN(name, serial)). A new object then has
+ * another node id and does not pair with the old one. */
+static unsigned serial_n;
+unsigned pm_interp_serial(void) { return ++serial_n ? serial_n : ++serial_n; }
 /* The tables sit on the heap and exist only with fps60. A 700 KB BSS growth moved gDisplayContext past 0x01400000, the end of the
  * is_host range in the former pm_gbi.c: the background list was then "bad dl" and the picture changed with the switch off. */
 static Leaf *leaves, *pleaves;

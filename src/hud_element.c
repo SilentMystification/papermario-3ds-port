@@ -1065,6 +1065,7 @@ s32 hud_element_create(HudScript* anim) {
 
     ASSERT(hudElement != nullptr);
 
+    hudElement->serial = pm_interp_serial(); /* FLKRX2: a new interp node for each element, also when the heap block is reused */
     hudElement->flags = HUD_ELEMENT_FLAG_INITIALIZED;
     hudElement->readPos = anim;
     if (anim == nullptr) {
@@ -2059,7 +2060,7 @@ void render_transformed_hud_elements(void) {
                     nd_pso_som(G_SETOTHERMODE_H, G_MDSFT_ALPHADITHER, 18, G_AD_DISABLE | G_CD_DISABLE | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE | G_TD_CLAMP | G_TP_PERSP | G_CYC_1CYCLE);
 
                     for (i = 0; i < count; i++) {
-                        FI_OPEN("HUD Elements", (uintptr_t)(*gHudElements)[sortedElements[i]]);
+                        FI_OPEN("HUD Elements", (*gHudElements)[sortedElements[i]]->serial); /* FLKRX2: the element serial, not its heap address */
                         render_complex_hud_element((*gHudElements)[sortedElements[i]]);
                         FI_CLOSE();
                     }
@@ -2123,7 +2124,7 @@ void render_transformed_hud_elements(void) {
                     nd_pso_som(G_SETOTHERMODE_H, G_MDSFT_ALPHADITHER, 18, G_AD_DISABLE | G_CD_DISABLE | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE | G_TD_CLAMP | G_TP_PERSP | G_CYC_1CYCLE);
 
                     for (i = 0; i < count; i++) {
-                        FI_OPEN("HUD Elements", (uintptr_t)(*gHudElements)[sortedElements[i]]);
+                        FI_OPEN("HUD Elements", (*gHudElements)[sortedElements[i]]->serial); /* FLKRX2: the element serial, not its heap address */
                         render_complex_hud_element((*gHudElements)[sortedElements[i]]);
                         FI_CLOSE();
                     }
