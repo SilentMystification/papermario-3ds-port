@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 #include "ultra64.h"
 #include "pm_port.h"
 
@@ -111,6 +112,30 @@ static int reuse_run(int newpat) {
     return res;
 }
 
+/* Address case (FLKRX3): a heap block at one address holds serial 10, then serial 11 (value 5). The old key is the address
+ * (uintptr), the same for both instances. Old: the new instance pairs with the old one (wrong). New key (serial): unpaired. */
+static int addr_run(int newkey) {
+    Obj s1[1] = { { 10, 0.f, &e1[0] } };
+    Obj s2[1] = { { 11, 5.f, &e1[0] } };
+    unsigned key1 = newkey ? 10u : (unsigned)(uintptr_t)&e1[0];
+    unsigned key2 = newkey ? 11u : (unsigned)(uintptr_t)&e1[0];
+    int res;
+    pm_interp_start();
+    pm_interp_open(NAME_E, key1);
+    rec(s1[0].d, s1[0].v);
+    pm_interp_close();
+    pm_interp_lerp(T_HALF);
+    pm_interp_stop();
+    pm_interp_start();
+    pm_interp_open(NAME_E, key2);
+    rec(s2[0].d, s2[0].v);
+    pm_interp_close();
+    pm_interp_lerp(T_HALF);
+    res = paired(&e1[0]);
+    pm_interp_stop();
+    return res;
+}
+
 /* Unchanged case: out[i] = the pairing output of dest i after step 2. Values of step 1 and step 2 per object. */
 static void same_run(int newpat, Mtx* a1, Mtx* a2, float out[3][16]) {
     Obj s1[3] = { { 1, 0.f, &a1[0] }, { 2, 10.f, &a1[1] }, { 3, 20.f, &a1[2] } };
@@ -148,6 +173,10 @@ int main(void) {
     /* reuse: the old slot key pairs the new instance with the old one (the bug). The new key does not. */
     bad += reuse_run(0) != 1;
     bad += reuse_run(1) != 0;
+
+    /* addr: the address key pairs a reused block (the bug). The serial key does not. */
+    bad += addr_run(0) != 1;
+    bad += addr_run(1) != 0;
 
     /* same: unchanged scene, old and new pairing output are byte-equal and equal the lerp formula. */
     same_run(0, du1, du2, out_old);

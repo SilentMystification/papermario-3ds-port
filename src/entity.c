@@ -6,6 +6,7 @@
 #include "model.h"
 #include "sprite/player.h"
 #include "pm_interp_fi.h"
+#include "pm_port.h"
 
 extern u8 pm_world_entity_heap[];
 #define WORLD_ENTITY_HEAP_BOTTOM ((s32)pm_world_entity_heap)
@@ -353,7 +354,7 @@ void render_entities(void) {
             }
 
             if (!(entity->flags & ENTITY_FLAG_HIDDEN)) {
-                FI_OPEN("entity", (uintptr_t)entity);
+                FI_OPEN("entity", entity->serial); /* FLKRX3: the spawn serial, not the heap address */
                 if (entity->flags & ENTITY_FLAG_HAS_ANIMATED_MODEL) {
                     if (D_8014AFB0 == 255) {
                         if (entity->renderSetupFunc != nullptr) {
@@ -426,7 +427,7 @@ void render_shadows(void) {
                     }
                 }
             } else if (shadow->flags & ENTITY_FLAG_HAS_ANIMATED_MODEL) {
-                FI_OPEN("shadow", (uintptr_t)shadow);
+                FI_OPEN("shadow", shadow->serial); /* FLKRX3: the spawn serial, not the heap address */
                 if (shadow->vertexArray == nullptr) {
                     render_animated_model(shadow->entityModelID, &shadow->transformMatrix);
                 } else {
@@ -437,7 +438,7 @@ void render_shadows(void) {
                 }
                 FI_CLOSE();
             } else {
-                FI_OPEN("shadow", (uintptr_t)shadow);
+                FI_OPEN("shadow", shadow->serial); /* FLKRX3: the spawn serial, not the heap address */
                 if (shadow->flags & ENTITY_FLAG_FADING_AWAY) {
                     shadow->alpha -= 20;
                     if (shadow->alpha <= 20) {
@@ -470,7 +471,7 @@ void update_entity_transform_matrix(Entity* entity) {
     Matrix4f sp158;
     Matrix4f sp198;
 
-    FI_OPEN("entity_transform", (uintptr_t)entity);
+    FI_OPEN("entity_transform", entity->serial); /* FLKRX3 */
     if (entity->updateMatrixOverride != nullptr) {
         entity->updateMatrixOverride(entity);
         FI_CLOSE();
@@ -508,7 +509,7 @@ void update_shadow_transform_matrix(Shadow* shadow) {
     guScaleF(sp198, shadow->scale.x, shadow->scale.y, shadow->scale.z);
     guMtxCatF(sp198, sp98, sp18);
     guMtxCatF(sp18, sp58, sp98);
-    FI_OPEN("shadow_transform", (uintptr_t)shadow);
+    FI_OPEN("shadow_transform", shadow->serial); /* FLKRX3 */
     guMtxF2L(sp98, &shadow->transformMatrix);
     FI_CLOSE();
 }
@@ -1265,6 +1266,7 @@ s32 create_entity(EntityBlueprint* bp, ...) {
 
     (*gCurrentEntityListPtr)[listIndex] = entity = heap_malloc(sizeof(*entity));
     mem_clear(entity, sizeof(*entity));
+    entity->serial = pm_interp_serial(); /* FLKRX3: a new interp node per spawn, also when the heap block is reused */
     entity->dataBuf.any = nullptr;
     if (bp->typeDataSize != 0) {
         entity->dataBuf.any = heap_malloc(bp->typeDataSize);
@@ -1351,6 +1353,7 @@ s32 create_shadow_from_data(ShadowBlueprint* bp, f32 x, f32 y, f32 z) {
     shadow = heap_malloc(sizeof(*shadow));
     (*gCurrentShadowListPtr)[i] = shadow;
     mem_clear(shadow, sizeof(*shadow));
+    shadow->serial = pm_interp_serial(); /* FLKRX3: a new interp node per spawn, also when the heap block is reused */
     shadow->listIndex = i;
     shadow->flags = bp->flags | ENTITY_FLAG_CREATED;
     shadow->alpha = 128;
