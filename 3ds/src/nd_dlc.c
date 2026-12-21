@@ -11,7 +11,7 @@
 typedef struct { NdGrp g; } Tmp;
 static NdDlcScratch nd_dlc_static_scr; /* the runtime scratch (env->scr NULL) */
 /* PARCONV: the env callbacks, the context form first when set */
-static const void* env_vtx(const NdDlcEnv* env, uint32_t w1, unsigned n) { return env->vtx_c ? env->vtx_c(env->ctx, w1, n) : env_vtx(env, w1, n); }
+static const void* env_vtx(const NdDlcEnv* env, uint32_t w1, unsigned n) { return env->vtx_c ? env->vtx_c(env->ctx, w1, n) : env->vtx(w1, n); }
 static uint8_t* env_valloc(const NdDlcEnv* env, unsigned n, unsigned* first) { return env->valloc_c ? env->valloc_c(env->ctx, n, first) : env->valloc(n, first); }
 static uint16_t* env_ialloc(const NdDlcEnv* env, unsigned n) { return env->ialloc_c ? env->ialloc_c(env->ctx, n) : env->ialloc(n); }
 

@@ -4,7 +4,7 @@
  *   default: reads <asset_base>/ver/us/baserom.z64
  *   bin: reads <asset_base>/assets/us/mapfs/geom/*_shape.bin instead of the ROM
  *   workers: 1..4 threads (PARCONV, the pthreads of this file; default 1). The output bytes do not depend on it.
- * Prints "shapeconv maps N bytes B reloc R nop P dlc sections S bytes D", "dlc lists ..." and "shapeconv time conv_ms C write_ms W workers K". */
+ * Prints "shapeconv maps N bytes B reloc R nop P dlc sections S bytes D" and "dlc lists ..." on stdout; the timing line goes to stderr. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,6 +78,6 @@ int main(int argc, char** argv) {
     if (nd_shape_conv_run(rom, argv[2], &st) != 0) return 1;
     printf("shapeconv maps %u bytes %u reloc %u nop %u dlc sections %u bytes %u\n", st.maps, st.bytes, st.reloc, st.nop, st.dlc_secs, st.dlc_bytes);
     printf("dlc lists %u sections %u refused %u missing %u fullbad %u maxkb %u maxlists %u\n", st.dlc_lists, st.dlc_secs, st.dlc_refused, st.dlc_missing, st.dlc_fullbad, (st.dlc_maxb + 1023u) >> 10, st.dlc_maxl);
-    printf("shapeconv time conv_ms %u write_ms %u workers %u\n", st.conv_ms, st.write_ms, workers);
+    fprintf(stderr, "shapeconv time conv_ms %u write_ms %u workers %u\n", st.conv_ms, st.write_ms, workers); /* stderr: the stdout summary is compared by the tests */
     return 0;
 }
