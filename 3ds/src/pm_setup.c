@@ -11,6 +11,7 @@
 #include "pm_assetfmt.h"
 #include "pm_shape_pick.h"
 #include "pm_setup.h"
+#include "pm_setup_force.h" /* SETUP6: PM_FORCE_PATH and the force file helpers */
 #include "pm_port.h"
 #include "pm_thread.h"
 #include "pm_setup_bar.h"
@@ -22,7 +23,6 @@ unsigned pm_ticks(void); unsigned pm_tick_hz(void); /* pm_main.c */
 #define PM_DATA_DIR "sdmc:/3ds/PaperMario/data"
 #define PM_MANIFEST_PATH PM_DATA_DIR "/manifest.txt"
 #define PM_MANIFEST_TMP PM_DATA_DIR "/manifest.tmp"
-#define PM_FORCE_PATH "sdmc:/3ds/PaperMario/forcesetup" /* debug switch: a file here forces the setup */
 
 const char* pm_shape_dir = PM_SHAPE_ROMFS_DIR;
 static char pm_setup_id[8] = "?";  /* the ROM id (game code and region, header bytes 0x3B-0x3E) for the screen (screen) */
@@ -275,9 +275,10 @@ int pm_shape_boot_run(const char* rom_path, int lite) {
             snprintf(text, sizeof text, "First-time setup\n\nROM id %s\n\nThe game starts when the setup is done.\n", pm_setup_id);
             pm_gpu_bottom_text(text);
             pm_setup_draw();
-            if (fnv != 0 && pm_setup_shapes(rom_path, w) == 0 && pm_setup_write_manifest(fnv) == 0)
+            if (fnv != 0 && pm_setup_shapes(rom_path, w) == 0 && pm_setup_write_manifest(fnv) == 0) {
             pm_log_w("setup done: shape");
-        else
+            if (pm_setup_force_clear(PM_FORCE_PATH)) pm_log_w("setup: force file not removed (the setup repeats next boot)"); /* SETUP6 */
+        } else
             pm_log_w("setup failed: shape (the shape base falls back to the packed copy, or the lite build has no shapes)");
             pm_setup_draw();
         }
