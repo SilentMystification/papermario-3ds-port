@@ -3,6 +3,9 @@
 # a changed id of a read file misses; a changed id of a listed file that was not read hits; a changed stored output misses and
 # its entry goes; PM_CACHE=off and check never hit; a file added to or removed from a listed folder, a created probe, and a file in a new subfolder miss (a file in an unlisted folder hits; sh and python agree);
 # a trace without a must file stops (exit 1); rk_paths adds a GC_EXCL output.
+# TESTFIX: the unit stores its own entries with gc_put, which writes nothing under PM_CACHE=off (a cold run): the unit runs with
+# the cache on; the off and check cases set their own PM_CACHE.
+PM_CACHE=on; export PM_CACHE
 ROOT_TOOLS=$(pwd)/3ds/tools; T=/tmp/genkey; rm -rf $T; mkdir -p $T/gc $T/w/a $T/out
 OUT=$T/out; MAIN_ROOT=$T; GENCACHE_DIR=$T/gc
 . 3ds/tools/gencache.sh

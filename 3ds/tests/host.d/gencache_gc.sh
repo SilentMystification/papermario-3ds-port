@@ -4,6 +4,8 @@
 # Stale entries are a miss and are removed: content differs from out.sha1, no key.txt (half written), a key text of another
 # (older) tool version. GC: a busy entry is kept, the newest GENCACHE_KEEP are kept, a dead temp folder is removed, three
 # parallel puts of one key leave one good entry. Prints "gencache_gc: N PASS, M FAIL"; exit 1 on a FAIL.
+# TESTFIX: the unit stores its own entries with gc_put, which writes nothing under PM_CACHE=off (a cold run): the cache is on.
+PM_CACHE=on; export PM_CACHE
 T=$(mktemp -d) || exit 2
 trap 'rm -rf "$T"' EXIT
 G="$(pwd)/3ds/tools/gencache.sh"
