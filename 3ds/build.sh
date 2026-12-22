@@ -21,6 +21,9 @@ TB=$(date +%s)
 MAIN_ROOT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 ASSET_BASE=.
 if [ ! -d assets/us ] || [ ! -d ver/us/build ]; then ASSET_BASE=$MAIN_ROOT; fi
+# PIPE11: the jingle inputs (untracked recordings) come from the main folder when this tree has none: the merge gate and
+# the main build then hash the same disc art (the artifact key includes it), so push-build after a merge is a cache hit.
+JOUT=build3ds/out; [ -f build3ds/out/song.wav ] || [ -f build3ds/out/jingle_raw.raw ] || JOUT=$MAIN_ROOT/build3ds/out
 OUT=build3ds
 [ -n "$PM_LANE" ] && OUT=build3ds/lane-$PM_LANE
 # HC0: PM_FNCOV=1 is the census lane <L>_fncov (needs PM_LANE): its own output folder, the draw TUs instrumented.
@@ -94,11 +97,11 @@ fi
 # JINGLE: the HOME banner tune is the chapter song (SONG_CHAPTER_START 0x41, 76_310.bgm), recorded from Azahar's sound output
 # (3ds/run_azahar.sh -A) to build3ds/out/jingle_raw.raw. No recording: no banner.wav, the kit chime stays (CMakeLists PM_BANNER_WAV).
 # build3ds/out/song.wav (a 16-bit PCM wav, the tune as given, no cut) wins over the recording.
-if [ -f build3ds/out/song.wav ]; then
-    $PYX 3ds/tools/make_jingle.py --wav build3ds/out/song.wav --rate 22050 --limit 60 --out $OUT/disc_art/banner.new.wav >&2
+if [ -f $JOUT/song.wav ]; then
+    $PYX 3ds/tools/make_jingle.py --wav $JOUT/song.wav --rate 22050 --limit 60 --out $OUT/disc_art/banner.new.wav >&2
     if cmp -s $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; then rm -f $OUT/disc_art/banner.new.wav; else mv -f $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; fi
-elif [ -f build3ds/out/jingle_raw.raw ]; then
-    $PYX 3ds/tools/make_jingle.py --raw build3ds/out/jingle_raw.raw --out $OUT/disc_art/banner.new.wav >&2
+elif [ -f $JOUT/jingle_raw.raw ]; then
+    $PYX 3ds/tools/make_jingle.py --raw $JOUT/jingle_raw.raw --out $OUT/disc_art/banner.new.wav >&2
     if cmp -s $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; then rm -f $OUT/disc_art/banner.new.wav; else mv -f $OUT/disc_art/banner.new.wav $OUT/disc_art/banner.wav; fi
 else
     rm -f $OUT/disc_art/banner.wav
