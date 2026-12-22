@@ -17,6 +17,7 @@
 #include "pm_pace.h"
 #include "pm_thread.h"
 #include "pm_crash_page.h"
+#include "pm_crash_addr.h" /* CRASH2: the access decoded from the fault insn */
 #include "pm_devtext.h" /* DEVSTATE */
 void pm_dev_poll(void); /* DEVSTATE: the ctrdev state note, defined below (game thread) */
 #ifdef PM_DEVKIT
@@ -185,6 +186,21 @@ static void crash_handler(ERRF_ExceptionInfo* excep, CpuRegisters* regs) {
         n = snprintf(buf, sizeof(buf), "[CRASH] ");
         for (int j = i; j < i + 4 && j < 13; j++) n += snprintf(buf + n, sizeof(buf) - (size_t)n, "r%d=%08lx ", j, (unsigned long)regs->r[j]);
         buf[n++] = '\n';
+        pm_crash_line(buf, n);
+    }
+    /* CRASH2: the raw ERRF_ExceptionInfo words (7 words = 28 bytes, the libctru layout is not trusted: CRASH1 read far=0 fsr=0x444
+     * for a store to 0x444), then the address the fault insn accesses, computed from the saved registers. */
+    {
+        const u32* w = (const u32*)(const void*)excep;
+        n = snprintf(buf, sizeof(buf), "[CRASH] excep words %08lx %08lx %08lx %08lx %08lx %08lx %08lx\n",
+                     (unsigned long)w[0], (unsigned long)w[1], (unsigned long)w[2], (unsigned long)w[3], (unsigned long)w[4], (unsigned long)w[5], (unsigned long)w[6]);
+        pm_crash_line(buf, n);
+    }
+    if (regs->pc >= 0x00100000u && regs->pc < 0x01000000u && (regs->pc & 3u) == 0) { /* code memory only: the insn at the fault pc */
+        u32 rr[16];
+        for (int i = 0; i < 13; i++) rr[i] = regs->r[i];
+        rr[13] = regs->sp; rr[14] = regs->lr; rr[15] = regs->pc + 8u;
+        n = pm_crash_addr_text(buf, sizeof(buf), *(const volatile u32*)regs->pc, rr);
         pm_crash_line(buf, n);
     }
     n = pm_mem_crash_line(buf, sizeof(buf));
