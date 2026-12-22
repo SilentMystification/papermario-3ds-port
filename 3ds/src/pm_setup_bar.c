@@ -39,14 +39,19 @@ void pm_fmt_hms(char* out, unsigned n, unsigned secs) {
 }
 
 #define PM_SETUP_RESERVE (12ull << 20)  /* bytes kept free for the game after the setup */
-#define PM_SETUP_WORKER (10ull << 20)   /* the budget of one converter worker (the measured peak is far below it) */
+#define PM_SETUP_WORKER (2ull << 20)    /* the need of one converter worker: the measured 0.5 MB (SETUP2) with 4x margin */
 
+/* free_bytes: the malloc heap free bytes (pm_heap_free_kb), the memory the game can allocate. Not the application region: the heap
+ * takes the region left after boot, so region minus used is near 0 on the console.
+ * Cores: N3DS 0, 2 always, and 1 with the core 1 limit call (cpu_ok); O3DS 0 and 1 with cpu_ok. Workers: the cores, capped by the memory. */
 unsigned pm_setup_pick_workers(int n3ds, int cpu_ok, unsigned long long free_bytes) {
-    unsigned long long spare;
-    if (!n3ds && !cpu_ok) return 1;
+    unsigned long long spare, by_mem;
+    unsigned cores = n3ds ? (cpu_ok ? 3u : 2u) : (cpu_ok ? 2u : 1u);
     if (free_bytes < PM_SETUP_RESERVE) return 1;
     spare = free_bytes - PM_SETUP_RESERVE;
-    return spare >= 2ull * PM_SETUP_WORKER ? 2u : 1u;
+    by_mem = spare / PM_SETUP_WORKER;
+    if (by_mem < cores) return by_mem < 1 ? 1u : (unsigned)by_mem;
+    return cores;
 }
 
 /* SETUP4: the top screen is drawn again only when its text changed (NULL last: never drawn yet). */

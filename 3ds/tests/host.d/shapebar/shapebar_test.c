@@ -41,15 +41,21 @@ int main(void) {
     CHECK(strcmp(t, "1:02:05") == 0);
     pm_fmt_hms(t, sizeof t, 0u);
     CHECK(strcmp(t, "0:00") == 0);
-    /* the worker rule: N3DS and O3DS with the core 1 limit: 2 workers when the free memory minus 12 MB holds 2 x 10 MB */
+    /* the worker rule: cores (N3DS 0, 2, and 1 with the core 1 limit; O3DS 0, and 1 with it), capped by (free - 12 MB) / 2 MB per worker.
+     * Inputs are the malloc heap free bytes (pm_heap_free_kb), not the application region (near 0 on the console). */
     CHECK(pm_setup_pick_workers(1, 0, 64ull << 20) == 2u);
     CHECK(pm_setup_pick_workers(1, 0, 12ull << 20) == 1u);
     CHECK(pm_setup_pick_workers(0, 1, 64ull << 20) == 2u);
-    CHECK(pm_setup_pick_workers(0, 1, 48ull << 20) == 2u);
-    CHECK(pm_setup_pick_workers(0, 1, 31ull << 20) == 1u);
-    CHECK(pm_setup_pick_workers(0, 1, 32ull << 20) == 2u);
+    CHECK(pm_setup_pick_workers(0, 1, 48ull << 20) == 2u);  /* 3dsx 48 MB: 2 cores, 18 MB spare */
+    CHECK(pm_setup_pick_workers(0, 1, 31ull << 20) == 2u);  /* 19 MB spare: 9 by memory, 2 cores */
+    CHECK(pm_setup_pick_workers(0, 1, 16ull << 20) == 2u);  /* 4 MB spare: 2 by memory */
+    CHECK(pm_setup_pick_workers(0, 1, 15ull << 20) == 1u);  /* 3 MB spare: 1 by memory */
     CHECK(pm_setup_pick_workers(0, 0, 64ull << 20) == 1u);
-    CHECK(pm_setup_pick_workers(1, 1, 20ull << 20) == 1u);
+    CHECK(pm_setup_pick_workers(1, 1, 20ull << 20) == 3u);  /* 8 MB spare: 4 by memory, 3 cores */
+    /* the real console inputs: N3DS heap free about 36 MB after the ROM gives 3 workers; O3DS heap free 3 MB gives 1 */
+    CHECK(pm_setup_pick_workers(1, 1, 36ull << 20) == 3u);
+    CHECK(pm_setup_pick_workers(1, 0, 36ull << 20) == 2u);
+    CHECK(pm_setup_pick_workers(0, 1, 3ull << 20) == 1u);
     /* SETUP4: the top screen redraw: first draw, identical text (skip), changed text (draw) */
     CHECK(pm_setup_redraw_due(NULL, "Load 10%") == 1);
     CHECK(pm_setup_redraw_due("Load 10%", "Load 10%") == 0);
