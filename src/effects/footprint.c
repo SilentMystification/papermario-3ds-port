@@ -126,6 +126,7 @@ void footprint_appendGfx(void* effect) {
     nd_val_seg(0x09, VIRTUAL_TO_PHYSICAL(effectInst->shared->graphics));
 
     for (i = 0; i < effectInst->numParts; i++, part++) {
+        FI_OPEN("footprint_part_128", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->alive) {
             NdLst dlist = NDN(D_09000240_32FD90);
 
@@ -136,5 +137,6 @@ void footprint_appendGfx(void* effect) {
             nd_draw_list(dlist, ND_SELF);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }

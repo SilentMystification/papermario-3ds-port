@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -136,6 +137,7 @@ void big_smoke_puff_appendGfx(void* effect) {
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
 
     for (i = 0; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("big_smoke_puff_part_138", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (data->unk_02 >= 0 && data->unk_08 < 0) {
             s32 primAlpha = data->unk_02;
             f32 temp_f12;
@@ -169,6 +171,7 @@ void big_smoke_puff_appendGfx(void* effect) {
             nd_draw_list(dlist, ND_SELF);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

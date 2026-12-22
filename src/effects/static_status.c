@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_static_status_222, 0xfcffffff, 0xfffcf279, 0x1e08ac00, 0x00551238, 0x00200005, 0x00000000, 0x00000000, 0x0000007f, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -214,6 +215,7 @@ void static_status_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("static_status_part_216", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->frame >= 0) {
             guPositionF(mtxTransform, 0.0f, 0.0f, part->rot, part->scale, part->pos.x, part->pos.y, 0.0f);
             guMtxF2L(mtxTransform, &gDisplayContext->matrixStack[gMatrixListPos]);
@@ -223,6 +225,7 @@ void static_status_appendGfx(void* effect) {
             nd_draw_list(D_E00E6880[unk_00], pe_static_status_222);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

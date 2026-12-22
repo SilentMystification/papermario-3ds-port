@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_something_rotating_310, 0xfc20a2aa, 0xf00ffe2d, 0x1e18ac00, 0x0c1849d8, 0x00220405, 0x00000000, 0x00000000, 0x0000007f, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -294,6 +295,7 @@ void something_rotating_appendGfx(void* effect) {
 
     data++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("something_rotating_part_296", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (data->state != 5) {
             func_E01166E8(1, data);
             if (data->primAlpha != 255) {
@@ -317,5 +319,6 @@ void something_rotating_appendGfx(void* effect) {
             }
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_gather_magic_191, 0xfc10fea0, 0xf30ff2ff, 0x1e182cf0, 0x0c184b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -178,6 +179,7 @@ void gather_magic_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("gather_magic_part_180", i); /* FLKRX8: the part index is the sub-object key of the draw */
         f32 scale = part->unk_28;
 
         if (scale != 0.0f) {
@@ -192,6 +194,7 @@ void gather_magic_appendGfx(void* effect) {
             nd_draw_list(D_E008E890[i & 1], pe_gather_magic_191);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

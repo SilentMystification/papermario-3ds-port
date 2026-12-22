@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_small_gold_sparkle_148, 0xfc60b2c1, 0x3365feff, 0x1e083cf0, 0x00504340, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -134,6 +135,7 @@ void small_gold_sparkle_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("small_gold_sparkle_part_136", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->unk_20 == 0) {
             f32 temp_f20 = part->unk_1C;
 
@@ -149,6 +151,7 @@ void small_gold_sparkle_appendGfx(void* effect) {
             nd_draw_list(NDN(D_09000470_3928B0), pe_small_gold_sparkle_148);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

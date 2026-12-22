@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -277,6 +278,7 @@ static void shockwave_parts(ShockwaveFXData* data, s32 numParts, NdLst dlist) {
 
     data++;
     for (i = 1; i < numParts; i++, data++) {
+        FI_OPEN("shockwave_part_279", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (data->unk_4C >= 0) {
             guTranslateF(sp20, data->pos.x, data->pos.y, data->pos.z);
             guRotateF(sp60, data->unk_34, 0.0f, 0.0f, 1.0f);
@@ -294,6 +296,7 @@ static void shockwave_parts(ShockwaveFXData* data, s32 numParts, NdLst dlist) {
             nd_draw_list(dlist, pe_shockwave_339);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }
 

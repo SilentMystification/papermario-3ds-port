@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_geo.h"
@@ -282,6 +283,7 @@ void water_block_appendGfx(void* effect) {
 
     nd_parts_begin(&pb, 1, 1);
     for (i = 0; i < NUM_WATER_BLOCK_COMPONENTS; i++) {
+        FI_OPEN("water_block_part_284", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (data->unk_88[i] >= 0) {
             guPositionF(sp20, 0.0f, 0.0f, 0.0f, data->unk_78[i], data->unk_38[i], data->unk_48[i], 0.0f);
             guMtxF2L(sp20, &gDisplayContext->matrixStack[gMatrixListPos]);
@@ -293,6 +295,7 @@ void water_block_appendGfx(void* effect) {
                 nd_parts_add(&pb, g);
             }
         }
+        FI_CLOSE();
     }
     nd_parts_end(&pb);
 

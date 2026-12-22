@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_tubba_heart_attack_344, 0xfc329665, 0x112cfe7f, 0x1e08acf0, 0x00551238, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -328,6 +329,7 @@ void tubba_heart_attack_appendGfx(void* effect) {
     nd_draw_list(NDN(D_09000400_3D2980), ND_SELF);
 
     for (i = 0; i < TUBBA_MINI_HEART_COUNT; i++) {
+        FI_OPEN("tubba_heart_attack_part_330", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (data->state[i] != HEART_STATE_INIT && data->state[i] != HEART_STATE_DONE) {
             guRotateF(sp18, data->rotXY[i], 0.0f, 1.0f, 0.0f);
             guTranslateF(sp58, data->posX[i], data->posY[i], data->posZ[i]);
@@ -345,6 +347,7 @@ void tubba_heart_attack_appendGfx(void* effect) {
             nd_draw_list(NDN(D_09000518_3D2A98), pe_tubba_heart_attack_344);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

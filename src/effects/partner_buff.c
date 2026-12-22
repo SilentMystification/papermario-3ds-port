@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -236,6 +237,7 @@ void func_E011A700(EffectInstance* effect) {
 
         numShown = 0;
         for (i = 0; i < ARRAY_COUNT(data->unk_0C); i++) {
+            FI_OPEN("partner_buff_part_238", i); /* FLKRX8: the part index is the sub-object key of the draw */
             BuffData* buffData = &data->unk_0C[i];
             s16 turnsDisplay = buffData->turnsDisplay;
             s16 stateTimer = buffData->stateTimer;
@@ -282,6 +284,7 @@ void func_E011A700(EffectInstance* effect) {
                 }
                 numShown++;
             }
+            FI_CLOSE();
         }
 
         nd_pso_scis(G_SC_NON_INTERLACE, camera->viewportStartX, camera->viewportStartY, camera->viewportStartX + camera->viewportW, camera->viewportStartY + camera->viewportH);

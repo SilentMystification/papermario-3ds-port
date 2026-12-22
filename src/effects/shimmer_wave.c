@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_shimmer_wave_223, 0xfc60b2c1, 0x3365feff, 0x1e082cf0, 0x00504340, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
 #include "effects_internal.h"
@@ -214,6 +215,7 @@ void shimmer_wave_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("shimmer_wave_part_216", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->unk_30 >= 0) {
             guPositionF(sp20, 0.0f, 0.0f, part->unk_34, part->unk_60 * temp_4C, part->unk_04, part->unk_08, part->unk_0C);
             guMtxF2L(sp20, &gDisplayContext->matrixStack[gMatrixListPos]);
@@ -223,6 +225,7 @@ void shimmer_wave_appendGfx(void* effect) {
             nd_draw_list(D_E0074B60[i & 7], pe_shimmer_wave_223);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_sub_close(&sub);
