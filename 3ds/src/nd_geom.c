@@ -360,7 +360,7 @@ int nd_gv_tri(const int* idx) {
 }
 
 /* PF1: software prefetch (PLD) of the display list, list targets and vertex data. The ARM11 of the O3DS has no hardware prefetcher and a small L1. Azahar has no cache model: no change there. */
-unsigned tri_drop[2]; /* DEL: triangles dropped at the draw_tri drop site, printed as tridrop in rect_log */
+unsigned tri_drop[2], tri_deadslot; /* DEL: triangles dropped at the draw_tri drop site, printed as tridrop in rect_log */
 /* DEL: one tridrop line per rect_log: triangles dropped since the last line (tri_drop, reset here) and the gv_fb reasons as deltas (gv_fb is not reset: other readers). */
 void nd_tridrop_log(unsigned f) {
     static unsigned gvfb_snap[GVR_N];
@@ -427,6 +427,7 @@ void draw_tri(unsigned w) {
     }
     /* TRI-4: no CPU triangle path. A triangle the ring did not take is dropped and counted (DEL): tri_drop[0] a vertex not on the ring, tri_drop[1] all on the ring and nd_gv_tri refused (gv_fb names why) */
     tri_drop[(vert_ring[i0] == GV_NONE || vert_ring[i1] == GV_NONE || vert_ring[i2] == GV_NONE) ? 0 : 1]++;
+    if (vert_ring[i0] == GV_NONE || vert_ring[i1] == GV_NONE || vert_ring[i2] == GV_NONE) tri_deadslot++; /* CULL9: the dead-slot drop (a vertex index with no ring copy), = tri_drop[0] */
     n_drop++;
 }
 

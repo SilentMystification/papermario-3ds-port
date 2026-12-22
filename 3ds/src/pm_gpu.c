@@ -4454,6 +4454,7 @@ static int model_draw(const uint32_t* rec, const uint32_t* modew, const uint32_t
         if (__builtin_expect(nd_tw_chk, 0)) nd_twinchk_nrm(pm_nrm5_k);
     } else if (__builtin_expect(nd_tw_chk, 0)) nd_twinchk_nrm(c.nrm5);
     nd_mdl_cur_x = nd_tex_handle_extra((int)texidx, gfx); /* MDL-5a census: extraTiles of this draw's handle */
+    { extern int nd_mdl_cur_slot; nd_mdl_cur_slot = hs; } /* CULL9: the unit slot of this draw (-1: none, e.g. an R13 block); its residency is hs >= 0 */
     int n = nd_model_draw(rec, &c, geo, emit);
     if (!emit && pm_gpu_ndm_on()) { /* SBKW-2 diagnostic: the native desc size of the record, read by ndm_cmp against the walker */
         sbkw_rec = (unsigned)(uintptr_t)rec; sbkw_dsw = ds ? ds->w : 0; sbkw_dsh = ds ? ds->h : 0; sbkw_ctw = (unsigned)c.tex_w; sbkw_cth = (unsigned)c.tex_h;
