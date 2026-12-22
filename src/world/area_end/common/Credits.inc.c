@@ -3,6 +3,7 @@
 #include "nd_st.h"
 #include "nd_xf.h"
 #include "nd_tx.h"
+#include "pm_interp_fi.h" /* FLKRX8: a line and a glyph are interp nodes (line slot, glyph index) */
 
 #if VERSION_PAL
 #define CREDITS_MESSAGE_BUFFER_COUNT (24)
@@ -610,6 +611,7 @@ void N(credits_update_line)(CreditsLine* line) {
                 break;
             default:
                 if (curMsgChar < MSG_CHAR_READ_ENDL) {
+                    FI_OPEN("credits_glyph", drawCount); /* FLKRX8: the glyph index in the line, not the (site, occurrence) of the step */
                     curChar->charIndex = curMsgChar;
                     curChar->posX = posX;
                     curChar->posY = line->posY;
@@ -684,6 +686,7 @@ void N(credits_update_line)(CreditsLine* line) {
                             }
                             break;
                     }
+                    FI_CLOSE();
                     drawCount++;
                 }
 
@@ -749,7 +752,9 @@ void N(credits_worker_render)(void) {
 
     for (i = 0; i < ARRAY_COUNT(data->lines); i++) {
         if (data->lines[i].flags & CREDITS_LINE_FLAG_1) {
+            FI_OPEN("credits_line", i); /* FLKRX8: the line slot keeps its node while the line scrolls */
             N(credits_update_line)(&data->lines[i]);
+            FI_CLOSE();
         }
     }
 }
