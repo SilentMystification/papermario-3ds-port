@@ -48,6 +48,14 @@ while IFS='	' read -r sha spath; do
         echo "merge_row: refused: kit $spath commit $sha is not on the kit main; land the kit change on the kit main first, then move the gitlink" >&2; exit 9; }
 done < "$tmpd/subs"
 
+# 2b. PIPE10 conflict pre-check: git merge-tree of main and the row, before any worktree or gate. A conflict returns at
+# once (exit 3, the files printed, main untouched). Exit 1 of merge-tree is a conflict; any other failure refuses.
+pc=$(git merge-tree --write-tree --name-only --no-messages "$pre" "$row" 2>&1); pr=$?
+if [ "$pr" = 1 ]; then
+    echo "merge_row: conflict pre-check: conflicts in:" >&2; printf '%s\n' "$pc" | tail -n +2 | sed 's/^/  /' >&2; exit 3
+fi
+[ "$pr" = 0 ] || { echo "merge_row: refused: merge-tree failed: $pc" >&2; exit 2; }
+
 # 3. merge in the throwaway worktree of main
 cleanup_gwt; git worktree add -q --detach "$gwt" "$pre" || { echo "merge_row: refused: worktree of main failed" >&2; exit 2; }
 cd "$gwt" || exit 2

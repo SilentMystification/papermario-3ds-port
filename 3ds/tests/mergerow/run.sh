@@ -163,5 +163,16 @@ p=no
 if [ "$rc" = 11 ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "gate build failed" "$OUT"; then p=yes; fi
 result $p "(n) failing build with parallel host: exit 11, main unchanged rc=$rc"
 
+# (o) PIPE10 conflict pre-check: a conflict is found before the gate starts: the pre-check message names the file, exit 3,
+# no gate stage ran (the build stub writes $T/built only when it runs). Seeded fault: without the pre-check the message is missing.
+mk o; git checkout -q -b X; echo branch > f.txt; git commit -q -am "X: f"
+git checkout -q main; echo main > f.txt; git commit -q -am "main: f"
+before=$(git rev-parse HEAD)
+PM_FG_BUILD="touch $T/built" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 3 ] && [ ! -f "$T/built" ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "conflict pre-check" "$OUT" && grep -q "^  f.txt" "$OUT"; then p=yes; fi
+result $p "(o) conflict pre-check: exit 3 before the gate, file named, no gate stage rc=$rc"
+rm -f "$T/built"
+
 if [ "$pass" = "$n" ]; then echo "mergerow: $pass/$n PASS"; exit 0; fi
 echo "mergerow: $pass/$n PASS"; exit 1
