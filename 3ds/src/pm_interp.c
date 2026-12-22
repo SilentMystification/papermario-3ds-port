@@ -410,6 +410,6 @@ void pm_interp_copy(void* dst, const void* src) {
 }
 
 /* FLKRX8: the key of an image draw: the call key with the image size and format. The raster pointer is not in it: an owner reload moves the pointer. */
-unsigned pm_img_key(unsigned call, unsigned w, unsigned h, unsigned fmt, unsigned siz) { return hash4(call, (w << 16) ^ h, fmt, siz); }
+unsigned pm_img_key(unsigned call, unsigned w, unsigned h, unsigned fmt, unsigned siz, unsigned raster) { return hash4(call, (w << 16) ^ h, fmt ^ (siz << 8), raster); } /* FLK9: raster is 0 for an owner-keyed image (the reload keeps the key), else the raster pointer */
 unsigned pm_interp_node_id(int i) { return (i >= 0 && i < nnode) ? nodes[i].id : 0u; } /* GD1: iocc host test */
 int pm_interp_node_n(void) { return nnode; }

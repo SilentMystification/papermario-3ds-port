@@ -220,14 +220,17 @@ s32 get_msg_width(s32 msgID, u16 charset);
  * boxes or images from different sites never share an interp node. A loop site passes its key with PM_DRAW_BOX_AT. The parenthesized
  * names do not expand the macro (the function names stay in symbol_addrs.txt). */
 extern unsigned pm_call_key;
+/* FLK9: pm_call_owned is 1 for an image whose owner keys it (PM_CI_OWNED), 0 for a plain call site. A plain image keys its raster
+ * pointer too: two images of one call site and one size are two identities, and a pair by occurrence never crosses them. */
+extern unsigned pm_call_owned;
 #define PM_CALL_KEY ((unsigned)(unsigned long)__FILE__ ^ ((unsigned)__LINE__ * 2654435761u))
 #define draw_box(...) (pm_call_key = PM_CALL_KEY, (draw_box)(__VA_ARGS__))
 #define PM_DRAW_BOX_AT(key, ...) (pm_call_key = (key), (draw_box)(__VA_ARGS__))
-#define draw_ci_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, (draw_ci_image_with_clipping)(__VA_ARGS__))
-#define draw_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, (draw_image_with_clipping)(__VA_ARGS__))
+#define draw_ci_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, pm_call_owned = 0u, (draw_ci_image_with_clipping)(__VA_ARGS__))
+#define draw_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, pm_call_owned = 0u, (draw_image_with_clipping)(__VA_ARGS__))
 /* FLKRX8b: an image whose raster its owner reloads. The owner id (the printer serial with an index, or a sprite and raster id) is
  * mixed into the call key, so a reload keeps the key and two owners never share it. Static ROM images stay draw_ci_image_with_clipping. */
-#define PM_CI_OWNED(owner, ...) (pm_call_key = PM_CALL_KEY ^ ((unsigned)(owner) * 2246822519u), (draw_ci_image_with_clipping)(__VA_ARGS__))
+#define PM_CI_OWNED(owner, ...) (pm_call_key = PM_CALL_KEY ^ ((unsigned)(owner) * 2246822519u), pm_call_owned = 1u, (draw_ci_image_with_clipping)(__VA_ARGS__))
 
 s32 partner_can_open_world_menus(void);
 s32 disable_player_static_collisions(void);
