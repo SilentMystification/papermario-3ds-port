@@ -51,6 +51,16 @@ static inline int nd_box_out_view(const float lo[3], const float hi[3], const fl
     return !tw || nd_box_out(lo, hi, mk, ce, cc);
 }
 
+/* CULL4: the debug switch pm_cull_off (pm_options.c). Off (0): the code as before. On (1): the ring reject mask is 0 (no triangle rejected on
+ * the CPU) and no object box is out (the GPU culls). The callers pass pm_cull_off. */
+static inline unsigned nd_rej_rm(unsigned rm, int cull_off) { return cull_off ? 0u : rm; }
+static inline int nd_box_out_sw(const float lo[3], const float hi[3], const float (*m)[4], float ce, float cc, int cull_off) {
+    return !cull_off && nd_box_out(lo, hi, m, ce, cc);
+}
+static inline int nd_box_out_view_sw(const float lo[3], const float hi[3], const float (*ml)[4], const float (*mk)[4], int tw, float ce, float cc, int cull_off) {
+    return !cull_off && nd_box_out_view(lo, hi, ml, mk, tw, ce, cc);
+}
+
 /* INTERPB1 ring path: a triangle is rejected only when it is out under both views: the L bits (aL, bL, cL) and, with tw, the K bits. */
 static inline int nd_tri_out_view(unsigned aL, unsigned bL, unsigned cL, unsigned aK, unsigned bK, unsigned cK, unsigned rm, int tw) {
     if (!((aL & bL & cL) & rm)) return 0;
