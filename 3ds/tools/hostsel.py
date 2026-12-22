@@ -179,7 +179,9 @@ def store_unit(root, k0u, ids, log, out, must=None, extra=(), prep=None):
 
 
 def selftest():
-    r = tempfile.mkdtemp()
+    # FAST1 HSFIX: a fixed folder (a random mkdtemp name is a new created path on every run: the unit never hit)
+    r = os.path.join(tempfile.gettempdir(), 'hostsel_selftest')
+    shutil.rmtree(r, ignore_errors=True); os.makedirs(r)
     try:
         ids = {"a.c": "b:1", "b.h": "b:2", "u.c": "b:3", "sub/x.h": "b:6"}
         log = os.path.join(r, "log"); out = os.path.join(r, "out")
