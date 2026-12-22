@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """HOSTSPEED: runs the host.d units of nd_host_test.sh in a token-aware pool (replaces the 12-unit batch barrier).
 
-Usage: host_sched.py <run list> <token list> <out dir>
+Usage: host_sched.py <run list> <token list> <out dir> [<needs list>]
   run list:   one unit path per line (3ds/tests/host.d/<unit>.sh), started in this order when free.
   token list: "<unit path>:<token>" lines (/tmp or build3ds/out paths the unit names, grep -o of nd_host_test.sh).
   out dir:    per unit n (path with / changed to _): n.log (output), n.rc (exit code), n.s (seconds).
+  needs list: optional "<unit path>\t<needed unit path>" lines (the HOSTSEL needs header of nd_host_test.sh). A unit starts
+              only after every needed unit of the run list has finished (PIPE10: the time order alone started a reader before its producer).
 A unit starts when fewer than PM_HOST_JOBS units run (default 8) and no running unit holds one of its tokens, so two units
 that name one /tmp path never overlap (the rule the old batches kept). The unit runs by hostd_unit.sh.
 Exit 0 once every unit has finished; the unit exit codes are in the .rc files (nd_host_test.sh reads them).
@@ -69,6 +71,15 @@ except OSError:
 units.sort(key=lambda u: -tms.get(u, 1e9))
 pending = list(units)
 running = {}  # unit -> its tokens
+# PIPE10: a unit that reads a file of another unit (HOSTSEL needs) starts only after that unit of the run list has finished.
+needs = collections.defaultdict(set)
+if len(sys.argv) > 4:
+    for line in open(sys.argv[4]):
+        u, _, nd = line.rstrip("\n").partition("\t")
+        if u and nd and nd != u:
+            needs[u].add(nd)
+inrun = set(units)
+finished = set()
 t0 = time.time()
 while pending or running:
     locked = set()
@@ -78,14 +89,18 @@ while pending or running:
     while i < len(pending) and len(running) < jobs:
         u = pending[i]
         tk = toks.get(u, set())
-        if tk & locked:
+        if tk & locked or any(d in inrun and d not in finished for d in needs.get(u, ())):
             i += 1
             continue
         pending.pop(i)
         running[u] = tk
         locked |= tk
         threading.Thread(target=work, args=(u, u.replace("/", "_")), daemon=True).start()
+    if not running and pending:
+        print("host_sched: FAIL nothing can start (a needs cycle): %s" % ", ".join(pending), file=sys.stderr)
+        sys.exit(2)
     if running:
         u = done_q.get()
         running.pop(u, None)
+        finished.add(u)
 print("host_sched: %d units, %d jobs, %.0f s" % (len(units), jobs, time.time() - t0), file=sys.stderr)
