@@ -113,7 +113,7 @@ pc_take() {
         for s in $got; do rm -rf "$s"; done # all or nothing below the minimum: a partial take never holds cores
         w=$(( $(date +%s) - t0 ))
         if [ $((w - last)) -ge 60 ]; then echo "cpupool: waiting for $min cores, class $cls (pool of $PC_CAP, $w s)" >&2; last=$w; fi
-        sleep 2
+        sleep "${PC_POLL:-2}" # the retry step of a full pool (the host test sets 0.05)
     done
 }
 

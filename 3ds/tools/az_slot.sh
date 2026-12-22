@@ -28,7 +28,7 @@ azslot_take() {
             fd=$(azslot_fd "$k"); eval "exec $fd>\"\$AZSLOT_DIR/slot$k.lock\"" || return 1
             if flock -n "$fd"; then k=$((k + 1)); continue; fi
             [ $((waited % 30)) -eq 0 ] && echo "waiting for all azahar slots (exclusive, slot $k busy, waited $waited s)" >&2
-            sleep 1; waited=$((waited + 1))
+            sleep "${AZSLOT_POLL:-1}"; waited=$((waited + 1))
         done
         AZ_SLOT=1; AZ_EXCL=1; return 0
     fi
@@ -62,7 +62,7 @@ azslot_take() {
         if [ $((waited % 30)) -eq 0 ]; then
             echo "waiting for azahar slot (all $AZ_SLOT_N busy, waited $waited s)" >&2
         fi
-        sleep 1
+        sleep "${AZSLOT_POLL:-1}" # the retry step (the host test sets 0.05)
         waited=$((waited + 1))
     done
 }
