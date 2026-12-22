@@ -117,6 +117,7 @@ static __attribute__((cold, noinline)) void mtx_dbg(const Mtx* src, u32 hdr) {
     pm_log("gmtx f%u n %u src %p w %08x %08x %08x %08x slot %u tag %u repl %d lm %d", pm_frame_count(), n++, (const void*)src,
            s[0], s[1], s[2], s[3], hdr & 0xffu, (unsigned)(hdr >> 16), pm_interp_repl, lm != 0);
 }
+int nd_mtx_ist; /* CULL9: the interp status of the last G_MTX load (nd_xf_load) */
 int nd_mtx_static; /* SEAM2: the last model matrix load was a static matrix (R1 bit 8) */
 /* LOADMTX: a matrix source outside host memory (a stale or wrong record word). The load is skipped: the old matrix stays. One warning per run,
  * as the walker's G_MTX check (nd_walk.c gbi_cold_bad_mtx). pm_log_evt passes the logging gate in every mode (console log, prof mode). */
@@ -137,6 +138,7 @@ void nd_xf_load(u32 w0, u32 w1, u32 hdr) {
     float in[4][4];
     if (pm_frame_count() == 200 && pm_gbi_ndref_frame() == 200) mtx_dbg(src, hdr); /* M4-2 diag */
     int lm = nd_mtx_replace(src, in); /* F06-2, S1-5: the interpolated matrix of the t = 0.5 pass */
+    nd_mtx_ist = pm_interp_repl ? (lm ? 1 : 2) : 0; /* CULL9: 0 not interp, 1 paired, 2 no pair (the last load before a model draw) */
     if (pm_tw_on) pm_ik[lm ? 7 : 8]++; /* IK0 */
     unsigned slot = hdr & 0xffu;
     int cached = slot != 0 && (hdr & 0x100u) != 0 && !lm; /* a static model matrix: the header says src is that model's savedMtx */

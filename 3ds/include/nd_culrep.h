@@ -16,7 +16,8 @@ typedef struct {
     unsigned slotfix;     /* dlc_c.slotfix delta */
     unsigned ringfail;    /* dlc_c.ringfail delta */
     unsigned ringfull;    /* gv_fb[GVR_RING] delta */
-    int interp;        /* matrix pair: 0 not checked (OPEN), 1 paired, 2 unpaired, 3 site count mismatch */
+    unsigned deadslot;    /* tri_deadslot delta (a vertex index with no ring copy) */
+    int interp;        /* the last G_MTX load before the draw: 0 not interp, 1 paired (replacement found), 2 no pair (the count guard or no key; not split, see nd_mtx_ist) */
     int tex;           /* 1 textured draw */
     int res;           /* texture slot resident: 1 yes, 0 no */
     int slot;          /* texture slot id, -1 none */
@@ -25,7 +26,8 @@ typedef struct {
 
 /* one window (60 frames): the sum of the model draws */
 typedef struct {
-    unsigned models, listed, emitted, drop_none, drop_other, slotfix, ringfail, ringfull, flagged;
+    unsigned models, listed, emitted, drop_none, drop_other, slotfix, ringfail, ringfull, deadslot, flagged;
+    unsigned box_n, box_culled; /* the game-side model box test of the window (model.c render_models) */
 } CulRepSum;
 
 /* triangles of a display list: walks at most 4096 ops, stops at ND_FS_END */
@@ -35,6 +37,9 @@ int culrep_flag(const CulRepModel* m);
 /* writes the model line (frame f) into out; returns the length, 0 when the buffer is too small */
 int culrep_model_line(char* out, unsigned n, unsigned f, const CulRepModel* m);
 void culrep_sum_add(CulRepSum* s, const CulRepModel* m);
+/* model.c: one box test (culled 1 or 0); culrep_box_take returns the tests and culls since the last take and clears them */
+void culrep_box_note(int culled);
+void culrep_box_take(unsigned* n, unsigned* culled);
 /* writes the summary line (frame f) into out; returns the length, 0 when the buffer is too small */
 int culrep_sum_line(char* out, unsigned n, unsigned f, const CulRepSum* s);
 

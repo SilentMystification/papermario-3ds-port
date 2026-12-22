@@ -1686,7 +1686,7 @@ void pm_gpu_native_submit_draw(NdDraw* d, const uint16_t* sd, unsigned nidx, int
 
 
 const float (*pm_gbi_combined_ptr(void))[4];
-static unsigned nraw_why[10]; /* nd_raw_native refusals (the batch is dropped): 4 pm5 zmark, 6 plan tex1 without unit 1 words, 8 unit 0 (off-screen image or debug override), 9 template table full. Slots 1, 2, 3, 5 and 7 are no longer refusals. */
+static unsigned nraw_why[10]; /* nd_raw_native refusals (the walker draws the batch): 4 pm5 zmark, 6 plan tex1 without unit 1 words, 8 unit 0 (off-screen image or debug override), 9 template table full. CULL9: 1 pass A not built (raw_decal_pass_a), 2 zmark pass 3 not built (raw_zmark_pass): silent, no refusal. Slots 3, 5 and 7 are no longer refusals. */
 void pm_gpu_nraw_why(unsigned* o) { for (unsigned i = 0; i < 10; i++) o[i] = nraw_why[i]; }
 void pm_gpu_fb2_stat(unsigned* o); /* FB-2 log: template high mark, evictions, forced splits */
 /* OFF-2: the unit 0 words of the grab copy (grab_tex), as the walker bind (dc_bind) sends them. The copy is one fixed buffer: force keeps the words in
@@ -1811,12 +1811,14 @@ static __attribute__((noinline)) void raw_decal_pass_a(const NdTmplKey* nk, cons
     ka.pass = 1;
     int ida = nd_tmpl_build(&ka);
     if (ida >= 0) { NdDraw da = *d; da.tmpl = ida; nd_native_submit(&da, tex); }
+    else nraw_why[1]++; /* CULL9 C1: no pass A (template table full): the pass B below draws with no stencil mark, no refusal */
 }
 /* FB-1 ZM: pass 3 is the same triangles at the constant depth r_zmark_zn (z clip = zn * w: palette row 2 := zn * row 3, as nd_model.c). Stencil EQUAL, cleared as it passes */
 static __attribute__((noinline)) void raw_zmark_pass(const NdTmplKey* nk, const NdDraw* d, const float (*palk)[16], unsigned npal, int tex) {
     NdTmplKey kb = *nk;
     kb.pass = 3; kb.zmark = 0;
     int idb = nd_tmpl_build(&kb);
+    if (idb < 0) nraw_why[2]++; /* CULL9 C2: no zmark pass 3 (template table full): the depth of the zmark is not written, no refusal */
     if (idb >= 0) {
         float palz[ND_NPAL][16], palzk[ND_NPAL][16];
         for (unsigned k = 0; k < npal; k++) {
@@ -4454,6 +4456,7 @@ static int model_draw(const uint32_t* rec, const uint32_t* modew, const uint32_t
         if (__builtin_expect(nd_tw_chk, 0)) nd_twinchk_nrm(pm_nrm5_k);
     } else if (__builtin_expect(nd_tw_chk, 0)) nd_twinchk_nrm(c.nrm5);
     nd_mdl_cur_x = nd_tex_handle_extra((int)texidx, gfx); /* MDL-5a census: extraTiles of this draw's handle */
+    { extern int nd_mdl_cur_slot; nd_mdl_cur_slot = hs; } /* CULL9: the unit slot of this draw (-1: none, e.g. an R13 block); its residency is hs >= 0 */
     int n = nd_model_draw(rec, &c, geo, emit);
     if (!emit && pm_gpu_ndm_on()) { /* SBKW-2 diagnostic: the native desc size of the record, read by ndm_cmp against the walker */
         sbkw_rec = (unsigned)(uintptr_t)rec; sbkw_dsw = ds ? ds->w : 0; sbkw_dsh = ds ? ds->h : 0; sbkw_ctw = (unsigned)c.tex_w; sbkw_cth = (unsigned)c.tex_h;

@@ -2527,9 +2527,12 @@ void render_models(void) {
         // for models that are small enough to do bounds culling, skip the model when its box is outside the view
         if (model->flags & MODEL_FLAG_DO_BOUNDS_CULLING) {
             boundingBox = (ModelBoundingBox*) model->modelNode->propertyList;
-            if (pm_box_culled(camera->mtxPerspective, centerX, centerY, centerZ,
-                              boundingBox->halfSizeX, boundingBox->halfSizeY, boundingBox->halfSizeZ, wsCullX)) {
-                continue;
+            { /* CULL9: the box decision of this model (counted in the culrep summary line) */
+                extern void culrep_box_note(int culled);
+                const int bcull_ = pm_box_culled(camera->mtxPerspective, centerX, centerY, centerZ,
+                                                 boundingBox->halfSizeX, boundingBox->halfSizeY, boundingBox->halfSizeZ, wsCullX);
+                culrep_box_note(bcull_);
+                if (bcull_) continue;
             }
         }
 
