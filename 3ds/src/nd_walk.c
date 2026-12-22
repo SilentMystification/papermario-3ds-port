@@ -449,7 +449,7 @@ static inline void* ptr_res(u32 w) {
 void pm_gbi_init(void) {
     if (pm_c2own < 0) pm_c2own = pm_debug_has("c2own"); /* CORE2-3a: ownership check (nd_wq.c) */
     nd_mtx_reset();
-    memset(vert_live, 0, sizeof vert_live);
+    nd_vtx_pend_n = 0u; memset(vert_live, 0, sizeof vert_live);
     upload_mvp();
 }
 /* R5B: a G_MOVEMEM light that writes the values already in lt[slot] changes nothing. The same op also runs lit_freeze, which

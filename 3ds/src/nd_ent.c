@@ -219,7 +219,7 @@ void nd_eg_build(EntKey* k, const NdW2* l0) {
     NdObj o;
     ent_sdef_free(k);
     free(k->seg); k->seg = NULL; k->nseg = 0;
-    free(k->fw); k->fw = NULL;
+    nd_vtx_pend_n = 0u; free(k->fw); k->fw = NULL;
     k->st = ENT_REF; k->why = 0; k->fr = pm_frame_count(); k->retry = k->fr + 300u;
     ent_c.comp++;
     const NdNDev* nt = nd_ntab_find(l0); ent_flat_w = 0;
@@ -283,7 +283,7 @@ void nd_eg_build(EntKey* k, const NdW2* l0) {
 static void ent_compile_t(EntKey* k, const NdW2* l) { const unsigned t0 = pm_ticks(); nd_eg_build(k, l); if (pm_xf.on) pm_xf.ent_t += pm_ticks() - t0; } /* XFT: a first compile, timed */
 
 void ent_reset(void) {
-    for (unsigned i = 0; i < ENT_TAB; i++) if (ent_tab[i]) { ent_sdef_free(ent_tab[i]); free(ent_tab[i]->seg); free(ent_tab[i]->fw); free(ent_tab[i]); ent_tab[i] = NULL; }
+    for (unsigned i = 0; i < ENT_TAB; i++) if (ent_tab[i]) { ent_sdef_free(ent_tab[i]); free(ent_tab[i]->seg); nd_vtx_pend_n = 0u; free(ent_tab[i]->fw); free(ent_tab[i]); ent_tab[i] = NULL; }
     ent_nent = 0; ent_gen_seen = pm_dlc_gen;
 }
 
@@ -455,7 +455,7 @@ int nd_eg_run(const NdW2* l, EntKey* k, u32 segid, const uint32_t* et) {
         nd_ls_ord = lb + e->tri0 + e->ntri;
     }
     { const EntSeg* e = &k->seg[k->nseg - 1]; nd_ls_ord = lb + e->tri0 + e->ntri; if (k->nops > e->op1) { nd_ent_rsn = 21u; ent_gap(k->tail, k, et, e->op1, k->nops); } }
-    tri_since_vtx = 1; memset(vert_live, 0, sizeof vert_live); dlc_dirty = 1; /* as the skipped groups of nd_sg_try */
+    nd_vtx_native_end(k->fw, k->nops); /* as the skipped groups of nd_sg_try; ITEMFX1: the loads come back for a later triangle-only list */
     nd_ent_in = 0;
     ent_c.nat++;
     return 1;
