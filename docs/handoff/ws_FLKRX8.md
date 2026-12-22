@@ -1,0 +1,11 @@
+Model: Haiku. Worktree build3ds/wt/FLKRX8, branch FLKRX8 from main.
+# FLKRX8: the flicker keys that FLKRX4-7 left open (user FACT: random flicker, Fire Flower particles, HUD flicker at battle end)
+Background (FACT, git log FLKRX4-7 and pm_interp.c): frame interpolation pairs draws by (node, site, occurrence); pooled objects get a spawn serial (pm_interp_serial()) as the key so a draw keeps its partner when the pool slot changes. FLKRX2-7 added serials for effects, fire flower, HUD, entity, shadow, item entity, sprite, imgfx, message printer, HUD anchor, peach beam, flower, snowfall, worker, model, group, animator, model_api, npc, entity model, actor, message quads, shop, effects via gEffectInstances, draw_box and image call-site keys (PM_CALL_KEY).
+Open (from the FLKRX7 hand-back): (1) effect functions whose appendGfxArg is a sub-object of the effect (the key uses the effect instance; two sub-objects of one instance share a key), (2) the owner of each raster pointer (a texture or image pointer used as part of a key changes when the owner reloads), (3) repeated glyph draws in the credits (same call site, occurrence changes when a line scrolls in or out).
+Task:
+1. Find, by code, every draw site of src/effects/*.c that passes a sub-object (grep appendGfxArg and the effect data struct) and list the ones where two draws of one effect instance get the same key. For each fix: a per-sub-object index mixed into the key (PM_CALL_KEY style), no new global.
+2. Raster pointers: grep pm_interp.c for where a raster or image pointer enters a key; if the owner reloads or moves the data (map change, texture cache), the key changes for one frame: replace it with a stable id (the serial of the owner or the ROM offset).
+3. Credits glyph loops: the key must be (line serial, glyph index) not (site, occurrence) when lines scroll; find the credits draw code (src/ credits or the 3ds port credits renderer) and give each glyph a stable key.
+4. Host units: extend pm_interp_key_test.c / pm_interp_occ_test.c with a case per fix: two sub-objects of one instance keep their own partner; an owner reload keeps the key; a scrolling credits line keeps keys. Each unit must fail on main and pass after.
+5. Build, `sh 3ds/pm test`, c0gate, commit each piece. No Azahar, no visual checks.
+Hand back: hash, the list of sites fixed (file:line), unit names, OPEN.
