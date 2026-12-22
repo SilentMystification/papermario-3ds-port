@@ -22,7 +22,9 @@ PM_BUILD_REV=HEAD sh 3ds/build.sh > "$D/a.txt" 2>&1 || fail "first build exit $?
 # B: unchanged tree: no key file, so the build takes the artifact path; ninja finds nothing to do
 rm -f "$OUT/build_key.txt"
 sh 3ds/build.sh > "$D/b.txt" 2>&1 || fail "second build exit $?: see $D/b.txt"
-n=$(grep -c -E "Building|Linking|makerom|Generating" "$D/b.txt"); [ "$n" = 0 ] || fail "unchanged tree ran $n compile or pack lines: see $D/b.txt"
+n=$(grep -c -E "\] (Building|Linking|Generating pm_)|makerom" "$D/b.txt")
+# ninja step lines only (cmake configure lines are not steps)
+[ "$n" = 0 ] || fail "unchanged tree ran $n compile or pack lines: see $D/b.txt"
 cp "$OUT/pm_3ds.elf" "$D/elf.before"
 # C: one-line change in one .c file
 # the value is new every run: a repeated tree is an artifact hit (PIPE9), not a compile
