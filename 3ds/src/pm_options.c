@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "pm_port.h"
+#include "pm_setup_force.h" /* SETUP6: the Select menu row that sets the first-time setup */
 #include "pm_fpsmode.h"
 #include "pm_fps_opt.h"
 #include "pm_region.h"
@@ -385,7 +386,7 @@ const unsigned char* pm_options_build_msg(void) { return pm_options_msg("Build "
 /* UI1a, PT59: the rows of the Options panel in tabs. The file select panel (mode 0) and the Select menu (mode 1) use the same table, the same value code and
  * the same action code. Tab 0 General, tab 1 Controls, tab 2 Debug. The last row of each tab is Back. Mode 1 adds the rows that only make sense in the
  * port menu (Return to Title Screen, Exit to Homebrew) and its Warp now changes the map at once. */
-enum { RW_FPS, RW_WIDE, RW_TITLE, RW_EXIT, RW_BACK, RW_DPAD, RW_RESET, RW_WARPAREA, RW_DZPAD, RW_DZCS, RW_RDELAY, RW_RRATE, RW_CLOSE, RW_BOSSFOLDER, RW_ESC, RW_MAP = 100, RW_DBG = 200, RW_GIVE = 300, RW_STAT = 310, RW_BOSS = 400, RW_PROF = 220, RW_CSTATS = 320, RW_CBADGES = 331, RW_CKEYS = 332, RW_HUDF = 340, RW_LOGF = 341, RW_RENDERF = 342, RW_GAMEF = 343, RW_BOSSBAT = 344, RW_PARTF = 345, RW_PART = 350, RW_SPAWNF = 346, RW_MOON = 370, RW_FADV = 390, RW_EQF = 362, RW_SPWF = 363, RW_INVF = 364, RW_BTLF = 365, RW_MERF = 366, RW_POSF = 367, RW_EQ = 3500, RW_SPW = 3510, RW_INV = 3520, RW_BTL = 3530, RW_MER = 3540, RW_POS = 3550, RW_CURP = 3560, RW_BATTLESF = 347, RW_LOGSUB = 348, RW_LOG = 3200, RW_BTLAREA = 2000, RW_BTLROW = 2100, RW_SPAWN = 1300, RW_BADGE = 900, RW_KEY = 1100, RW_SUB = 700, RW_WMAP = 800, RW_STORYF = 3400, RW_STORY = 3410, RW_TEXFF = 3570, RW_TEXF = 3580, RW_GFPS = PM_RW_GFPS, RW_DFPS = PM_RW_DFPS }; /* STORYMENU: RW_STORYF the Story progress folder row (Debug tab), RW_STORY + row its page rows */ /* RW_BADGE + row: the Badges folder, RW_KEY + row: Key items (row 0 Toggle all, row k item k-1) */
+enum { RW_FPS, RW_WIDE, RW_TITLE, RW_EXIT, RW_BACK, RW_DPAD, RW_RESET, RW_WARPAREA, RW_DZPAD, RW_DZCS, RW_RDELAY, RW_RRATE, RW_CLOSE, RW_BOSSFOLDER, RW_ESC, RW_SETUPF = 90, RW_MAP = 100, RW_DBG = 200, RW_GIVE = 300, RW_STAT = 310, RW_BOSS = 400, RW_PROF = 220, RW_CSTATS = 320, RW_CBADGES = 331, RW_CKEYS = 332, RW_HUDF = 340, RW_LOGF = 341, RW_RENDERF = 342, RW_GAMEF = 343, RW_BOSSBAT = 344, RW_PARTF = 345, RW_PART = 350, RW_SPAWNF = 346, RW_MOON = 370, RW_FADV = 390, RW_EQF = 362, RW_SPWF = 363, RW_INVF = 364, RW_BTLF = 365, RW_MERF = 366, RW_POSF = 367, RW_EQ = 3500, RW_SPW = 3510, RW_INV = 3520, RW_BTL = 3530, RW_MER = 3540, RW_POS = 3550, RW_CURP = 3560, RW_BATTLESF = 347, RW_LOGSUB = 348, RW_LOG = 3200, RW_BTLAREA = 2000, RW_BTLROW = 2100, RW_SPAWN = 1300, RW_BADGE = 900, RW_KEY = 1100, RW_SUB = 700, RW_WMAP = 800, RW_STORYF = 3400, RW_STORY = 3410, RW_TEXFF = 3570, RW_TEXF = 3580, RW_GFPS = PM_RW_GFPS, RW_DFPS = PM_RW_DFPS }; /* STORYMENU: RW_STORYF the Story progress folder row (Debug tab), RW_STORY + row its page rows */ /* RW_BADGE + row: the Badges folder, RW_KEY + row: Key items (row 0 Toggle all, row k item k-1) */
 /* PT01c, MN6 rest: the Warp area folder rows (tab PM_OPT_SUB): RW_SUB + row, the presets first, then one row per area. RW_WMAP + row is a map row of an area page. */
 int pm_dbgg_spawn_count(void); int pm_dbgg_spawn_id(int row); void pm_dbgg_spawn(int id);
 const char* pm_partner_name(int i); const char* pm_partner_value(int i); int pm_dbgg_partner_on(int i); void pm_dbgg_partner_set(int i, int on); int pm_dbgg_partner_level(int i, int dir);
@@ -454,6 +455,7 @@ static int tab_ids(int tab, int mode, int* ids) {
         ids[n++] = RW_LOGSUB; ids[n++] = RW_PROF; /* MENUGEN part 2: Logging page and Profiling, top rows */
         ids[n++] = RW_DBG + 2; ids[n++] = RW_DBG + 3; ids[n++] = RW_TEXFF; /* Disable Fog, Disable Light, Texture Filtering folder */
         ids[n++] = RW_DBG + 6; ids[n++] = RW_ESC; /* Fixed Seed, START+SELECT (ESCAPE2) */
+        if (mode) ids[n++] = RW_SETUPF; /* SETUP6: Run first-time setup on next boot (Select menu only) */
         if (mode) ids[n++] = RW_BOSSBAT; /* Start a Battle folder (Select menu only) */
     } else if (tab == 3) { /* PROFILE: Cheats tab (Select menu only), the top level folders in this order (folders end with " >") */
         ids[n++] = RW_MOON; /* Moon jump (On or Off) */
@@ -711,6 +713,7 @@ const char* pm_optui_label(int tab, int row, int mode) {
         case RW_RDELAY: return "Repeat delay";
         case RW_RRATE: return "Repeat rate";
         case RW_RESET: return "Reset controls";
+        case RW_SETUPF: return "Run first-time setup on next boot"; /* SETUP6 */
         case RW_WARPAREA: return "Warp area";
         case RW_BOSSFOLDER: return "Boss Battles >";
         default: return "Back";
@@ -722,6 +725,7 @@ const char* pm_optui_value(int tab, int row, int mode) {
     if (tab == PM_OPT_SUB && sub_kind == 15) return story_value(row); /* STORYMENU */
     id = row_id(tab, row, mode);
     if (id == RW_STORYF) return "A: open"; /* STORYMENU */
+    if (id == RW_SETUPF) return pm_setup_force_has(PM_FORCE_PATH) ? "Set for next boot" : "A: set"; /* SETUP6: the file shows the state */
     if (id >= RW_LOG && id < RW_LOG + 5) return id == RW_LOG + 4 ? (pm_opt.prof_disk ? "On" : "Off") : id == RW_LOG ? (pm_opt.log ? "On" : "Off") : pm_lvl_name[*log_field(id) < 0 || *log_field(id) > 3 ? 4 : *log_field(id)]; /* LOG5 */
     if (id == RW_CSTATS || id == RW_CBADGES || id == RW_CKEYS || fold_index(id) >= 0) return "A: open";
     if (id > RW_PART && id <= RW_PART + 11) return pm_partner_value(id - RW_PART); /* CH4 */
@@ -791,7 +795,7 @@ int pm_optui_step(int tab, int row, int dir, int mode) {
         if (sub_area < 0 && (row == 11 || row == 12)) { pm_sp_step(row == 11 ? -1 : 1); return 1; }
         return 0;
     }
-    if (id == RW_STORYF) return 0;
+    if (id == RW_STORYF || id == RW_SETUPF) return 0;
     if (id >= RW_SUB && id < RW_WMAP) return 0; /* MENUWARP: the Warp area rows (presets, areas) have no value: left or right is the parent skip of 6 rows (pm_menu_hold) */
     if (id >= RW_LOG && id < RW_LOG + 5) { /* LOG5: left or right flips Logging, or steps a level (Off, Error .. Debug, wrap) */
         if (id == RW_LOG + 4) { prof_disk_set(!pm_opt.prof_disk); return 1; }
@@ -925,6 +929,10 @@ int pm_optui_act(int tab, int row, int mode) {
         case RW_DPAD: pm_dpad_mode_next(); return 0;
         case RW_ESC: pm_optui_step(tab, row, 1, mode); return 0; /* ESCAPE2 */
         case RW_RESET: pm_map_reset(); pm_options_touch(); pm_log("options: controls reset"); return 0;
+        case RW_SETUPF: /* SETUP6: the force file; pm_shape_boot_run runs the setup and removes it after a finished setup */
+            if (pm_setup_force_set(PM_FORCE_PATH)) pm_log_w("options: first-time setup not set (the force file cannot be made)");
+            else pm_log("options: first-time setup set for next boot");
+            return 0;
         case RW_TITLE:
             if (armed_id != RW_TITLE) { armed_id = RW_TITLE; return 0; }
             armed_id = 0;
