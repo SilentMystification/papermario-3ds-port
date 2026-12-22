@@ -19,4 +19,4 @@ sed '/imgfx_update(0, IMGFX_CLEAR/d' src/item_entity.c > /tmp/box3_seed/item_ent
 if check /tmp/box3_seed/item_entity.c 1; then echo "box3 seed PASS (no FAIL): item_entity reset removed"; exit 1; fi
 sed '0,/imgfx_update(0, IMGFX_CLEAR/{/imgfx_update(0, IMGFX_CLEAR/d}' src/entity_model.c > /tmp/box3_seed/entity_model.c
 if check /tmp/box3_seed/entity_model.c 2; then echo "box3 seed PASS (no FAIL): entity_model first reset removed"; exit 1; fi
-echo "box3 ok 4 draws reset, 2 seeds FAIL"
+echo "box3 ok 4 draws reset; seeded-ok: 2 seeded resets caught (the seed FAIL lines are expected)"

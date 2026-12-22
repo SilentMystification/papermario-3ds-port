@@ -158,7 +158,7 @@ if [ -n "$GE" ]; then echo "gfxcache: hit"; GFXMISS=0; else
     mkdir -p "$GK0"; TMPE=$GK0/.tmp.$$; rm -rf "$TMPE"; mkdir -p "$TMPE/out"
 fi
 gfx_finish() { # miss: the container wrote $TMPE (gen output, rk.log). Returns 1 on failure.
-    [ -s "$TMPE/nd_gfx_tab.c" ] || { rm -rf "$TMPE"; echo "gen_gfx_tab failed: no output" >&2; return 1; }
+    [ -s "$TMPE/nd_gfx_tab.c" ] || { rm -rf "$TMPE"; echo "HOST VERDICT FAIL: gen_gfx_tab failed: no output (the gfx table step; no unit result is stored)" >> "$TMPLOG"; return 1; }
     ( rk_reads "$TMPE/rk.log" $OUT/host_files.txt "$TMPE/reads.txt" 3ds/tools/gen_gfx_tab.sh 3ds/tools/nd_gfx_conv.c 3ds/include/nd_rmdef.h ) || { rm -rf "$TMPE"; echo "FAIL gfx table read trace"; return 1; }
     rm -f "$TMPE/rk.log"
     for lg in ntab_inherit.txt ntab_unsup.txt ntab_tables.txt ntab_entries.txt ntab_pairs.txt gset_ok.txt; do cp "$TMPE/$lg" "$TMPE/out/$lg"; done
@@ -185,7 +185,8 @@ write_k0() { printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/ho
 write_k0
 if [ -n "$UNIT" ]; then echo "$UNIT" > $HSR/units.txt; else { echo inline; for t in 3ds/tests/host.d/*.sh; do [ -f "$t" ] && echo "$t"; done; } > $HSR/units.txt; fi
 : > $HSR/hits.txt
-if [ "${PM_CACHE:-on}" != off ] && [ -z "$UNIT" ]; then $PY 3ds/tools/hostsel.py lookup $HS $HSR/k0.txt $OUT/host_in.txt $HSR/units.txt $HSR/hits.txt || { echo "FAIL hostsel lookup"; exit 1; }; fi
+# PIPE13: on a gfx miss the gfx table is made in this run (after the units read it), so no stored unit result can be checked against it: no lookup, every unit runs.
+if [ "${PM_CACHE:-on}" != off ] && [ -z "$UNIT" ] && [ "$GFXMISS" = 0 ]; then $PY 3ds/tools/hostsel.py lookup $HS $HSR/k0.txt $OUT/host_in.txt $HSR/units.txt $HSR/hits.txt || { echo "FAIL hostsel lookup"; exit 1; }; fi
 if [ "${PM_HOSTSEL:-on}" = all ]; then cp $HSR/units.txt $HSR/run.txt; else cut -f1 $HSR/hits.txt | LC_ALL=C sort > $HSR/hit_s.txt; LC_ALL=C sort $HSR/units.txt | LC_ALL=C comm -23 - $HSR/hit_s.txt > $HSR/run.txt; fi
 # HSDEP: a host.d script that reads a /tmp file of another unit names it on a line "# HOSTSEL needs: <unit>". A unit that runs
 # pulls every unit it needs (they run before it: the needed unit must sort first, else FAIL), and its stored key holds their reads.
@@ -208,7 +209,7 @@ hrc=0
 cp -f host_times.txt $HSR/times.txt 2>/dev/null || : > $HSR/times.txt
 # PIPE5: no unit to run (every selected unit hit its stored result): no container start.
 if [ ! -s $HSR/run.txt ]; then echo "host.d ran 0 of 0" > "$TMPLOG"; echo "container: no unit to run (all selected units hit)" >> "$TMPLOG"; else
-if [ "$GFXMISS" = 1 ]; then GFX_MNT="-v $(wpath "$TMPE"):/gcw -v pm3ds-gconvobj-$(printf '%s' "$IMG_ID" | cut -c8-23):/gobj -e GCSRC=/gcw -e GCONV_OBJ=/gobj -e PM_CACHE=${PM_CACHE:-on}"; GEN_CMD="$RK_TRACE sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw; cp /tmp/rt/log /gcw/rk.log;"; GFX_TRAP=" /gcw"; else GFX_MNT="-v $(wpath "$OUT/gfx"):/gcache:ro"; GEN_CMD=""; GFX_TRAP=""; fi
+if [ "$GFXMISS" = 1 ]; then GFX_MNT="-v $(wpath "$TMPE"):/gcw -v pm3ds-gconvobj-$(printf '%s' "$IMG_ID" | cut -c8-23):/gobj -e GCSRC=/gcw -e GCONV_OBJ=/gobj -e PM_CACHE=${PM_CACHE:-on}"; GEN_CMD="$RK_TRACE sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw || { echo gen_gfx_tab failed: the step exited non-zero >&2; exit 1; }; [ -s /gcw/nd_gfx_tab.c ] || { echo gen_gfx_tab failed: no output >&2; exit 1; }; cp /tmp/rt/log /gcw/rk.log;"; GFX_TRAP=" /gcw"; else GFX_MNT="-v $(wpath "$OUT/gfx"):/gcache:ro"; GEN_CMD=""; GFX_TRAP=""; fi
 MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro $GFX_MNT -v "$ROOT/$HSR:/hso" -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=4G $( [ "${PM_CACHE:-on}" = off ] && echo "-e CCACHE_DISABLE=1" ) -e HS_INLINE=$HS_INLINE -e PM_INLINE_JOBS=${PM_INLINE_JOBS:-8} -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso$GFX_TRAP\" EXIT; $HOST_AV; $RK_SO; $GEN_CMD [ -x /usr/lib/ccache/gcc ] && export PATH=/usr/lib/ccache:\$PATH"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
@@ -244,7 +245,8 @@ stage container-end
 if [ "$HS_INLINE" = 1 ] && [ "$(cat $HSR/inline.rc 2>/dev/null)" = 0 ]; then printf 'inline\t%s\t%s\t3ds/tools/host_inline.sh\t\n' $HSR/rt/inline.log $HSR/inline.out >> $HSR/store.txt; fi
 while read -r t; do n=$(echo "$t" | tr / _); nl=$(awk -F'\t' -v u="$t" '$1 == u { printf "%s%s", s, $2; s = "," }' $HSR/needs.txt | sed 's|/|_|g; s|,|.log,'$HSR'/rt/|g'); [ -n "$nl" ] && nl="$HSR/rt/$nl.log"
     [ "$(cat $HSR/hd/$n.rc 2>/dev/null)" = 0 ] && printf '%s\t%s\t%s\t%s\t%s\n' "$t" $HSR/rt/$n.log $HSR/hd/$n.sec "$t" "$nl" >> $HSR/store.txt; done < $HSR/run_hd.txt
-if [ "${PM_CACHE:-on}" != off ] && [ -s $HSR/store.txt ]; then $PY 3ds/tools/hostsel.py store $HS $HSR/k0.txt $OUT/host_in.txt $HSR/store.txt $HSR/rt/prep.log >> "$TMPLOG" 2>&1 || { echo "FAIL hostsel store (read trace)" >> "$TMPLOG"; fail=1; }; fi
+# PIPE13: a gfx miss stores nothing unless the gfx table step passed (hrc 0 after gfx_finish: k0 then holds the gfx key)
+if [ "${PM_CACHE:-on}" != off ] && [ -s $HSR/store.txt ] && { [ "$GFXMISS" = 0 ] || [ "$hrc" = 0 ]; }; then $PY 3ds/tools/hostsel.py store $HS $HSR/k0.txt $OUT/host_in.txt $HSR/store.txt $HSR/rt/prep.log >> "$TMPLOG" 2>&1 || { echo "FAIL hostsel store (read trace)" >> "$TMPLOG"; fail=1; }; fi
 # the stored output of each hit; PM_HOSTSEL=all: a hit whose unit fails now is a stale entry (it is removed)
 while IFS="$(printf '\t')" read -r u d; do
     if [ "${PM_HOSTSEL:-on}" = all ]; then
@@ -261,6 +263,8 @@ stage pipeline-host
 # GATETIME (PIPE12): the gate time budget (code merges, host shell; the self test runs with it). Fast tier too.
 echo "pipeline-host: sh 3ds/tests/pipeline/gatetime.sh" >> "$TMPLOG"
 sh 3ds/tests/pipeline/gatetime.sh >> "$TMPLOG" 2>&1 || { echo "FAIL pipeline-host: gatetime" >> "$TMPLOG"; fail=1; }
+# PIPE13: the stub pm_log_w is weak (ndlogs), and a gfx miss keeps the unit results out (gfxmiss): both in seconds, fast tier too.
+for t in "sh 3ds/tests/pipeline/ndlogs.sh" "sh 3ds/tests/pipeline/gfxmiss.sh"; do echo "pipeline-host: $t" >> "$TMPLOG"; $t >> "$TMPLOG" 2>&1 || { echo "FAIL pipeline-host: $t" >> "$TMPLOG"; fail=1; }; done
 # PIPE5 TIER: these take 345 s (FACT: run.sh all 244 s, kit 57 s, kitguard 29 s, doctor 8 s, fixtools 7 s). They are SLOW: run only with --all (the daily audit).
 if [ "$ALLTIER" = 1 ]; then
 for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3ds/tests/pipeline/doctor.sh" "sh 3ds/tests/pipeline/fixtools.sh" "sh 3ds/tests/kitguard/run.sh"; do

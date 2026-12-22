@@ -30,4 +30,4 @@ sed '/LEAK: PM_CC_WINDOW_5/d' src/sprite_shading.c > $S/sprite_shading.c
 if fn_cyc $S/sprite_shading.c; then echo "box4 seed PASS (no FAIL): func_801491E4 cycle removed"; exit 1; fi
 sed 's/0x00504b51,/0x00504b50,/' src/effects/got_item_outline.c > $S/got_item_outline.c
 if outline $S/got_item_outline.c; then echo "box4 seed PASS (no FAIL): outline alpha compare restored to none"; exit 1; fi
-echo "box4 ok 2 item pairs, func_801491E4 cycle, outline threshold; 3 seeds FAIL"
+echo "box4 ok 2 item pairs, func_801491E4 cycle, outline threshold; seeded-ok: 3 seeded removals caught (the seed FAIL lines are expected)"
