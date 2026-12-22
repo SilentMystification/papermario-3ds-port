@@ -102,7 +102,7 @@ k2=$(in_manifest $st); rm -rf $st
 if [ "$k1" = "$k2" ]; then echo "FAIL cache selftest: a changed byte kept the key"; fail=1; else echo "cache selftest ok (a changed byte misses)"; fi
 # Whole-run cache: a passing run with the same TEST_KEY replays its output. The stored output is checked by its sha1 first.
 TC=build3ds/out/hostcache/$TEST_KEY
-if [ "${PM_CACHE:-on}" != off ] && [ "${PM_HOSTSEL:-on}" != all ] && [ -f $TC/rc.txt ] && [ -f $TC/out.txt ] && [ "$(cat $TC/out.sha1 2>/dev/null)" = "$(sha1sum $TC/out.txt | cut -d' ' -f1)" ]; then
+if [ "${PM_CACHE:-on}" != off ] && [ -z "$UNIT" ] && [ "${PM_HOSTSEL:-on}" != all ] && [ -f $TC/rc.txt ] && [ -f $TC/out.txt ] && [ "$(cat $TC/out.sha1 2>/dev/null)" = "$(sha1sum $TC/out.txt | cut -d' ' -f1)" ]; then
     echo "hostcache: hit ${TEST_KEY}"
     cat $TC/out.txt; exit "$(cat $TC/rc.txt)"
 fi
@@ -211,14 +211,16 @@ if [ "$GFXMISS" = 1 ]; then GFX_MNT="-v $(wpath "$TMPE"):/gcw -v pm3ds-gconvobj-
 MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i --memory "${PM_BUILD_MEM:-4g}" -v $AVOL:/a:ro $GFX_MNT -v "$ROOT/$HSR:/hso" -v pm3ds-hostccache:/ccache -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=4G $( [ "${PM_CACHE:-on}" = off ] && echo "-e CCACHE_DISABLE=1" ) -e HS_INLINE=$HS_INLINE -w /work pm3ds-host:1 sh -c "set -e; trap \"chown -R $(id -u):$(id -g) /hso$GFX_TRAP\" EXIT; $HOST_AV; $RK_SO; $GEN_CMD [ -x /usr/lib/ccache/gcc ] && export PATH=/usr/lib/ccache:\$PATH"'
   # HSDEP: /tmp/gconv (the gfx entry and nd_gfx_tab.o) is made here, outside every unit, traced to prep.log. A unit that opens a
   # file below /tmp/gconv (logged "@..." by RT_ROOT2) gets the prep reads in its key (hostsel.py store).
+  t0=$(date +%s); stage() { now=$(date +%s); echo "STAGE $1 $((now - t0)) s" >&2; t0=$now; } # FAST1: stage marks of the container
   sh /work/3ds/tools/host_prep.sh # PIPE3C: the /tmp inputs of the units (runner key of hostsel.py)
+  stage prep
   cp /tmp/rt/prep.log /hso/rt/prep.log
-  t0=$(date +%s); stage() { now=$(date +%s); echo "STAGE $1 $((now - t0)) s" >&2; t0=$now; }
   # the inline block runs as an async subshell (set -e holds there; in an && list it would not), its status from wait
   if [ "$HS_INLINE" = 1 ]; then r=0; ( set -e; export RT_LOG=/tmp/rt/inline.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ RT_KINDS=1 LD_PRELOAD=/tmp/rt/\$PLATFORM/rt.so; sh /work/3ds/tools/host_inline.sh ) > /tmp/inline.out 2>&1 & INLPID=$!; fi
   hd=$(mktemp -d /tmp/hostd.XXXXXX)
   # PIPETEST: each unit runs by 3ds/tools/hostd_unit.sh (rc file always written, timeout rc 124); the report prints no cp error
   PM_HOST_JOBS=${PM_HOST_JOBS:-8} python3 /work/3ds/tools/host_sched.py /hso/run_hd.txt /hso/tok.txt "$hd" /hso/needs.txt
+  stage sched
   if [ "$HS_INLINE" = 1 ]; then r=0; wait $INLPID || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
   hdfail=0; sh /work/3ds/tools/hostd_unit.sh report "$hd" /hso/run_hd.txt || hdfail=$? # set -e: a failing unit must not stop the count below
   while read -r t; do n=$(echo "$t" | tr / _); cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/ 2>/dev/null; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; done < /hso/run_hd.txt
@@ -278,7 +280,7 @@ if [ "$fail" = 0 ]; then
     echo "ND HOST TESTS PASS"
     mkdir -p build3ds/out/hostcache; rm -rf "$TC.tmp.$RUN"; mkdir -p "$TC.tmp.$RUN"
     { cat "$TMPLOG"; echo "ND HOST TESTS PASS"; } > "$TC.tmp.$RUN/out.txt"; echo 0 > "$TC.tmp.$RUN/rc.txt"; sha1sum "$TC.tmp.$RUN/out.txt" | cut -d' ' -f1 > "$TC.tmp.$RUN/out.sha1"
-    rm -rf "$TC"; mv "$TC.tmp.$RUN" "$TC"
+    if [ -z "$UNIT" ]; then rm -rf "$TC"; mv "$TC.tmp.$RUN" "$TC"; else rm -rf "$TC.tmp.$RUN"; fi # UNITCACHE: a --unit run never stores the whole-run entry
     exit 0
 fi
 echo "ND HOST TESTS FAIL"
