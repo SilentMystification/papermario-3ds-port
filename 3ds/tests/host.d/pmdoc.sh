@@ -8,7 +8,8 @@
 # Prints "pmdoc ok", exit 1 on a failure. Run from the repo root: HOSTTMP is the container /tmp.
 LC_ALL=C; export LC_ALL
 DOC=${PMDOC_DOC:-docs/pipeline.md}
-T=$(mktemp -d) || exit 2
+T=/tmp/pmdoc_unit # FAST1 HSFIX: a fixed folder (mktemp names differ on every run: the unit never hit)
+rm -rf "$T"; mkdir -p "$T" || exit 2
 trap 'rm -rf "$T"' EXIT
 fail=0
 bad() { echo "pmdoc FAIL: $1"; fail=1; }

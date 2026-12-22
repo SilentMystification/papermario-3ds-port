@@ -82,7 +82,10 @@ done
 # the daily audit (pm.d/audit.sh) turns the gate cache off after a FAIL; the merge still lands or is refused by its own gate
 [ -f "$out/gate_nocache" ] && export PM_CACHE=off
 g_build=0; g_c0=0; g_host=0; g_tests=0; scope=src
-git diff --name-only "$pre" HEAD | grep -Eq '^(3ds/tools/|3ds/tests/|libs/ctr-devkit|3ds/build\.sh|docker/)' && scope=tools
+# FAST1 SCOPE: the pipeline and kitguard tests read 3ds/tools (the fixture copies all of it), build.sh, the kit, docker and their own
+# folders only. A change to another unit folder of 3ds/tests (host.d and the rest) runs no pipeline stage. Coverage: host.d/scopecover.sh.
+TOOLS_RE='^(3ds/tools/|3ds/tests/(pipeline|pipetest|lib|kitguard|artcache|cachekey|buildcount)/|3ds/tests/fixcheck\.sh$|3ds/build\.sh|libs/ctr-devkit|docker/)'
+git diff --name-only "$pre" HEAD | grep -Eq "$TOOLS_RE" && scope=tools
 # PIPE9: the gate runs with no lane (PM_LANE empty): its build number and output match main's (the push-build hit). Its c0gate
 # reads build3ds/pm_3ds.elf.
 gate_bg() { # <stage> <command>: background; rc and seconds go to $tmpd/rc_<stage> and $tmpd/g_<stage>
