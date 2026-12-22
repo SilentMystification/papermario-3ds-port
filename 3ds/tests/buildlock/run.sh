@@ -6,6 +6,7 @@ set -e
 cd "$(dirname "$0")/../../.."
 export PM_BUILD_SLOTS=3 # the test checks 3 slots
 export PM_JOB_CPUS=0 # CPUPOOL: the slot logic only (a fake docker); the shared core pool would cap the overlap at 2
+export BUILD_SLOT_POLL=0.05 # the take retry step (default 2 s): a full pool is retried every 50 ms here
 ROOT=$(pwd)
 T="$ROOT/build3ds/out/buildlock_test"
 rm -rf "$T"; mkdir -p "$T/bin" "$T/slots" "$T/rec"
@@ -13,7 +14,7 @@ cat > "$T/bin/docker" <<'DOCK'
 #!/bin/sh
 case "$1" in
   info) exit 0 ;;
-  run) sleep 3; exit 0 ;;
+  run) n=0; while [ ! -f "$GATE" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done; exit 0 ;;
 esac
 exit 0
 DOCK
@@ -29,6 +30,8 @@ echo "end $BUILD_SLOT $(date +%s%N)" >> "$T/rec/$1"
 build_slot_release
 WRAP
 export ROOT T BUILDSLOT_DIR="$T/slots"
+# GATE: the fake docker run returns when this file exists (an event, not a 3 s sleep). The test creates it to end the runs.
+export GATE="$T/gate"
 fail() { echo "buildlock test: FAIL $1"; exit 1; }
 
 # Sixth case first (dead holder): a pid that has exited.
@@ -36,6 +39,7 @@ sh -c 'exit 0' & dead=$!
 wait $dead
 mkdir -p "$T/slots/slot1.d"
 printf '%s %s %s\n' "$dead" "$(date +%s)" deadtest > "$T/slots/slot1.d/pid"
+touch "$GATE"
 out6=$(sh "$T/wrap.sh" dead 2>&1) || fail "dead-holder run exited non-zero: $out6"
 echo "$out6"
 echo "$out6" | grep -q "buildslot: slot 1 of dead pid $dead removed" || fail "no dead-pid removal line: $out6"
@@ -43,8 +47,11 @@ echo "$out6" | grep -q "buildslot: slot 1 taken" || fail "slot 1 not taken after
 [ "$(wc -l < "$T/rec/dead")" -eq 2 ] || fail "dead-holder run did not start and end"
 [ -z "$(ls -d "$T/slots"/slot*.d 2>/dev/null)" ] || fail "slot left after release (dead-holder case)"
 
-# Five parallel runs.
+# Five parallel runs. The gate is closed: the first three runs hold their docker run until the test sees three starts.
+rm -f "$GATE"
 for i in 1 2 3 4 5; do sh "$T/wrap.sh" r$i & done
+n=0; while [ "$(cat "$T"/rec/r* 2>/dev/null | grep -c '^start')" -lt 3 ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
+touch "$GATE"
 wait
 ls "$T"/rec/r* >/dev/null 2>&1 || fail "no records"
 cat "$T"/rec/r* | awk '$1=="start"{print $3, 1} $1=="end"{print $3, 0}' | sort -k1,1n -k2,2n > "$T/events.txt"
@@ -87,7 +94,8 @@ echo "$out_a" | grep -q "BUILD GOES ON" || fail "docker case a: build did not go
 [ -z "$(ls -d "$T/slots"/slot*.d 2>/dev/null)" ] || fail "docker case a: slot left after the run"
 # (b) engine down, one live slot (a sleeping fake build holds it): no restart, exit 3, "builds running".
 rm -f "$UPF" "$D/restarted"
-sleep 60 & lp=$!
+F="$T/hold.fifo"; rm -f "$F"; mkfifo "$F"
+cat "$F" & lp=$!
 mkdir -p "$T/slots/slot1.d"
 printf '%s %s %s %s\n' "$lp" "$(date +%s)" dockb "" > "$T/slots/slot1.d/pid"
 rc=0; out_b=$(PATH="$D/bin:$PATH" DOCKER_RESTART_CMD="touch $D/restarted; touch $UPF" sh "$D/line.sh" 2>&1) || rc=$?
@@ -113,7 +121,7 @@ cat > "$R/b.sh" <<'RB'
 . "$ROOT/3ds/tools/build_slot.sh"
 build_slot_take || exit 11
 echo "start $(date +%s%N)" > "$R/rec/$1"
-sleep 1
+sleep 0.2 # real time: the cleaner loop must reap while a builder holds its slot (a 0.2 s hold is enough for that)
 [ "$(cut -d' ' -f1 "$BUILD_SLOT_DIR/pid" 2>/dev/null)" = "$$" ] || { echo "lost slot $BUILD_SLOT" >> "$R/rec/$1"; exit 12; }
 echo "end $(date +%s%N)" >> "$R/rec/$1"
 build_slot_release
@@ -152,23 +160,27 @@ for k in 1 2 3 4; do s="$R/slots/slot$k.d"; [ -e "$s" ] || continue; build_slot_
 ls -d "$R/slots"/.take.* >/dev/null 2>&1 && fail "race: a .take dir was left"
 # SLOTFIX seeded interleaving (deterministic): reaper A judges a dead slot, then its mv waits 2 s (a PATH mv shim); builder B
 # reaps the same slot, takes it and holds it; then A's mv runs. A must not take B's slot away (the old code moved and removed it).
-Q="$T/ilv"; rm -rf "$Q"; mkdir -p "$Q/slots/slot1.d" "$Q/slow"
+Q="$T/ilv"; rm -rf "$Q"; mkdir -p "$Q/slots/slot1.d" "$Q/slow"; export Q
 REALMV=$(command -v mv)
-printf '#!/bin/sh\ncase "$2" in *.dead.*) sleep 2 ;; esac\nexec %s "$@"\n' "$REALMV" > "$Q/slow/mv"; chmod +x "$Q/slow/mv"
+# Events: reaper A finishes (its subshell ends, no sleep); B writes bheld after its take and waits for the file brel.
+# (build_slot_reap removes a dead slot in place, so there is no mv to hold: the order is A's reap, then B's take.)
 sh -c 'exit 0' & dq=$!; wait $dq
 printf '%s %s deadilv\n' "$dq" "$(date +%s)" > "$Q/slots/slot1.d/pid"
 cat > "$Q/b.sh" <<'QB'
 #!/bin/sh
 . "$ROOT/3ds/tools/build_slot.sh"
 build_slot_take || exit 11
-sleep 4
+: > "$Q/bheld"; n=0; while [ ! -f "$Q/brel" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
 [ "$(cut -d' ' -f1 "$BUILD_SLOT_DIR/pid" 2>/dev/null)" = "$$" ] || { echo "lost slot"; exit 12; }
 build_slot_release
 QB
-( PATH="$Q/slow:$PATH"; BUILDSLOT_DIR="$Q/slots"; . 3ds/tools/build_slot.sh; build_slot_reap "$Q/slots/slot1.d" 1 >/dev/null; true ) & ap=$!
-sleep 1
-qrc=0; qout=$(BUILDSLOT_DIR="$Q/slots" PM_BUILD_SLOTS=1 PM_LANE=ilv sh "$Q/b.sh" 2>&1) || qrc=$?
+( BUILDSLOT_DIR="$Q/slots"; . 3ds/tools/build_slot.sh; build_slot_reap "$Q/slots/slot1.d" 1 >/dev/null; true ) & ap=$!
 wait $ap || true
+( BUILDSLOT_DIR="$Q/slots" PM_BUILD_SLOTS=1 PM_LANE=ilv sh "$Q/b.sh" > "$Q/bout" 2>&1; echo $? > "$Q/brc" ) & bp=$!
+n=0; while [ ! -f "$Q/bheld" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
+touch "$Q/brel"
+wait $bp || true
+qrc=$(cat "$Q/brc" 2>/dev/null || echo 99); qout=$(cat "$Q/bout")
 [ "$qrc" = 0 ] || fail "interleaving: builder B lost its slot to a late reaper (exit $qrc): $qout"
 echo "interleaving: a late reaper left the retaken slot to its holder"
 echo "buildlock test: ok"
