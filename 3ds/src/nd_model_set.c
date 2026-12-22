@@ -11,6 +11,8 @@
 #include "nd.h"
 #include "nd_msnapw.h"
 #include "nd_ops.h"
+#include "nd_culrep.h"
+#include "pm_port.h"
 
 extern NdNat nat[ND_NAT_MAX]; extern int nat_n; extern uint64_t nat_vm; extern int nat_vm_ok; extern int nat_nr; extern uint32_t nat_geom;
 
@@ -21,9 +23,27 @@ void pm_gpu_native_submit_draw(NdDraw* d, const uint16_t* sd, unsigned nidx, int
 void pm_gpu_flush(void);
 void nd_msnap_recleak(void); /* ORDER3 */
 
+/* CULL9 task 1: PMDL("culrep"). One line per draw that has a drop, a fix, a mismatch or a texture miss; one summary line per 60 frames. */
+static void nd_culrep_draw(const uint32_t* rec, const NdMCtx* c0, const void* list, int nr, const NdRng* rng, unsigned sf0, unsigned rf0, unsigned rg0, unsigned t0, unsigned t1) {
+    static CulRepSum sum; static unsigned sum_f = ~0u, serial;
+    char lb[256]; const unsigned f = pm_frame_count();
+    if (f % 60u == 0u && f != sum_f) { if (sum_f != ~0u && culrep_sum_line(lb, sizeof lb, f, &sum)) pm_log_w("%s", lb); memset(&sum, 0, sizeof sum); sum_f = f; }
+    CulRepModel m; memset(&m, 0, sizeof m);
+    m.serial = ++serial; m.id = (uint32_t)(uintptr_t)rec; m.grp = nr > 0 ? (unsigned)nr : 0u;
+    m.listed = culrep_raw_tris((const uint32_t*)list);
+    for (int r = 0; r < nr; r++) m.emitted += rng[r].nidx / 3u;
+    m.drop_none = tri_drop[0] - t0; m.drop_other = tri_drop[1] - t1;
+    m.slotfix = dlc_c.slotfix - sf0; m.ringfail = dlc_c.ringfail - rf0; m.ringfull = gv_fb[GVR_RING] - rg0;
+    m.interp = 0; /* OPEN: the matrix pair of this model is not visible here (pm_interp_lerp keeps no leaf of the model) */
+    m.tex = c0->u0 != NULL && c0->u0->dim != 0; m.res = m.tex; m.slot = -1; m.pal = -1; /* OPEN: NdUnit has no slot id, the palette id is not in the context */
+    culrep_sum_add(&sum, &m);
+    if (culrep_flag(&m) && culrep_model_line(lb, sizeof lb, f, &m)) pm_log_w("%s", lb);
+}
+
 int nd_model_draw(const uint32_t* rec, const NdMCtx* c0, const void* list, int emit) {
     static NdRng rng[512];
     float comb[4][4], pal0[16];
+    const unsigned cr_sf0 = dlc_c.slotfix, cr_rf0 = dlc_c.ringfail, cr_rg0 = gv_fb[GVR_RING], cr_t0 = tri_drop[0], cr_t1 = tri_drop[1]; /* CULL9: the counter deltas of this draw */
     nat_n = 0; nd_nat_why = 0;
     nd_tmpl_pin(); /* FB-2: the template ids of this record stay valid until its draws are submitted */
     if (!c0->mode || !c0->mode->ok) return (nd_nat_why = 1, -1);
@@ -82,6 +102,7 @@ int nd_model_draw(const uint32_t* rec, const NdMCtx* c0, const void* list, int e
         pm_gpu_flush(); /* the walker batch open before this record goes out first */
         extern unsigned mfr_idx; /* TIK19 debug: the indices of the native model draws */
         for (int j = 0; j < nat_n; j++) { pm_gpu_native_submit_draw(&nat[j].d, nat[j].sd, nat[j].nidx, nat[j].d.u[0].dim != 0); mfr_idx += nat[j].nidx; }
+        if (PMDL("culrep")) nd_culrep_draw(rec, c0, list, nr, rng, cr_sf0, cr_rf0, cr_rg0, cr_t0, cr_t1); /* CULL9 task 1 */
     }
     return nat_n;
 }
