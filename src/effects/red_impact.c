@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -153,6 +154,7 @@ static void red_impact_parts(RedImpactFXData* part, s32 numParts, f32 temp_1C, f
 
     part++;
     for (i = 1; i < numParts; i++, part++) {
+        FI_OPEN("red_impact_part_155", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->unk_4C >= 0) {
             guTranslateF(sp20, part->unk_04, part->unk_08, part->unk_0C);
             guRotateF(sp60, part->unk_34, 0.0f, 0.0f, 1.0f);
@@ -171,6 +173,7 @@ static void red_impact_parts(RedImpactFXData* part, s32 numParts, f32 temp_1C, f
             nd_draw_list(dlist2, pe_red_impact_207);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }
 

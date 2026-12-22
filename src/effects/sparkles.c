@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -287,6 +288,7 @@ void sparkles_appendGfx(void* effect) {
 
     part++;
     for (i = 0; i < ((EffectInstance*)effect)->numParts - 1; i++, part++) {
+        FI_OPEN("sparkles_part_289", i); /* FLKRX8: the part index is the sub-object key of the draw */
         s32 unk_2C = part->unk_2C;
 
         if (unk_2C >= 0) {
@@ -321,6 +323,7 @@ void sparkles_appendGfx(void* effect) {
             }
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
 }

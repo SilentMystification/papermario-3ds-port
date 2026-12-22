@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_disable_x_308, 0xfc123224, 0xff67ffff, 0x1e082cf0, 0x00504340, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -270,6 +271,7 @@ void func_E00828B4(EffectInstance* effect) {
 
     data++;
     for (i = 1; i < effect->numParts; i++, data++) {
+        FI_OPEN("disable_x_part_272", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (unk_38 > 0 || type == 10) {
             if (type == 1) {
                 nd_draw_list(NDN(D_09002198_388548), ND_SELF);
@@ -280,6 +282,7 @@ void func_E00828B4(EffectInstance* effect) {
             nd_draw_list(NDN(D_09002230_3885E0), pe_disable_x_276);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
     nd_xf_pop(G_MTX_MODELVIEW);
 }
@@ -295,6 +298,7 @@ void func_E0082A84(EffectInstance* effect) {
 
     data++;
     for (i = 1; i < effect->numParts; i++, data++) {
+        FI_OPEN("disable_x_part_297", i); /* FLKRX8: the part index is the sub-object key of the draw */
         func_E00826C4(data);
         if (unk_38 > 0) {
             nd_draw_list(NDN(D_090022B0_388660), ND_SELF);
@@ -313,6 +317,7 @@ void func_E0082A84(EffectInstance* effect) {
             }
         }
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
     nd_xf_pop(G_MTX_MODELVIEW);
 }

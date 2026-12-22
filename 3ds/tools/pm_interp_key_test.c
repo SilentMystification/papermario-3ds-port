@@ -51,6 +51,88 @@ static int want(const void* d, float v) {
 
 static int absent(const void* d) { return pm_interp_find(d) != 0; }
 
+/* FLKRX8: a sub-object of one instance and a scrolled credits line keep their own partner. sub = 1: each part (and each credits line and
+ * glyph) opens its own node (FI_OPEN with the part index); sub = 0 is the old pattern (one node, the call site and its occurrence only).
+ * Returns the number of wrong pairs. The fixed pattern must give 0; the old pattern must give above 0 (the control). */
+unsigned pm_img_key(unsigned call, unsigned w, unsigned h, unsigned fmt, unsigned siz);
+#define SITE_P 0x1011u
+#define SITE_G 0x1012u
+#define NODE_PART 0x70617274u
+#define NODE_LINE 0x6c696e65u
+#define NODE_GLYPH 0x676c7970u
+static Mtx p1[2], p2[2], g1[2][2], h1[2], h2[2];
+
+static int flkrx8_parts(int sub) {
+    int bad = 0;
+    /* step 1: instance (5,3), part 0 at 0 and part 1 at 10 */
+    pm_interp_start();
+    pm_interp_open(5, 3);
+    for (unsigned i = 0; i < 2; i++) {
+        if (sub) pm_interp_open(NODE_PART, i);
+        rec(SITE_P, &p1[i], 10.f * (float)i);
+        if (sub) pm_interp_close();
+    }
+    pm_interp_close();
+    pm_interp_stop();
+    /* step 2: part 0 is not drawn, part 1 is at 12: part 1 must pair with its own step-1 draw (10), not with part 0 (0) */
+    pm_interp_start();
+    pm_interp_open(5, 3);
+    if (sub) pm_interp_open(NODE_PART, 1);
+    rec(SITE_P, &p2[1], 12.f);
+    if (sub) pm_interp_close();
+    pm_interp_close();
+    pm_interp_lerp(0.5f);
+    bad += want(&p2[1], 11.f);
+    pm_interp_stop();
+    return bad;
+}
+
+static int flkrx8_credits(int sub) {
+    int bad = 0;
+    /* step 1: line slot 0 has glyphs 0 and 1 (values 0, 1); line slot 1 has glyphs 0 and 1 (values 100, 101) */
+    pm_interp_start();
+    for (unsigned ln = 0; ln < 2; ln++) {
+        if (sub) pm_interp_open(NODE_LINE, ln);
+        for (unsigned k = 0; k < 2; k++) {
+            if (sub) pm_interp_open(NODE_GLYPH, k);
+            rec(SITE_G, ln == 0 ? &g1[0][k] : &h1[k], (ln == 0 ? 0.f : 100.f) + (float)k);
+            if (sub) pm_interp_close();
+        }
+        if (sub) pm_interp_close();
+    }
+    pm_interp_stop();
+    /* step 2: line slot 0 has scrolled out; slot 1 is at 102, 103: each glyph must keep its own step-1 glyph (100, 101) */
+    pm_interp_start();
+    if (sub) pm_interp_open(NODE_LINE, 1);
+    for (unsigned k = 0; k < 2; k++) {
+        if (sub) pm_interp_open(NODE_GLYPH, k);
+        rec(SITE_G, &h2[k], 102.f + (float)k);
+        if (sub) pm_interp_close();
+    }
+    if (sub) pm_interp_close();
+    pm_interp_lerp(0.5f);
+    bad += want(&h2[0], 101.f);
+    bad += want(&h2[1], 102.f);
+    pm_interp_stop();
+    return bad;
+}
+
+static int flkrx8(void) {
+    int bad = 0;
+    /* the fixed pattern pairs every sub-object with its own partner */
+    bad += flkrx8_parts(1);
+    bad += flkrx8_credits(1);
+    /* the image key: the same size and format give the same key (a reloaded raster keeps it), another size or call does not */
+    if (pm_img_key(1, 32, 16, 2, 8) != pm_img_key(1, 32, 16, 2, 8)) bad++;
+    if (pm_img_key(1, 32, 16, 2, 8) == pm_img_key(1, 64, 16, 2, 8)) bad++;
+    if (pm_img_key(1, 32, 16, 2, 8) == pm_img_key(2, 32, 16, 2, 8)) bad++;
+    /* the control: the old pattern (no sub-object node) must fail, else the case does not test the fix */
+    int control = flkrx8_parts(0) + flkrx8_credits(0);
+    if (control == 0) bad++;
+    printf("flkrx8 %s control %d\n", bad ? "bad" : "ok", control);
+    return bad;
+}
+
 int main(void) {
     int bad = 0;
     /* step 1: node (7,1), sites A, B, C with values 0, 10, 20 */
@@ -95,5 +177,6 @@ int main(void) {
     bad += want(&l2[2], 21.f);
     pm_interp_stop();
     printf(bad ? "interp8 bad %d\n" : "interp8 ok\n", bad);
+    bad += flkrx8();
     return bad != 0;
 }

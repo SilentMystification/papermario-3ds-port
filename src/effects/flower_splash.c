@@ -157,6 +157,7 @@ void flower_splash_appendGfx(void* effect) {
     nd_val_seg(0x09, VIRTUAL_TO_PHYSICAL(effectTemp->shared->graphics));
 
     for (i = 0; i < effectTemp->numParts; i++, data++) {
+        FI_OPEN("flower_splash_part_159", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (data->alive) {
             NdLst dlist = NDN(D_09000E08_32DCC8);
 
@@ -167,5 +168,6 @@ void flower_splash_appendGfx(void* effect) {
             nd_draw_list(dlist, ND_SELF);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_spiky_white_aura_202, 0xfcffb3ff, 0xff65feff, 0x1e082cf0, 0x00504b50, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -91,6 +92,7 @@ void spiky_white_aura_main(s32 arg0, f32 arg1, f32 arg2, f32 arg3, s32 arg4) {
             ASSERT(effect->data.spikyWhiteAura != nullptr);
 
             for (i = 0; i < numParts; i++, part++) {
+                FI_OPEN("spiky_white_aura_part_93", i); /* FLKRX8: the part index is the sub-object key of the draw */
                 Camera* camera = &gCameras[gCurrentCameraID]; // required to match
                 f32 (*matrix)[4] = &sp30[0]; // required to match
 
@@ -118,6 +120,7 @@ void spiky_white_aura_main(s32 arg0, f32 arg1, f32 arg2, f32 arg3, s32 arg4) {
                 part->unk_28 = arg4;
                 part->unk_2C = 0;
                 part->unk_24 = 0;
+                FI_CLOSE();
             }
         }
     }

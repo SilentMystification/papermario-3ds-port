@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_tx.h"
@@ -148,6 +149,7 @@ void got_item_outline_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
         for (i = 0; i < 4; i++) {
+            FI_OPEN("got_item_outline_part_150", i); /* FLKRX8: the part index is the sub-object key of the draw */
             IMG_PTR img;
 
             if (type == 0) {
@@ -162,6 +164,7 @@ void got_item_outline_appendGfx(void* effect) {
             nd_tex_tile(G_IM_FMT_IA, G_IM_SIZ_8b, 16, 0, G_TX_RENDERTILE, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOLOD);
             nd_val_tile_size(G_TX_RENDERTILE, 0, 0, 508, 124);
             nd_draw_list(D_E0036630[i], pe_got_item_outline_166);
+            FI_CLOSE();
         }
 
         nd_xf_pop(G_MTX_MODELVIEW);

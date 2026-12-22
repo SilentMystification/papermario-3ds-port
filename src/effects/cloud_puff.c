@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_cloud_puff_138, 0xfc6096c1, 0xff2dfeff, 0x1e08acf0, 0x00504a50, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -127,6 +128,7 @@ void cloud_puff_appendGfx(void* effect) {
     nd_draw_list(NDN(D_090000E0_32ED30), ND_SELF);
 
     for (i = 0; i < effectTemp->numParts; i++, part++) {
+        FI_OPEN("cloud_puff_part_129", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->alive) {
             guPositionF(sp20, 0.0f, -gCameras[gCurrentCameraID].curYaw, 0.0f, 1.0f,
                              part->unk_0C, part->unk_10, part->unk_14);
@@ -139,5 +141,6 @@ void cloud_puff_appendGfx(void* effect) {
             nd_draw_list(NDN(D_090001B8_32EE08), pe_cloud_puff_138);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }

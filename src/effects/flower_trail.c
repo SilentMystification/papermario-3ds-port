@@ -174,6 +174,7 @@ void flower_trail_appendGfx(void* argEffect) {
     nd_val_seg(0x09, VIRTUAL_TO_PHYSICAL(effect->shared->graphics));
 
     for (i = 0; i < effect->numParts; i++, part++) {
+        FI_OPEN("flower_trail_part_176", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->alive) {
             if (part->useAltColor) {
                 dlist = NDN(D_09000E20_32DCE0);
@@ -188,5 +189,6 @@ void flower_trail_appendGfx(void* argEffect) {
             nd_draw_list(dlist, ND_SELF);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }

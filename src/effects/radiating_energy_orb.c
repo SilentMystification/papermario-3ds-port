@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_radiating_energy_orb_164, 0xfc6096c1, 0x332dfeff, 0x1e082cf0, 0x00504b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -172,6 +173,7 @@ void radiating_energy_orb_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("radiating_energy_orb_part_174", i); /* FLKRX8: the part index is the sub-object key of the draw */
         f32 scale = part->unk_28;
 
         if (scale != 0.0f) {
@@ -230,6 +232,7 @@ void radiating_energy_orb_appendGfx(void* effect) {
             nd_draw_list(D_E009EDF0[0], pe_radiating_energy_orb_225);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

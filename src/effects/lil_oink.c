@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_geo.h"
@@ -186,6 +187,7 @@ void lil_oink_appendGfx(void* effect) {
     nd_lit_lookat(&gDisplayContext->lookAt);
 
     for (i = 0; i < MAX_LIL_OINKS; i++) {
+        FI_OPEN("lil_oink_part_188", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (data->flags[i] & LIL_OINK_FLAG_VISIBLE) {
             guPositionF(mtxTransform, 0.0f, 180.0f - data->rot[i], 0.0f, 1.0f,
                              data->x[i], data->y[i] + data->jumpOffset[i], data->z[i]);
@@ -203,5 +205,6 @@ void lil_oink_appendGfx(void* effect) {
             nd_xf_pop(G_MTX_MODELVIEW);
         }
         angle += 20;
+        FI_CLOSE();
     }
 }

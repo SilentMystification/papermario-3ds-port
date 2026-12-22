@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_water_fountain_262, 0xfc30b261, 0x5566ff7f, 0x1e082cf0, 0x00504b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 0);
@@ -265,6 +266,7 @@ void water_fountain_appendGfx(void* effect) {
     }
 
     for (i = 0; i < var_s6 / 2; i++) {
+        FI_OPEN("water_fountain_part_267", i); /* FLKRX8: the part index is the sub-object key of the draw */
         for (j = 0; j < spB0; j++) {
             s32 idx = (lifeTime + i * 2) % var_s6;
             UnkStruct* ptr = &basePtr[j * var_s6];
@@ -286,6 +288,7 @@ void water_fountain_appendGfx(void* effect) {
                 }
             }
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_effect_63_266, 0xfc20aa01, 0x12eab2c7, 0x1e182cf0, 0x0c184b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -231,6 +232,7 @@ void effect_63_appendGfx(void* effect) {
         nd_draw_list(D_E00C6C9C[unk_00], ND_SELF);
 
         for (i = 0; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+            FI_OPEN("effect_63_part_233", i); /* FLKRX8: the part index is the sub-object key of the draw */
             part->unk_4C += part->unk_54;
             part->unk_50 += part->unk_58;
 
@@ -266,6 +268,7 @@ void effect_63_appendGfx(void* effect) {
             nd_val_tile_size(1, tempX, tempY, (tempX + 0x3F) * 4, (tempY + 0xF) * 4);
             nd_draw_list(D_E00C6C90[unk_00], pe_effect_63_266);
             nd_xf_pop(G_MTX_MODELVIEW);
+            FI_CLOSE();
         }
     }
 }

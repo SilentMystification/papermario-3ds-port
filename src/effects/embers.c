@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_api.h"
@@ -216,6 +217,7 @@ void embers_appendGfx(void* effect) {
     NdParts pb;
     nd_parts_begin(&pb, 3, 1);
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("embers_part_218", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (part->unk_64 >= 0) {
             guTranslateF(sp10, part->unk_04, part->unk_08, part->unk_0C);
             guMtxF2L(sp10, &gDisplayContext->matrixStack[gMatrixListPos]);
@@ -230,6 +232,7 @@ void embers_appendGfx(void* effect) {
                 nd_parts_add(&pb, g);
             }
         }
+        FI_CLOSE();
     }
     nd_parts_end(&pb);
 

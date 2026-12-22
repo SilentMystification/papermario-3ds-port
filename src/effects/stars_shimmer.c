@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_stars_shimmer_361, 0xfc60b2c1, 0x3365feff, 0x1e082cf0, 0x00504340, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
 #include "effects_internal.h"
@@ -336,6 +337,7 @@ void stars_shimmer_appendGfx(void* effect) {
 
     data++;
     for (i = 0; i < ((EffectInstance*)effect)->numParts - 1; i++, data++) {
+        FI_OPEN("stars_shimmer_part_338", i); /* FLKRX8: the part index is the sub-object key of the draw */
         unk_28 = data->unk_28;
         if (unk_28 >= 0) {
             guTranslateF(sp58, data->pos.x, data->pos.y, data->pos.z);
@@ -362,5 +364,6 @@ void stars_shimmer_appendGfx(void* effect) {
             nd_draw_list(D_E0044DB0[unk_28 & 7], pe_stars_shimmer_361);
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }

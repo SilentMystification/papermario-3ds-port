@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_tx.h"
@@ -359,6 +360,7 @@ void star_spirits_energy_appendGfx(void* effect) {
     nd_val_env(data->unk_2C, data->unk_30, data->unk_34, data->unk_38);
 
     for (i = 0; i < 4; i++) {
+        FI_OPEN("star_spirits_energy_part_361", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (unk_04 != 1 || i != 2) {
             if (data->unk_40[i] != 0.0f && data->unk_50[i] != 0) {
                 guPositionF(sp20, 0.0f, 0.0f, 0.0f, data->unk_40[i], 0.0f, 0.0f, 0.0f);
@@ -370,6 +372,7 @@ void star_spirits_energy_appendGfx(void* effect) {
                 nd_xf_pop(G_MTX_MODELVIEW);
             }
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

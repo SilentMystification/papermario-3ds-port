@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8 */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -196,6 +197,7 @@ void shape_spell_appendGfx(void* effect) {
         unk_10 *= unk_28;
     }
     for (i = 0; i < 3; i++) {
+        FI_OPEN("shape_spell_part_198", i); /* FLKRX8: the part index is the sub-object key of the draw */
         if (i > 0) {
             if (!isChild) {
                 angle -= 70.0f;
@@ -217,6 +219,7 @@ void shape_spell_appendGfx(void* effect) {
             }
         }
         angle -= 120.0f; /* the N64 loop adds 120 twice per step (none after the third T_j); the loop above adds it three times */
+        FI_CLOSE();
     }
     for (k = 0; k < ncopy; k++) {
         if (isChild) {
