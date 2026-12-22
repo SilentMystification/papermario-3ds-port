@@ -561,12 +561,12 @@ __attribute__((noinline)) void dlc_set_geom(u32 g) {
 __attribute__((noinline)) unsigned dlc_gmi(void) { return gv_matrix_id(0); }
 
 /* Box test against the clip planes of clip_bits4: nd_cullbox.h (nd_box_out, the planes and the stereo rule). */
-extern int pm_cull_off; /* CULL4: pm_options.c, the debug switch: 1 makes no box out */
+extern int pm_cpu_cull; /* FLK9: pm_options.c, the CPU cull switch: 0 (boot) makes no box out */
 __attribute__((noinline)) int dlc_box_out(const DlcGrp* g, const float (*m)[4]) {
     const float lo[3] = { g->lo[0], g->lo[1], g->lo[2] }, hi[3] = { g->hi[0], g->hi[1], g->hi[2] };
     /* STEREO: one matrix for both eyes; the shader moves N64 clip x by e (w - cw), e = +-nd_eye_cull_e, for a perspective matrix. An x plane is out
      * only when the box is out of it for both eyes (each eye is a w factor b + e and a constant -e cw). */
-    return nd_box_out_sw(lo, hi, m, nd_eye_cull_e, nd_eye_cull_k * nd_proj_wn, pm_cull_off); /* e and e * cw (EYECW: cw = conv * nd_proj_wn) */
+    return nd_box_out_sw(lo, hi, m, nd_eye_cull_e, nd_eye_cull_k * nd_proj_wn, !pm_cpu_cull); /* e and e * cw (EYECW: cw = conv * nd_proj_wn) */
 }
 /* INTERPB1 (docs/handoff/plan_interp.md): an L frame draws each list twice, the L view (combined, the interpolated camera) and the K copy
  * (combined_k, the key camera, the same command words and group ranges). A group is out only when it is out under both views. */
@@ -574,7 +574,7 @@ extern float combined_k[4][4];
 extern int pm_tw_on;
 static inline int dlc_out_view(const DlcGrp* g) {
     const float lo[3] = { g->lo[0], g->lo[1], g->lo[2] }, hi[3] = { g->hi[0], g->hi[1], g->hi[2] };
-    return nd_box_out_view_sw(lo, hi, (const float(*)[4])combined, (const float(*)[4])combined_k, pm_tw_on, nd_eye_cull_e, nd_eye_cull_k * nd_proj_wn, pm_cull_off);
+    return nd_box_out_view_sw(lo, hi, (const float(*)[4])combined, (const float(*)[4])combined_k, pm_tw_on, nd_eye_cull_e, nd_eye_cull_k * nd_proj_wn, !pm_cpu_cull);
 }
 
 

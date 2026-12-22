@@ -458,7 +458,7 @@ static int tab_ids(int tab, int mode, int* ids) {
         ids[n++] = RW_DBG + 2; ids[n++] = RW_DBG + 3; ids[n++] = RW_TEXFF; /* Disable Fog, Disable Light, Texture Filtering folder */
         ids[n++] = RW_DBG + 6; ids[n++] = RW_ESC; /* Fixed Seed, START+SELECT (ESCAPE2) */
         if (mode) ids[n++] = RW_SETUPF; /* SETUP6: Run first-time setup on next boot (Select menu only) */
-        if (mode) ids[n++] = RW_CULLOFF; /* CULL4: CPU cull off (Select menu only, not saved) */
+        if (mode) ids[n++] = RW_CULLOFF; /* CULL4, FLK9: CPU cull (Select menu only, not saved) */
         if (mode) ids[n++] = RW_CULLNONE; /* CULL5: GPU cull none (Select menu only, not saved) */
         if (mode) ids[n++] = RW_CLIPUSER; /* CULL7: GPU user clip state (Select menu only, not saved) */
         if (mode) ids[n++] = RW_BOSSBAT; /* Start a Battle folder (Select menu only) */
@@ -489,7 +489,7 @@ static const int fl_partners[] = { RW_GIVE + 0, RW_CURP, RW_PART + 1, RW_PART + 
 int pm_texf_filter, pm_texf_centre;
 int pm_clip_mode; /* CULL7: GPU user clip state (pm_clipmode.h), Select menu Debug tab, RAM only (not saved, 0 normal at boot). */
 int pm_cull_none; /* CULL5: debug switch, Select menu Debug tab, RAM only (not saved, 0 at boot). 1: cullm_for (pm_gpu.c) returns GPU_CULL_NONE for every batch. */
-int pm_cull_off; /* CULL4: debug switch, Select menu Debug tab, RAM only (not saved, 0 at boot). 1: no CPU triangle reject (nd_geom.c gv_tri_core) and no object box cull (nd_shape.c dlc_box_out, dlc_out_view); the GPU culls. */
+int pm_cpu_cull; /* FLK9: the CPU cull switch (was pm_cull_off, CULL4): Select menu Debug tab, RAM only (not saved). 0 at boot: the GPU culls (no CPU triangle reject in nd_geom.c gv_tri_core, no object box cull in nd_shape.c dlc_box_out, dlc_out_view). 1: CPU cull on. */
 int pm_nofog; /* MENUGEN part 3: Disable Fog (option row 4 or the nofog switch), read by nd_set.c (fog blend mix and fog factor) */
 static const char* const texf_lbl[2] = { "Filter", "Texel centre" };
 static const char* const texf_filt_name[3] = { "Game", "Bilinear all", "Nearest all" };
@@ -716,7 +716,7 @@ const char* pm_optui_label(int tab, int row, int mode) {
         case RW_EXIT: return "Exit to Homebrew Menu";
         case RW_DPAD: return "D-PAD";
         case RW_ESC: return "START+SELECT";
-        case RW_CULLOFF: return "CPU cull off (GPU culls)"; /* CULL4 */
+        case RW_CULLOFF: return "CPU cull (Off: GPU culls)"; /* CULL4, FLK9 */
         case RW_CULLNONE: return "GPU cull none (RAM only)"; /* CULL5 */
         case RW_CLIPUSER: return "GPU user clip (RAM only)"; /* CULL7 */
         case RW_DZPAD: return "Circle pad dead zone";
@@ -782,7 +782,7 @@ const char* pm_optui_value(int tab, int row, int mode) {
         case RW_DFPS: return pm_opt.disp_fps == PM_DISP_FPS_PAL ? "50 fps" : "60 fps";
         case RW_DPAD: return pm_dpad_mode_name();
         case RW_ESC: return esc_label[pm_opt.esc_mode];
-        case RW_CULLOFF: return pm_cull_off ? "On" : "Off"; /* CULL4 */
+        case RW_CULLOFF: return pm_cpu_cull ? "On" : "Off"; /* CULL4, FLK9 */
         case RW_CULLNONE: return pm_cull_none ? "On" : "Off"; /* CULL5 */
         case RW_CLIPUSER: return pm_clip_name(pm_clip_mode); /* CULL7 */
         case RW_DZPAD: case RW_DZCS: case RW_RDELAY: case RW_RRATE: {
@@ -835,7 +835,7 @@ int pm_optui_step(int tab, int row, int dir, int mode) {
     if (id == RW_CSTATS || id == RW_CBADGES || id == RW_CKEYS || fold_index(id) >= 0 || folder_row(id, &g) >= 0) return 0;
     if (id == RW_GFPS || id == RW_DFPS) { pm_fps_row(id); return 1; } /* R2d */
     if (id == RW_ESC) { pm_opt.esc_mode = pm_esc_next(pm_opt.esc_mode, dir); pm_options_touch(); pm_log("options: escmode %s", esc_name[pm_opt.esc_mode]); return 1; } /* ESCAPE2 */
-    if (id == RW_CULLOFF) { pm_cull_off = !pm_cull_off; pm_log("options: cpu cull off %s", pm_cull_off ? "on" : "off"); return 1; } /* CULL4: not saved */
+    if (id == RW_CULLOFF) { pm_cpu_cull = !pm_cpu_cull; pm_log("options: cpu cull %s", pm_cpu_cull ? "on" : "off"); return 1; } /* CULL4, FLK9: not saved */
     if (id == RW_CULLNONE) { pm_cull_none = !pm_cull_none; pm_log("options: gpu cull none %s", pm_cull_none ? "on" : "off"); return 1; } /* CULL5: not saved */
     if (id == RW_CLIPUSER) { pm_clip_mode = (pm_clip_mode + (dir > 0 ? 1 : PM_CLIP_NSTATES - 1)) % PM_CLIP_NSTATES; pm_gpu_clip_changed(); pm_log("options: gpu user clip %s", pm_clip_name(pm_clip_mode)); return 1; } /* CULL7: not saved */
     if (id == RW_FPS || id == RW_WIDE || id == RW_DPAD || (id >= RW_MAP && id < RW_MAP + PM_NIN) || (id >= RW_DBG && id < RW_DBG + 11)) { /* LAYOUT: left or right flips or cycles a value row like A */
@@ -945,7 +945,7 @@ int pm_optui_act(int tab, int row, int mode) {
         case RW_WIDE: pm_options_flip(1); return 0;
         case RW_DPAD: pm_dpad_mode_next(); return 0;
         case RW_ESC: pm_optui_step(tab, row, 1, mode); return 0; /* ESCAPE2 */
-        case RW_CULLOFF: pm_optui_step(tab, row, 1, mode); return 0; /* CULL4 */
+        case RW_CULLOFF: pm_optui_step(tab, row, 1, mode); return 0; /* CULL4, FLK9 */
         case RW_CULLNONE: pm_optui_step(tab, row, 1, mode); return 0; /* CULL5 */
         case RW_CLIPUSER: pm_optui_step(tab, row, 1, mode); return 0; /* CULL7 */
         case RW_RESET: pm_map_reset(); pm_options_touch(); pm_log("options: controls reset"); return 0;

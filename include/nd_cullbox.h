@@ -51,8 +51,8 @@ static inline int nd_box_out_view(const float lo[3], const float hi[3], const fl
     return !tw || nd_box_out(lo, hi, mk, ce, cc);
 }
 
-/* CULL4: the debug switch pm_cull_off (pm_options.c). Off (0): the code as before. On (1): the ring reject mask is 0 (no triangle rejected on
- * the CPU) and no object box is out (the GPU culls). The callers pass pm_cull_off. */
+/* CULL4, FLK9: the cull_off argument is !pm_cpu_cull (pm_options.c). 0: CPU cull on, the code as before. 1 (boot): the ring reject mask is 0 (no triangle rejected on
+ * the CPU) and no object box is out (the GPU culls). */
 static inline unsigned nd_rej_rm(unsigned rm, int cull_off) { return cull_off ? 0u : rm; }
 static inline int nd_box_out_sw(const float lo[3], const float hi[3], const float (*m)[4], float ce, float cc, int cull_off) {
     return !cull_off && nd_box_out(lo, hi, m, ce, cc);
