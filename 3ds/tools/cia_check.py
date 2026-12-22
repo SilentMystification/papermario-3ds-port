@@ -91,12 +91,16 @@ def main(argv):
     ok = True
     comp = makerom_ncch(a.lane, header, True, "comp", a.root)
     nocomp = makerom_ncch(a.lane, header, False, "nocomp", a.root)
-    ce = exefs_files(comp)
+    # PIPE11: the shipped CIA follows the RSF of the tree (EnableCompress), so the reference is the NCCH of that setting.
+    rsf_src = HEADERS[header][0]
+    src_comp = any(ln.strip().startswith("EnableCompress") and ln.split(":")[-1].strip() == "true"
+                   for ln in open(os.path.join(a.root, rsf_src), encoding="utf-8").read().split("\n"))
+    ce = exefs_files(comp if src_comp else nocomp)
     cia_bytes = cia_code(os.path.join(a.lane, cia_name))
     same = ce[".code"] == cia_bytes
-    print("cia_check: .code of the shipped %s: %d bytes, sha256 %s; makerom .code: %d bytes, sha256 %s; equal %s"
-          % (cia_name, len(cia_bytes), hashlib.sha256(cia_bytes).hexdigest()[:16], len(ce[".code"]),
-             hashlib.sha256(ce[".code"]).hexdigest()[:16], same))
+    print("cia_check: .code of the shipped %s: %d bytes, sha256 %s; makerom .code (EnableCompress %s): %d bytes, sha256 %s; equal %s"
+          % (cia_name, len(cia_bytes), hashlib.sha256(cia_bytes).hexdigest()[:16], "true" if src_comp else "false",
+             len(ce[".code"]), hashlib.sha256(ce[".code"]).hexdigest()[:16], same))
     ok &= same
     code_bin = os.path.join(a.lane, "cia_check", "code.bin")
     with open(code_bin, "wb") as f:
