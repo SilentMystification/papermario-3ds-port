@@ -1,6 +1,7 @@
 /* pm_setup_bar.c: the progress math and the text bar of the first-time setup (ASSETS S8, SETUP2). Pure C: the host test
  * (3ds/tests/host.d/shapebar) builds it. The bar weight is the decompressed byte count of each map, so a big map moves the bar more. */
 #include <stdio.h>
+#include <string.h>
 #include "pm_setup_bar.h"
 
 unsigned pm_bar_permille(unsigned long long done_w, unsigned long long total_w) {
@@ -51,4 +52,10 @@ unsigned pm_setup_pick_workers(int n3ds, int cpu_ok, unsigned long long free_byt
     by_mem = spare / PM_SETUP_WORKER;
     if (by_mem < cores) return by_mem < 1 ? 1u : (unsigned)by_mem;
     return cores;
+}
+
+/* SETUP4: the top screen is drawn again only when its text changed (NULL last: never drawn yet). */
+int pm_setup_redraw_due(const char* last, const char* text) {
+    if (!last) return 1;
+    return strcmp(last, text) != 0;
 }

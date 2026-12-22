@@ -56,6 +56,11 @@ int main(void) {
     CHECK(pm_setup_pick_workers(1, 1, 36ull << 20) == 3u);
     CHECK(pm_setup_pick_workers(1, 0, 36ull << 20) == 2u);
     CHECK(pm_setup_pick_workers(0, 1, 3ull << 20) == 1u);
+    /* SETUP4: the top screen redraw: first draw, identical text (skip), changed text (draw) */
+    CHECK(pm_setup_redraw_due(NULL, "Load 10%") == 1);
+    CHECK(pm_setup_redraw_due("Load 10%", "Load 10%") == 0);
+    CHECK(pm_setup_redraw_due("Load 10%", "Load 11%") == 1);
+    CHECK(pm_setup_redraw_due("", "x") == 1);
     if (fails) return 1;
     printf("shapebar ok\n");
     return 0;
