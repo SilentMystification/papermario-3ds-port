@@ -96,6 +96,15 @@ gate_rc() { # <stage>: refuse (exit 11) when the stage rc is not 0; sets g_<stag
     eval "g_$1=$(cat "$tmpd/g_$1")"
 }
 gate_rc build
+# 4b. PIPE10 memcheck: the margin (KB) of the gated build against the margin recorded for the main commit the gate started
+# from (build3ds/out/memcheck_main.txt: "<commit> <margin>", written when a row lands). Below the parent margin is a
+# regression: refused, exit 11. A standing OVER (below the safety) is not a gate failure. No record for $pre: not judged.
+mc=$(head -n 1 "$gwt/build3ds/lane-merge/memcheck_line.txt" 2>/dev/null | sed -n 's/.* margin \(-*[0-9][0-9]*\) .*/\1/p')
+pmrec=$(cat "$out/memcheck_main.txt" 2>/dev/null); pm_commit=${pmrec%% *}; pm_margin=${pmrec#* }
+if [ -z "$mc" ]; then echo "merge_row: memcheck: no margin line in the gated build (not judged)" >&2
+elif [ "$pm_commit" = "$pre" ] && [ -n "$pm_margin" ] && [ "$mc" -lt "$pm_margin" ]; then
+    wait; echo "merge_row: refused: gate memcheck: margin $mc KB is below the parent margin $pm_margin KB (a regression); main unchanged" >&2; exit 11
+else echo "merge_row: memcheck margin $mc KB (parent margin ${pm_margin:-none} KB)"; fi
 c0_stage() { # the c0gate of the lane-merge elf; refused (exit 11) unless its last line is the zero line
     s=$(date +%s)
     sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
@@ -140,7 +149,9 @@ if [ -n "${WT_GC:-}" ]; then sh "$WT_GC" --apply --only "$row"; else sh 3ds/tool
 gcrc=$?
 if git branch -d "$row" >/dev/null 2>&1; then bstate=deleted; else bstate=kept; fi
 
-# 8. summary (seconds per stage). merge_time_<row>.txt: the stage seconds of the last merged gate (read by `sh 3ds/pm status`)
+# 8. the margin of the landed main (the parent margin of the next gate; PIPE10 memcheck), then the summary (seconds per stage).
+[ -n "$mc" ] && printf '%s %s\n' "$(git rev-parse HEAD)" "$mc" > "$out/memcheck_main.txt"
+# merge_time_<row>.txt: the stage seconds of the last merged gate (read by `sh 3ds/pm status`)
 printf 'build=%s c0=%s host=%s tests=%s total=%s\n' "$g_build" "$g_c0" "$g_host" "$g_tests" "$(( $(date +%s) - t0 ))" > "$out/merge_time_$row.txt"
 echo "merge_row: merged $row as $(git rev-parse --short HEAD) in $(( $(date +%s) - t0 )) s: merge $(( mt - t0 )) s, build $g_build s, c0gate $g_c0 s, host $g_host s, tests $g_tests s"
 echo "merge_row: wt_gc rc $gcrc; branch $row $bstate"

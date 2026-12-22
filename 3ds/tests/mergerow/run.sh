@@ -206,5 +206,29 @@ p=no
 if [ "$rc" = 2 ] && grep -q "change files the row changes" "$OUT" && [ "$(cat g.txt)" = moved ] && [ -n "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
 result $p "(r) main moved onto a file the row changes: refused exit 2, branch kept rc=$rc"
 
+# PIPE10 memcheck: the gated build prints its margin (stub: MM KB, verdict VERD). A margin below the parent's margin
+# (the margin of the main the gate started from, recorded when a row lands) is refused. A standing OVER is not a failure.
+cat > "$T/memstub.sh" <<'STUB'
+#!/bin/sh
+mkdir -p build3ds/lane-merge && echo "memcheck: static 1 margin $MM device o3ds_xl ${VERD:-OK}" > build3ds/lane-merge/memcheck_line.txt
+STUB
+mk s; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"; git checkout -q main
+MM=300 PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc1=$?
+git checkout -q -b Y; echo h > h.txt; git add h.txt; git commit -q -m "Y: h"; git checkout -q main
+before=$(git rev-parse HEAD)
+MM=200 PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" Y "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc1" = 0 ] && [ "$rc" = 11 ] && grep -q "gate memcheck" "$OUT" && [ "$(git rev-parse HEAD)" = "$before" ]; then p=yes; fi
+result $p "(s) margin 200 below the parent margin 300: refused exit 11 rc=$rc (first rc=$rc1)"
+
+# (t) a standing OVER (margin below the safety) with no regression: both merges pass
+mk t; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"; git checkout -q main
+MM=100 VERD=OVER PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc1=$?
+git checkout -q -b Y; echo h > h.txt; git add h.txt; git commit -q -m "Y: h"; git checkout -q main
+MM=100 VERD=OVER PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" Y "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc1" = 0 ] && [ "$rc" = 0 ]; then p=yes; fi
+result $p "(t) standing OVER, no regression: both merge rc=$rc1 $rc"
+
 if [ "$pass" = "$n" ]; then echo "mergerow: $pass/$n PASS"; exit 0; fi
 echo "mergerow: $pass/$n PASS"; exit 1
