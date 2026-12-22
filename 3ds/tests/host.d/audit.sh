@@ -27,4 +27,9 @@ grep -qx "audit d2 0123abcd FAIL pipe kit" "$T/out/audit.txt" || bad "--now: two
 AUDIT_DAY=d3 sh $A > "$T/o5.txt" || bad "recovery rc"
 grep -qx "audit d3 0123abcd PASS" "$T/out/audit.txt" || bad "recovery: no PASS"
 [ ! -f "$T/out/gate_nocache" ] || bad "recovery: flag kept"
+# COLDWARM (PIPE12): a unit that fails only cold is named in the FAIL line; the same failure warm and cold is no cache fault.
+AUDIT_DAY=d4 AUDIT_CMD_WARM='echo ok' AUDIT_CMD_COLD='echo "host.d FAILED: 3ds/tests/host.d/xx.sh (rc 1)"; echo "ND HOST TESTS FAIL"' sh $A > "$T/o6.txt" || bad "cold case rc"
+grep -qx "audit d4 0123abcd FAIL cold=3ds/tests/host.d/xx.sh cold=verdict" "$T/out/audit.txt" || bad "cold case: no unit name: $(cat "$T/out/audit.txt")"
+AUDIT_DAY=d5 AUDIT_CMD_WARM='echo "host.d FAILED: 3ds/tests/host.d/xx.sh (rc 1)"; echo "ND HOST TESTS FAIL"' AUDIT_CMD_COLD='echo "host.d FAILED: 3ds/tests/host.d/xx.sh (rc 1)"; echo "ND HOST TESTS FAIL"' sh $A --now > "$T/o7.txt" || bad "same-failure case rc"
+grep -qx "audit d5 0123abcd PASS" "$T/out/audit.txt" || bad "same failure warm and cold was named: $(cat "$T/out/audit.txt")"
 echo "audit ok"
