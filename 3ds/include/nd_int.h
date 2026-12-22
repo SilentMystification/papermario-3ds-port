@@ -98,6 +98,9 @@ extern int splash_on;
 extern int sr_ok;
 extern int tri_prep_ok;
 extern int tri_since_vtx;
+extern unsigned nd_vtx_pend_n, nd_vtx_restored; /* ITEMFX1 (nd_geom.c) */
+void nd_vtx_native_end(const NdW2* fw, unsigned nops);
+void nd_vtx_restore(void);
 extern u8 vert_gvf[64];
 extern u8 vert_litf[64];
 extern u8 vert_live[64];

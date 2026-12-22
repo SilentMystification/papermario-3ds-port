@@ -372,6 +372,26 @@ void nd_tridrop_log(unsigned f) {
 int tri_prep_ok; /* PG4: nd_img_check and box_fold_sync ran for this op */
 void draw_tri(unsigned w);
 
+/* ITEMFX1: a native entity draw (nd_eg_run) leaves no vertex slot live, but the interpreter would leave the slots of its last loads live
+ * for a later list that has triangles and no vertex load (got_item_outline: part 0 loads 16 vertices, parts 1-3 are triangle lists). The
+ * native end records the vertex loads of its list; the first triangle that reads a dead slot replays those loads (nd_vtx_restore). Any
+ * other vertex load, a new frame and a freed list drop the record (nd_vtx_pend_drop). */
+const NdW2* nd_vtx_pend; unsigned nd_vtx_pend_n, nd_vtx_restored;
+void nd_vtx_native_end(const NdW2* fw, unsigned nops) {
+    tri_since_vtx = 1; memset(vert_live, 0, sizeof vert_live); dlc_dirty = 1;
+    nd_vtx_pend = fw; nd_vtx_pend_n = nops;
+}
+__attribute__((noinline, cold)) void nd_vtx_restore(void) {
+    const NdW2* fw = nd_vtx_pend; const unsigned n = nd_vtx_pend_n;
+    nd_vtx_pend_n = 0u; nd_vtx_pend = NULL;
+    for (unsigned i = 0; i < n; i++) {
+        if ((fw[i].words.w0 >> 24) != ND_FS_VTX) continue;
+        tri_since_vtx = 1; /* a load at slot 0 starts a new mesh, as after the triangles of the list */
+        nd_geom_vtx(fw[i].words.w0, fw[i].words.w1, fw, ND_GEOM(), ND_TSS());
+    }
+    nd_vtx_restored++;
+}
+
 void draw_tri(unsigned w) {
     int i0 = (int)((w >> 16) & 0xff) / 2;
     int i1 = (int)((w >> 8) & 0xff) / 2;
@@ -386,6 +406,7 @@ void draw_tri(unsigned w) {
         n_drop++;
         return;
     }
+    if (__builtin_expect(nd_vtx_pend_n != 0u, 0) && (!vert_live[i0] || !vert_live[i1] || !vert_live[i2])) nd_vtx_restore(); /* ITEMFX1 */
     if (!vert_live[i0] || !vert_live[i1] || !vert_live[i2]) {
         n_drop++;
         if (dlc_dirty) dlc_c.slotfix++; /* DLC1: a vertex that the interpreter would have kept live after a replayed list */
@@ -418,7 +439,7 @@ void draw_tri(unsigned w) {
 __attribute__((weak)) void nd_snap_plog(void) {} /* NAT2E: strong in nd_snap.c; weak for the host units that link nd_geom.c */
 int nd_part_draw(const NdNDev* t) {
     const unsigned tot = t->fl >> 16; /* S4MULTI: the room for every load of the list, checked before the first draw */
-    memset(vert_live, 0, sizeof vert_live);
+    nd_vtx_pend_n = 0u; memset(vert_live, 0, sizeof vert_live);
     if (!pm_gpu_gv_room(tot + 64u)) { extern int ring_need(unsigned nv, unsigned ni); if (ring_need(tot + 64u, 384u)) memset(vert_ring, 0xff, sizeof vert_ring); } /* HUDRING, as nd_geom_vtx */
     if (!pm_gpu_gv_room(tot)) return 0; /* S4MULTI: every load of the list fits, so no later load fails after a draw */
     if (ND_GEOM() & G_LIGHTING) return 0;
@@ -505,6 +526,7 @@ void nd_geo_units(const uint32_t* u, unsigned n) { /* NATFB: flat geometry units
     if (__builtin_expect(pm_walk_dbg & WD_PH, 0)) pm_gpu_ndt_cls(-1); }
 void nd_geom_vtx(u32 w0, u32 w1, const NdW2* list, uint32_t geom, uint32_t tss) { /* G_VTX: the vertex load (cut from nd_walk.c, GM-2); NC0B: geom and tss of the unit */
     unsigned gv_t0 = gp_on() ? pm_ticks() : 0;
+    nd_vtx_pend_n = 0u; /* ITEMFX1: a load replaces the record of a native draw */
     ctr_live = 0; /* BTLUI3: a load ends the trace of the last one */
     unsigned n = (w0 >> 12) & 0xff;
     unsigned v0n = (w0 >> 1) & 0x7f;

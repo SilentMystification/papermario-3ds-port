@@ -632,6 +632,7 @@ __attribute__((noinline)) void dlc_run_group(const uint32_t* l, const DlcGrp* g,
             const Vtx* src = (const Vtx*)ptr_of(w1);
             if (v0 + n > 64) n = 64 - v0;
             PH_ADD(C_VTXLOAD, n);
+            nd_vtx_pend_n = 0u;
             if (v0 == 0 && tri_since_vtx) memset(vert_live, 0, sizeof vert_live);
             tri_since_vtx = 0;
             int r = pm_gpu_gvtx_load(src, n);
