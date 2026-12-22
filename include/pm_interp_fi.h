@@ -5,7 +5,7 @@ extern void pm_interp_open(unsigned a, unsigned b);
 extern void pm_interp_close(void);
 #define FI_OPEN(n, t) pm_interp_open((unsigned)(n), (unsigned)(t))
 #define FI_CLOSE() pm_interp_close()
-extern unsigned pm_img_key(unsigned call, unsigned w, unsigned h, unsigned fmt, unsigned siz); /* FLKRX8: image draw key without the raster pointer */
+extern unsigned pm_img_key(unsigned call, unsigned w, unsigned h, unsigned fmt, unsigned siz, unsigned raster); /* FLKRX8, FLK9: the image draw key; raster 0 for an owner-keyed image */
 extern void pm_interp_copy(void* dst, const void* src); /* IMOV1: Mtx copy with interp leaf */
 #if !defined(PM_GU_NO_SITE)
 extern unsigned pm_interp_site;

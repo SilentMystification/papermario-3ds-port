@@ -19,6 +19,7 @@ typedef int s32;
 typedef unsigned int u32;
 typedef const void* IMG_PTR;
 unsigned pm_call_key = 0; /* FLKRX7: the call key the draw_image_with_clipping reads at entry */
+unsigned pm_call_owned = 0; /* FLK9: the owner flag draw_image_with_clipping reads at entry */
 #define G_IM_FMT_CI 3
 #define G_IM_SIZ_4b 0
 #define G_IM_SIZ_8b 1

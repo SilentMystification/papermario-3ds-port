@@ -1,4 +1,4 @@
-/* nd_culloff_test.c: host test of the CULL4 debug switch pm_cull_off (pm_options.c). The callers pass the switch to nd_rej_rm, nd_tri_out_view,
+/* nd_culloff_test.c: host test of the CPU cull switch pm_cpu_cull (pm_options.c, FLK9). The callers pass !pm_cpu_cull to nd_rej_rm, nd_tri_out_view,
  * nd_box_out_sw and nd_box_out_view_sw (nd_cullbox.h). Off: the same result as the code without the switch, for every input. On: no triangle is
  * rejected and no box is out, for every input. Recorded input: the box of the shrub group (kview test) and the two views of an L frame. */
 #include <stdio.h>
@@ -32,6 +32,7 @@ int main(void) {
     EQ(nd_rej_rm(0x2f, 0), 0x2f);
     EQ(nd_rej_rm(0x2c, 0), 0x2c);
     EQ(nd_rej_rm(0x2f, 1), 0u);
+    EQ(nd_rej_rm(0x2f, !0 /* pm_cpu_cull at boot 0: the GPU culls, no CPU reject */), 0u);
 
     /* object box: out under L, in under K (the L frame pan) and in both views */
     EQ(nd_box_out_sw(lo, hi, (const float(*)[4])L, 0.f, 0.f, 0), nd_box_out(lo, hi, (const float(*)[4])L, 0.f, 0.f));

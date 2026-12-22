@@ -55,7 +55,7 @@ static int absent(const void* d) { return pm_interp_find(d) != 0; }
 /* FLKRX8: a sub-object of one instance and a scrolled credits line keep their own partner. sub = 1: each part (and each credits line and
  * glyph) opens its own node (FI_OPEN with the part index); sub = 0 is the old pattern (one node, the call site and its occurrence only).
  * Returns the number of wrong pairs. The fixed pattern must give 0; the old pattern must give above 0 (the control). */
-unsigned pm_img_key(unsigned call, unsigned w, unsigned h, unsigned fmt, unsigned siz);
+unsigned pm_img_key(unsigned call, unsigned w, unsigned h, unsigned fmt, unsigned siz, unsigned raster);
 #define SITE_P 0x1011u
 #define SITE_G 0x1012u
 #define NODE_PART 0x70617274u
@@ -180,13 +180,13 @@ static int flkrx8(void) {
     bad += flkrx8_reuse(1);
     bad += flkrx8_nodes();
     /* the image key: the same size and format give the same key (a reloaded raster keeps it), another size or call does not */
-    if (pm_img_key(1, 32, 16, 2, 8) != pm_img_key(1, 32, 16, 2, 8)) bad++;
-    if (pm_img_key(1, 32, 16, 2, 8) == pm_img_key(1, 64, 16, 2, 8)) bad++;
-    if (pm_img_key(1, 32, 16, 2, 8) == pm_img_key(2, 32, 16, 2, 8)) bad++;
+    if (pm_img_key(1, 32, 16, 2, 8, 0) != pm_img_key(1, 32, 16, 2, 8, 0)) bad++;
+    if (pm_img_key(1, 32, 16, 2, 8, 0) == pm_img_key(1, 64, 16, 2, 8, 0)) bad++;
+    if (pm_img_key(1, 32, 16, 2, 8, 0) == pm_img_key(2, 32, 16, 2, 8, 0)) bad++;
     /* FLKRX8b: an owner id (the macro PM_CI_OWNED mixes owner * 2246822519u into the call key): two owners differ, a reload of
      * one owner keeps the key (the raster is not in it). The old key (call ^ raster) changes on a reload: that is the control. */
-    if (pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8) == pm_img_key(1u ^ (8u * 2246822519u), 16, 16, 2, 8)) bad++;
-    if (pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8) != pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8)) bad++;
+    if (pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8, 0) == pm_img_key(1u ^ (8u * 2246822519u), 16, 16, 2, 8, 0)) bad++;
+    if (pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8, 0) != pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8, 0)) bad++;
     int oldkey_reload_changes = (1u ^ 0x1000u) != (1u ^ 0x2000u);
     /* the control: the old pattern (no sub-object node, the raster in the image key) must fail, else the case does not test the fix */
     int control = flkrx8_parts(0) + flkrx8_credits(0) + flkrx8_reuse(0) + oldkey_reload_changes;

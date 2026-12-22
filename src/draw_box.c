@@ -349,6 +349,7 @@ static u16 sBoxStripFrame[2];
 // In vanilla, this results in some data being written to an unused struct field inside gPartnerStatus, which doesn't
 // cause any issues. In shiftable builds, there's no telling where quads might be, so we make some adjustments to
 // prevent the overflow
+unsigned pm_call_owned; /* FLK9: 1 for an owner-keyed image (PM_CI_OWNED, functions.h) */
 unsigned pm_call_key; /* FLKRX7: set by the draw_box, draw_ci_image_with_clipping and draw_image_with_clipping macros (functions.h) */
 
 s32 (draw_box)(s32 flags, WindowStyle windowStyle, s32 posX, s32 posY, s32 posZ, s32 width, s32 height, u8 opacity,
