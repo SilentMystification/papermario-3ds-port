@@ -56,6 +56,9 @@ if [ "$pr" = 1 ]; then
 fi
 [ "$pr" = 0 ] || { echo "merge_row: refused: merge-tree failed: $pc" >&2; exit 2; }
 
+# GATETIME (PIPE12): code=1 when the row changes a file outside docs/ and build3ds/ (the gate time budget counts only code merges).
+# Taken here: the row branch is deleted in step 7.
+gcode=0; git diff --name-only "${base:-$pre}" "$row" 2>/dev/null | grep -q -v -E '^(docs/|build3ds/)' && gcode=1
 # 3. merge in the throwaway worktree of main
 cleanup_gwt; git worktree add -q --detach "$gwt" "$pre" || { echo "merge_row: refused: worktree of main failed" >&2; exit 2; }
 cd "$gwt" || exit 2
@@ -157,7 +160,7 @@ if git branch -d "$row" >/dev/null 2>&1; then bstate=deleted; else bstate=kept; 
 # 8. the margin of the landed main (the parent margin of the next gate; PIPE10 memcheck), then the summary (seconds per stage).
 [ -n "$mc" ] && printf '%s %s\n' "$(git rev-parse HEAD)" "$mc" > "$out/memcheck_main.txt"
 # merge_time_<row>.txt: the stage seconds of the last merged gate (read by `sh 3ds/pm status`)
-printf 'build=%s c0=%s host=%s tests=%s total=%s\n' "$g_build" "$g_c0" "$g_host" "$g_tests" "$(( $(date +%s) - t0 ))" > "$out/merge_time_$row.txt"
+printf 'build=%s c0=%s host=%s tests=%s total=%s code=%s\n' "$g_build" "$g_c0" "$g_host" "$g_tests" "$(( $(date +%s) - t0 ))" "$gcode" > "$out/merge_time_$row.txt"
 echo "merge_row: merged $row as $(git rev-parse --short HEAD) in $(( $(date +%s) - t0 )) s: merge $(( mt - t0 )) s, build $g_build s, c0gate $g_c0 s, host $g_host s, tests $g_tests s"
 echo "merge_row: wt_gc rc $gcrc; branch $row $bstate"
 [ "$kitrc" -eq 0 ] || exit 10

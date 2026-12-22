@@ -95,3 +95,4 @@ after a merge is a hit. Test: `sh 3ds/tests/artcache/run.sh` (run by the pipelin
 | cold build `PM_CACHE=off` | `build.sh` | by design (no cache read) | OPEN |
 | generator docker runs (gfx_tab, pso_tab, shapes, texkey) | `build.sh` `gen_run`, `sh_run`, `tk_run` | yes when hit (gencache); a miss runs once | OPEN |
 | host image build per unit | `nd_host_test.sh` | OPEN (not read in this pass) | OPEN |
+| gate time budget (code merges, `code=1` in merge_time) | `3ds/tests/pipeline/gatetime.sh` on `build3ds/out/merge_time_<row>.txt` | n/a | FAIL when the median gate total of the newest 10 code merges is over 125% of the 10 before, or a stage (build, c0, host, tests) doubles by 10 s or more; SKIP under 10 code rows |
