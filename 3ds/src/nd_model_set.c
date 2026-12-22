@@ -28,7 +28,9 @@ extern int nd_mtx_ist; extern int nd_mdl_cur_slot; int nd_mdl_cur_slot = -1; /* 
 static void nd_culrep_draw(const uint32_t* rec, const NdMCtx* c0, const void* list, int nr, const NdRng* rng, unsigned sf0, unsigned rf0, unsigned rg0, unsigned t0, unsigned t1, unsigned td0, int ip) {
     static CulRepSum sum; static unsigned sum_f = ~0u, serial;
     char lb[256]; const unsigned f = pm_frame_count();
-    if (f % 60u == 0u && f != sum_f) { culrep_box_take(&sum.box_n, &sum.box_culled); if (sum_f != ~0u && culrep_sum_line(lb, sizeof lb, f, &sum)) pm_log_w("%s", lb); memset(&sum, 0, sizeof sum); sum_f = f; }
+    if (f % 60u == 0u && f != sum_f) { culrep_box_take(&sum.box_n, &sum.box_culled); { /* CULL9: the raw batch refusals of the window (deltas of the cumulative nraw_why 1 and 2) */
+        extern void pm_gpu_nraw_why(unsigned* o); unsigned nw[10]; static unsigned nw0[10];
+        pm_gpu_nraw_why(nw); sum.raw_a = nw[1] - nw0[1]; sum.raw_z = nw[2] - nw0[2]; nw0[1] = nw[1]; nw0[2] = nw[2]; } if (sum_f != ~0u && culrep_sum_line(lb, sizeof lb, f, &sum)) pm_log_w("%s", lb); memset(&sum, 0, sizeof sum); sum_f = f; }
     CulRepModel m; memset(&m, 0, sizeof m);
     m.serial = ++serial; m.id = (uint32_t)(uintptr_t)rec; m.grp = nr > 0 ? (unsigned)nr : 0u;
     m.listed = culrep_raw_tris((const uint32_t*)list);
