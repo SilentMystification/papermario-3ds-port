@@ -364,6 +364,46 @@ printf '#define PM_GIT_HASH "%s"\n' "$(git rev-parse --short "$REV")" >> "$PMB_T
 cmp -s "$PMB_TMP" 3ds/include/pm_build.h && rm -f "$PMB_TMP" || mv -f "$PMB_TMP" 3ds/include/pm_build.h
 rm -f $KEY_FILE $OUT/build_out.sha1 # written only after a successful build
 
+# PIPE9: the artifact store (3ds/tools/artifact_cache.sh). The key: the tree of the built commit, the build key (all code, asset,
+# shape and image ids), the build number with its lane suffix, the commit id, the flags of the output and the disc art ids.
+# A hit copies the stored outputs (no slot, no docker) and ends the build. Cold (PM_CACHE=off), PM_BUILD_REV and key-only never use it.
+AC_ON=0; [ "$CACHE" = on ] && [ -z "$PM_BUILD_REV" ] && [ -z "$PM_KEY_ONLY" ] && [ -n "$KEY" ] && AC_ON=1
+keep_build_elf() { # HW5: the ELF of each build under its build number (crash dumps: 3ds/tools/decode_dump.py). CLEANB: the newest 3 pairs stay.
+    if [ -f $OUT/pm_3ds.elf ]; then
+        mkdir -p 3ds/logs/builds
+        cp -f $OUT/pm_3ds.elf "3ds/logs/builds/pm_3ds_$BN.elf"
+        cp -f $OUT/pm_3ds.map "3ds/logs/builds/pm_3ds_$BN.map" 2>/dev/null || true
+        ls -t 3ds/logs/builds/pm_3ds_*.elf 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old" "${old%.elf}.map"; done
+        ls -t 3ds/logs/builds/pm_3ds_*.map 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
+    fi
+}
+if [ "$AC_ON" = 1 ]; then
+    . 3ds/tools/artifact_cache.sh
+    AC_TREE=$(git rev-parse "$REV^{tree}")
+    AC_TEXT="build $KEY
+bn $BN
+git $(git rev-parse --short "$REV")
+lane ${PM_LANE:-}
+devkit $PM_DEVKIT_V
+fncov $FNV
+fprof $FPV
+region $PM_REGION_KEY
+header $PM_HEADER
+noasset ${PM_NOASSET:-0}
+disc $(cat $OUT/disc_art/* 2>/dev/null | sha1sum | cut -c1-40)"
+    AC_KEY=$(ac_key "$AC_TREE" "$AC_TEXT")
+    if ac_lookup "$MAIN_ROOT" "$AC_KEY" "$OUT"; then
+        echo "build: cached $AC_TREE (key $(echo "$AC_KEY" | cut -c1-12))" >&2
+        sha1sum < $OUT/pm_3ds.3dsx | cut -c1-40 > $OUT/build_out.sha1; echo "$KEY" > $KEY_FILE
+        echo "$BN $(date +%Y%m%d_%H%M%S)" > $OUT/build_time.txt
+        keep_build_elf; publish_3dsx
+        if [ -s $OUT/memcheck_line.txt ]; then cat $OUT/memcheck_line.txt; else memcheck_line; fi
+        [ "$FNV" = OFF ] && [ "$FPV" = OFF ] && hotset_line
+        exit 0
+    fi
+    echo "build: no artifact for tree $AC_TREE, building" >&2
+fi
+
 slot_need
 # The workspace of the slot (cold: its own new volumes). The slot manifest (path, content id) and its id live in the main
 # folder; the source volume holds the id of its last finished sync in /src/.pm_manifest_id ("dirty" during a sync).
@@ -525,16 +565,11 @@ if [ "$rc" -ne 0 ]; then echo "BUILD FAILED exit $rc (container $NAME; stage tim
 TB=$(date +%s)
 if [ -z "$PM_BUILD_REV" ]; then sha1sum < $OUT/pm_3ds.3dsx | cut -c1-40 > $OUT/build_out.sha1; echo "$KEY" > $KEY_FILE; fi
 echo "$BN $(date +%Y%m%d_%H%M%S)" > $OUT/build_time.txt # PIPE3B: the time tag of a build, written after the link and in no key
-# HW5: keep the ELF of each build under its build number (crash dumps: 3ds/tools/decode_dump.py). CLEANB: the newest 3 pairs stay.
-if [ -f $OUT/pm_3ds.elf ]; then
-    mkdir -p 3ds/logs/builds
-    cp -f $OUT/pm_3ds.elf "3ds/logs/builds/pm_3ds_$BN.elf"
-    cp -f $OUT/pm_3ds.map "3ds/logs/builds/pm_3ds_$BN.map" 2>/dev/null || true
-    ls -t 3ds/logs/builds/pm_3ds_*.elf 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old" "${old%.elf}.map"; done
-    ls -t 3ds/logs/builds/pm_3ds_*.map 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
-fi
+keep_build_elf
 publish_3dsx
 ciaver
 memcheck_line
+# PIPE9: the store after ciaver and memcheck (the stored CIA and memcheck line are the ones a hit copies)
+[ "$AC_ON" = 1 ] && { ac_store "$MAIN_ROOT" "$AC_KEY" "$OUT" pm_3ds.3dsx pm_3ds.elf pm_3ds.map pm_3ds.smdh "$CIA_NAME" memcheck_line.txt build_out.sha1 build_key.txt build_time.txt >&2 || echo "artifact store failed (the build is not affected)" >&2; }
 [ "$FNV" = OFF ] && [ "$FPV" = OFF ] && hotset_line
 stage tail

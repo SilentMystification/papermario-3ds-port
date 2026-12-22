@@ -13,7 +13,7 @@ trap 'rm -rf "$T"' EXIT
 fail=0
 bad() { echo "pmdoc FAIL: $1"; fail=1; }
 
-for c in "" build test gate audit status; do
+for c in "" build test gate audit status push-build; do
     if [ -z "$c" ]; then sh 3ds/pm --help > $T/h_top.txt 2>&1 || { bad "sh 3ds/pm --help exits non-zero"; }
     else sh 3ds/pm "$c" --help > $T/h_$c.txt 2>&1 || bad "sh 3ds/pm $c --help exits non-zero"; fi
 done
