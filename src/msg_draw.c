@@ -696,7 +696,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                         msg_drawState->clipY[0] = frameY + 2;
                         msg_drawState->clipX[1] = frameX + frameSizeX - 2;
                         msg_drawState->clipY[1] = frameY + frameSizeY - 2;
-                        msg_draw_frame_keyed(0x80000000u, frameX, frameY, frameSizeX, frameSizeY, MSG_STYLE_CHOICE, msg_drawState->framePalette, frameFading, frameAlpha,
+                        msg_draw_frame_keyed(printer->serial * 4096u + 0x10000000u, frameX, frameY, frameSizeX, frameSizeY, MSG_STYLE_CHOICE, msg_drawState->framePalette, frameFading, frameAlpha,
                                        frameAlpha);
                         msg_reset_gfx_state();
                         spAE = frameAlpha & 0xFF;
@@ -743,7 +743,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                             }
                         }
 
-                        msg_draw_frame_keyed(printer->serial, printer->windowBasePos.x, printer->windowBasePos.y, printer->windowSize.x, printer->windowSize.y, MSG_STYLE_INSPECT,
+                        msg_draw_frame_keyed(printer->serial * 4096u, printer->windowBasePos.x, printer->windowBasePos.y, printer->windowSize.x, printer->windowSize.y, MSG_STYLE_INSPECT,
                                        msg_drawState->framePalette, fading, phi_s0_5, phi_s0_5);
                         msg_reset_gfx_state();
                         spAE = phi_s0_5 & 0xFF;
@@ -851,7 +851,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                             }
                             phi_s2_4 = 1;
                         }
-                        msg_draw_frame_keyed(0xC0000000u, 40, 28, 240, 58, MSG_STYLE_INSPECT, msg_drawState->framePalette, phi_s2_4, phi_s3_2, phi_s3_2);
+                        msg_draw_frame_keyed(printer->serial * 4096u + 0x20000000u, 40, 28, 240, 58, MSG_STYLE_INSPECT, msg_drawState->framePalette, phi_s2_4, phi_s3_2, phi_s3_2);
                         PM_CI_OWNED(printer->serial, printer->letterBackgroundImg, 150, 105, G_IM_FMT_CI, G_IM_SIZ_4b,
                                                     printer->letterBackgroundPal, 85, 97, 10, 10, 300, 220, phi_s3_2);
                         PM_CI_OWNED(printer->serial, printer->letterContentImg, 70, 95, G_IM_FMT_CI, G_IM_SIZ_8b,
@@ -2145,6 +2145,11 @@ static void msg_draw_frame_keyed(u32 key, s32 posX, s32 posY, s32 sizeX, s32 siz
 
 void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha) {
     msg_draw_frame_keyed(0xA0000000u, posX, posY, sizeX, sizeY, style, palette, fading, bgAlpha, frameAlpha);
+}
+
+/* FLK9C: a frame with the caller's own key (one fixed key per call site, not the shared 0xA0000000 of msg_draw_frame). */
+void msg_draw_frame_at(u32 key, s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha) {
+    msg_draw_frame_keyed(key, posX, posY, sizeX, sizeY, style, palette, fading, bgAlpha, frameAlpha);
 }
 
 static void msg_draw_frame_keyed(u32 key, s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha) {
