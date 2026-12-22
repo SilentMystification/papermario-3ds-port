@@ -59,3 +59,4 @@ extern NpcGroupList N(DefaultNPCs);
 
 API_CALLABLE(N(func_80241C9C_8EDABC));
 void msg_draw_frame(s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha);
+void msg_draw_frame_at(u32 key, s32 posX, s32 posY, s32 sizeX, s32 sizeY, s32 style, s32 palette, s32 fading, s32 bgAlpha, s32 frameAlpha);

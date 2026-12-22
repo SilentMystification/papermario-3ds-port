@@ -49,7 +49,7 @@ void N(draw_record_display)(RecordDisplayData* data, s32 alpha) {
         nd_draw_list(NDN(N(Gfx_RecordDisplay_Init)), ND_SELF);
         nd_val_prim(0, 0, 16, 120, 24, alpha * 0.65);
         nd_rect_fill(RECORD_BOX_POSX + 3, 53, RECORD_BOX_POSX + RECORD_BOX_WIDTH - 3, 129);
-        msg_draw_frame(RECORD_BOX_POSX, 50, RECORD_BOX_WIDTH, 82, MSG_STYLE_INSPECT, 0, 1, (s32)(alpha * 0.55), alpha); // cast needed if signature isn't present
+        msg_draw_frame_at(0x40000000u, RECORD_BOX_POSX, 50, RECORD_BOX_WIDTH, 82, MSG_STYLE_INSPECT, 0, 1, (s32)(alpha * 0.55), alpha); // cast needed if signature isn't present
         if (data->gameType == MINIGAME_TYPE_JUMP) {
             s32 posX = NUMBER_X_OFFSET(var_fp);  //! required to match
 
