@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_radial_shimmer_376, 0xfc1092a0, 0x230d24ff, 0x1e182cf0, 0x0c184340, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -350,6 +351,7 @@ void radial_shimmer_appendGfx(void* effect) {
     nd_draw_list(dlist1, ND_SELF);
 
     for (i = 0; i < effectTemp->numParts; i++, data++) {
+        FI_OPEN("radial_shimmer_loop_352", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         nd_val_prim(0, 0, data->unk_68, data->unk_69, data->unk_6A, alpha);
 
         switch (temp_s5) {
@@ -380,6 +382,7 @@ void radial_shimmer_appendGfx(void* effect) {
         nd_val_tile_size(0, temp_f0, temp_f2, temp_f0 + other * 4, temp_f2 + var_a3 * 4);
         nd_val_tile_size(G_TX_MIRROR, temp_f4, temp_f6, temp_f4 + other * 4, temp_f6 + var_a3 * 4);
         nd_draw_list(dlist2, pe_radial_shimmer_376);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

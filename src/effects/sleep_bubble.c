@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -163,11 +164,13 @@ void sleep_bubble_appendGfx(void* effect) {
     nd_mesh_vtx(&D_09000180_35D690[0], 1, 1);
 
     for (i = 0; i < ARRAY_COUNT(data->points); i++) {
+        FI_OPEN("sleep_bubble_loop_165", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(sp18, data->points[i].x, data->points[i].y, 0.0f);
         guMtxF2L(sp18, &gDisplayContext->matrixStack[gMatrixListPos]);
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_mesh_vtx(&D_09000180_35D690[i + 2], 1, i + 2);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);
@@ -177,14 +180,18 @@ void sleep_bubble_appendGfx(void* effect) {
         nd_mesh_tri1(21, 2, 1, 0);
 
         for (i = 0; i < ARRAY_COUNT(data->points) - 1; i++) {
+            FI_OPEN("sleep_bubble_loop_179", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             nd_mesh_tri1(i + 2, i + 3, 1, 0);
+            FI_CLOSE();
         }
     } else {
         nd_mesh_tri1(0, 1, 2, 0);
         nd_mesh_tri1(0, 21, 1, 0);
 
         for (i = 0; i < ARRAY_COUNT(data->points) - 1; i++) {
+            FI_OPEN("sleep_bubble_loop_186", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             nd_mesh_tri1(i + 2, i + 3, 1, 0);
+            FI_CLOSE();
         }
     }
 }

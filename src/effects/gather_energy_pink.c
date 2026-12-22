@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_gather_energy_pink_224_k0, 0xfcf09a61, 0x501374ff, 0x1e182cf0, 0x0c184340, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -205,6 +206,7 @@ void gather_energy_pink_appendGfx(void* effect) {
     alpha = part->unk_24;
 
     for (i = 0; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("gather_energy_pink_loop_207", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 tempX;
         s32 tempY;
         s32 tempX2;
@@ -227,6 +229,7 @@ void gather_energy_pink_appendGfx(void* effect) {
             case 0: nd_draw_list(dlist2, pe_gather_energy_pink_224_k0); break;
             default: nd_draw_list(dlist2, pe_gather_energy_pink_224_k1); break;
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

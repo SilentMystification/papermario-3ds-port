@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_damage_indicator_273, 0xfc6232c4, 0xff65feff, 0x1e082cf0, 0x00553048, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0);
@@ -232,6 +233,7 @@ void damage_indicator_render_impl(EffectInstance* effect) {
     }
 
     for(i = 1; i < effect->numParts; i++, part--) {
+        FI_OPEN("damage_indicator_loop_234", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 rIdx = ((i + spA0) % 12) * 3;
 
         nd_val_prim(0, 0, D_E003CCF8[rIdx], D_E003CCF8[rIdx + 1], D_E003CCF8[rIdx + 2], part->alpha);
@@ -295,6 +297,7 @@ void damage_indicator_render_impl(EffectInstance* effect) {
         }
 
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

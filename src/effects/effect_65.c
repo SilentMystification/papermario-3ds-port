@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -386,8 +387,10 @@ void effect_65_appendGfx(void* effect) {
 
         // gSPBranchList jumps to here (after the vertex array)
         for (i = firstPointIdx; i < MAX_POINTS - 1; i++) {
+            FI_OPEN("effect_65_loop_388", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             nd_mesh_vtx(&vtxBuffer[i * 2], 4, 0);
             nd_mesh_tri2(0, 2, 1, 0, 1, 2, 3, 0);
+            FI_CLOSE();
         }
     }
 

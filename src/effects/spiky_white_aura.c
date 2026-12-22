@@ -193,6 +193,7 @@ void spiky_white_aura_appendGfx(void* effect) {
     nd_val_prim(0, 0, 255, 255, 255, part->unk_24);
 
     for (i = 0; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("spiky_white_aura_loop_195", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(sp18, part->unk_04, part->unk_08, part->unk_0C);
         guRotateF(sp58, -gCameras[gCurrentCameraID].curYaw, 0.0f, 1.0f, 0.0f);
         guMtxCatF(sp58, sp18, sp18);
@@ -205,5 +206,6 @@ void spiky_white_aura_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(NDN(D_090004E8_34EC58), pe_spiky_white_aura_202);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 }

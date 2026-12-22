@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_bombette_breaking_235, 0xfcffffff, 0xfffe793c, 0x1e082c00, 0x00552048, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0);
 ND_PSO_DESC(pe_bombette_breaking_249, 0xfc262ac0, 0x130cf4ff, 0x1e183c00, 0x0c184b50, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -230,12 +231,14 @@ void bombette_breaking_appendGfx(void* effect) {
 
     data++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("bombette_breaking_loop_232", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guPositionF(sp20, timeLeft + (130 * i), timeLeft - (40 * i), timeLeft + (80 * i), unk_40,
                          data->unk_14.x, data->unk_14.y, data->unk_14.z);
         guMtxF2L(sp20, &gDisplayContext->matrixStack[gMatrixListPos]);
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(D_E0084E1C[type], pe_bombette_breaking_235);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_draw_list(sp64, ND_SELF);
@@ -243,6 +246,7 @@ void bombette_breaking_appendGfx(void* effect) {
     data = ((EffectInstance*)effect)->data.bombetteBreaking;
     data++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("bombette_breaking_loop_245", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         nd_val_prim(0, 0, 255, 255, 255, (data->alpha * mainAlpha) / 255);
         guPositionF(sp20, 0.0f, -gCameras[gCurrentCameraID].curYaw, 0.0f, unk_38,
                          data->center.x, data->center.y, data->center.z);
@@ -250,6 +254,7 @@ void bombette_breaking_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(sp60, pe_bombette_breaking_249);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

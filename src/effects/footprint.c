@@ -84,6 +84,7 @@ void footprint_update(EffectInstance* effect) {
     s32 i;
 
     for (i = 0; i < effect->numParts; i++, part++) {
+        FI_OPEN("footprint_loop_86", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         if (part->alive) {
             part->lifetime--;
             if (part->lifetime <= 0) {
@@ -94,6 +95,7 @@ void footprint_update(EffectInstance* effect) {
                 part->alpha -= 2;
             }
         }
+        FI_CLOSE();
     }
 
     if (!cond) {

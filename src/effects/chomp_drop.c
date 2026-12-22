@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_chomp_drop_163, 0xfcffb3ff, 0xff65feff, 0x1e082c00, 0x00504b50, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -201,8 +202,10 @@ void chomp_drop_appendGfx(void* effect) {
         nd_mesh_vtx(vtxTemp, 32, 0);
 
         for (i = 0; i < 15; i++) {
+            FI_OPEN("chomp_drop_loop_203", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             s32 i2 = i * 2;
             nd_mesh_tri2(i2, i2 + 2, i2 + 1, i2, i2 + 1, i2 + 2, i2 + 3, i2);
+            FI_CLOSE();
             };
     }
 

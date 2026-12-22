@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -150,6 +151,7 @@ void fright_jar_appendGfx(void* effect) {
     nd_val_env(0, 0, 0, alpha);
 
     for (i = 0; i < 10; i++) {
+        FI_OPEN("fright_jar_loop_152", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 temp1;
         f32 temp2;
         f32 temp3;
@@ -214,6 +216,7 @@ void fright_jar_appendGfx(void* effect) {
                 break;
         }
 
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

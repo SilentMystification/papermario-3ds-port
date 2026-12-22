@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_quizmo_audience_209, 0xfc119623, 0xff2fffff, 0x1e082cf0, 0x00553078, 0x00200405, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -203,12 +204,14 @@ void quizmo_audience_appendGfx(void* effect) {
     nd_draw_list(NDN(D_09003110_3AA8B0), ND_SELF);
 
     for (i = 0; i < MAX_QUIZMO_AUDIENCE; i++) {
+        FI_OPEN("quizmo_audience_loop_205", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(sp18, data->compX[i], data->compY[i], 0.0f);
         guMtxF2L(sp18, &gDisplayContext->matrixStack[gMatrixListPos]);
 
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(quizmo_audience_renderAudienceMember[i], pe_quizmo_audience_209);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

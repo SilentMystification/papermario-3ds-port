@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_walking_dust_163, 0xfcffabff, 0xff0d92ff, 0x1e182cf0, 0x0c184b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0);
@@ -156,6 +157,7 @@ void walking_dust_appendGfx(void* effect) {
     }
 
     for (i = 0; i < effectTemp->numParts; i++, data++) {
+        FI_OPEN("walking_dust_loop_158", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(sp18, data->unk_08, data->unk_0C, data->unk_10);
         guRotateF(sp58, -gCameras[gCurrentCameraID].curYaw, 0.0f, 1.0f, 0.0f);
         guMtxCatF(sp58, sp18, sp18);
@@ -163,5 +165,6 @@ void walking_dust_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
         nd_draw_list(dlist2, pe_walking_dust_163);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 }

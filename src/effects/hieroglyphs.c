@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -131,6 +132,7 @@ static void hieroglyphs_body(s32 lifeTime) {
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
 
     for (i = 0; i < 16; i++) {
+        FI_OPEN("hieroglyphs_loop_133", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         f32 angle = i * 48 + lifeTime * 8;
 
         guPositionF(sp20, 0.0f, sin_deg(angle) * 30.0f, 6.0f, (f32) i * 0.01 + 1.0, 8.0f, 0.0f, 0.0f);
@@ -138,11 +140,14 @@ static void hieroglyphs_body(s32 lifeTime) {
 
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_NOPUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_mesh_vtx(&D_090010A8_3DDDF8[i * 2], 2, i * 2);
+        FI_CLOSE();
     }
 
     for (i = 0; i < 15; i++) {
+        FI_OPEN("hieroglyphs_loop_143", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 i2 = i * 2;
         nd_mesh_tri2(i2, i2 + 2, i2 + 1, i2, i2 + 1, i2 + 2, i2 + 3, i2);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);
@@ -170,6 +175,7 @@ void hieroglyphs_appendGfx(void* effect) {
     nd_val_env(data->unk_28, data->unk_2C, data->unk_30, data->unk_34);
     nd_draw_list(D_E00E29F0[0], ND_SELF);
     for (i = 0; i < 2; i++) {
+        FI_OPEN("hieroglyphs_loop_172", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 idx = (lifeTime + i * 4) % 17;
 
         guPositionF(sp20, 0.0f, 0.0f, -0x11A + i * 0x24, 1.0f, 0.0f, 0.0f, 0.0f);
@@ -180,6 +186,7 @@ void hieroglyphs_appendGfx(void* effect) {
         nd_val_env(255, 255, 255, 0);
         hieroglyphs_body(lifeTime);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

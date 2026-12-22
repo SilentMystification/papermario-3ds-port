@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_emote_308, 0xfcffffff, 0xfffdf2f9, 0x1e082cf0, 0x00504b50, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0);
@@ -128,6 +129,7 @@ void emote_main(s32 arg0, Npc* arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32
         s32 i;
 
         for (i = 0; i < numParts; i++, data++) {
+            FI_OPEN("emote_loop_130", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             data->unk_10 = arg2;
             data->unk_14 = arg3;
             data->unk_18 = arg4;
@@ -135,6 +137,7 @@ void emote_main(s32 arg0, Npc* arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32
             data->unk_20 = arg5;
             data->unk_3C = arg1;
             func_E0020000(data, i);
+            FI_CLOSE();
         }
     } else {
         data->unk_10 = arg2;
@@ -184,7 +187,9 @@ void emote_update(EffectInstance* effect) {
             s32 i;
 
             for (i = 0; i < effect->numParts; i++, part++) {
+                FI_OPEN("emote_loop_186", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
                 func_E0020000(part, i);
+                FI_CLOSE();
             }
         } else {
             func_E0020000(part, 1);
@@ -243,6 +248,7 @@ void emote_appendGfx(void* effect) {
     } else {
         if (part->unk_38 == 0) {
             for (i = 0; i < 3; i++, part++) {
+                FI_OPEN("emote_loop_245", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
                 guTranslateF(sp18, part->unk_04, part->unk_08, part->unk_0C);
                 guRotateF(sp58, -gCameras[gCurrentCameraID].curYaw, 0.0f, 1.0f, 0.0f);
                 guMtxCatF(sp58, sp18, sp18);
@@ -256,6 +262,7 @@ void emote_appendGfx(void* effect) {
                 nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
                 nd_draw_list(NDN(D_09002578_3371E8), ND_SELF);
                 nd_xf_pop(G_MTX_MODELVIEW);
+                FI_CLOSE();
             }
         }
 

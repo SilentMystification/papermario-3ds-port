@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_debuff_168, 0xfc55b2ab, 0x3365feff, 0x1e082cf0, 0x00504b50, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0);
@@ -158,6 +159,7 @@ void debuff_appendGfx(void* effect) {
 
     data++;
     for (i = 1; i < eff->numParts; i++, data++) {
+        FI_OPEN("debuff_loop_160", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(mtxTranslate, data->pos.x, data->pos.y, data->pos.z);
         guRotateF(mtxRotate, data->rotZ, 0.0f, 0.0f, 1.0f);
         guMtxCatF(mtxRotate, mtxTranslate, mtxTranslate);
@@ -168,6 +170,7 @@ void debuff_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(dlist, pe_debuff_168);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

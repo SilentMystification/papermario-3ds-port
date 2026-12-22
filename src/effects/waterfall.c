@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -177,8 +178,10 @@ void waterfall_appendGfx(void* effect) {
     nd_mesh_vtx(savedGfxPos, i * 2, 0);
 
     for (i = 0; i < savedIdx - 1; i++) {
+        FI_OPEN("waterfall_loop_179", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 i2 = i * 2;
         nd_mesh_tri2(i2, i2 + 2, i2 + 1, i2, i2 + 1, i2 + 2, i2 + 3, i2);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

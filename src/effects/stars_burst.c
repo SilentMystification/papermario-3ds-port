@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_stars_burst_167, 0xfcffb3ff, 0xff65feff, 0x1e082cf0, 0x00504340, 0x00000005, 0x00000000, 0xffffff00, 0x0000005c, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -151,6 +152,7 @@ void stars_burst_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("stars_burst_loop_153", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 rIdx = baseIdx + i * 3;
         s32 gIdx = baseIdx + 1 + i * 3;
         s32 bIdx = baseIdx + 2 + i * 3;
@@ -167,5 +169,6 @@ void stars_burst_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(dlist, pe_stars_burst_167);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 }

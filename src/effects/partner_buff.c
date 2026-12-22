@@ -221,6 +221,7 @@ void func_E011A700(EffectInstance* effect) {
 
         numShown = 0;
         for (i = 0; i < ARRAY_COUNT(data->unk_0C); i++) {
+            FI_OPEN("partner_buff_loop_223", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             BuffData* buffData = &data->unk_0C[i];
 
             alpha = buffData->alpha;
@@ -230,6 +231,7 @@ void func_E011A700(EffectInstance* effect) {
                 func_E011A48C(20 + numShown * 32, 50, i, 1024.0f);
                 numShown++;
             }
+            FI_CLOSE();
         }
 
         nd_tex_on(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);

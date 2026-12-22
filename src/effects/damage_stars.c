@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_damage_stars_269, 0xfcffb3ff, 0xff65feff, 0x1e082cf0, 0x00504340, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -100,6 +101,7 @@ void damage_stars_main(s32 type, f32 x, f32 y, f32 z, f32 rotAxisX, f32 rotAxisY
         ASSERT(effect->data.damageStars != nullptr);
 
         for (i = 0; i < number; i++, part++) {
+            FI_OPEN("damage_stars_loop_102", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             part->type = type;
             part->pos.x = x;
             part->pos.y = y;
@@ -160,6 +162,7 @@ void damage_stars_main(s32 type, f32 x, f32 y, f32 z, f32 rotAxisX, f32 rotAxisY
             part->rollAngle = 0;
             part->lifetime = 0;
             part->alpha = 255;
+            FI_CLOSE();
         }
 
         D_E0030EB4 += 15.0f;
@@ -251,6 +254,7 @@ void damage_stars_appendGfx(void* effect) {
     baseIdx %= 36;
 
     for (i = 0; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("damage_stars_loop_253", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 rIdx = baseIdx + i * 3;
         s32 gIdx = baseIdx + 1 + i * 3;
         s32 bIdx = baseIdx + 2 + i * 3;
@@ -270,5 +274,6 @@ void damage_stars_appendGfx(void* effect) {
         nd_draw_list(NDN(D_090005E0_343620), pe_damage_stars_269);
         nd_xf_pop(G_MTX_MODELVIEW);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 }

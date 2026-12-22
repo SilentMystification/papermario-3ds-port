@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_confetti_310_k0, 0xfc11b223, 0xf566ffff, 0x1e082cf0, 0x00504340, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -286,6 +287,7 @@ void confetti_appendGfx(void* effect) {
 
     part++;
     for (i = 0; i < unk_2C; i++, part++) {
+        FI_OPEN("confetti_loop_288", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         color = &D_E0088CDC[i % 12];
 
         if (part->unk_30 <= 0) {
@@ -316,6 +318,7 @@ void confetti_appendGfx(void* effect) {
             }
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_sub_close(&sub);

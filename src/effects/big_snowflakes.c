@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_big_snowflakes_145, 0xfcff97ff, 0xff2f7fbf, 0x1e082cf0, 0x00504b50, 0x00000005, 0x00000000, 0x00000000, 0x0000005c, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -129,6 +130,7 @@ void big_snowflakes_appendGfx(void* effect) {
 
     data++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("big_snowflakes_loop_131", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         NdLst dlist2 = D_E0060730[i & 1]; // should be able to be i % 2 (ARRAY_COUNT(D_E0060730))
 
         guTranslateF(sp58, data->unk_04, data->unk_08, data->unk_0C);
@@ -145,5 +147,6 @@ void big_snowflakes_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(dlist2, pe_big_snowflakes_145);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 }

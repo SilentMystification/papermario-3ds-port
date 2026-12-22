@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nu/nusys.h"
 #include "nd_gtab.h"
@@ -253,13 +254,19 @@ void underwater_appendGfx(void* effect) {
 
     // cells: a load holds the 20 + k contiguous grid vertices of a row pair (k cells, k <= 12); one triangle op per cell
     for (b = 0; b < TIDAL_ROWS - 1; b++) {
+        FI_OPEN("underwater_loop_255", b); /* FLKRX8b: the loop index is the sub-object key of the draws */
         for (c = 0; c < TIDAL_COLS - 1; c += 12) {
+            FI_OPEN("underwater_loop_256", c); /* FLKRX8b: the loop index is the sub-object key of the draws */
             k = (TIDAL_COLS - 1 - c) < 12 ? (TIDAL_COLS - 1 - c) : 12;
             nd_mesh_vtx(&sTidalGrid[b * TIDAL_COLS + c], k + 20, 0);
             for (i = 0; i < k; i++) {
+                FI_OPEN("underwater_loop_259", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
                 nd_mesh_tri2(i, 20 + i, i + 1, 0, i, 19 + i, 20 + i, 0);
+                FI_CLOSE();
             }
+            FI_CLOSE();
         }
+        FI_CLOSE();
     }
 
     nd_mark(G_PM_ND_GRABHOLD, 0);

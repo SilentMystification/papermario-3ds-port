@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_recover_223_k0, 0xfc127e24, 0xfffff3f9, 0x1e082cf0, 0x00551208, 0x00000000, 0x00000000, 0x00000000, 0x0000007f, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0);
@@ -202,6 +203,7 @@ void func_E0080448(EffectInstance* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("recover_loop_204", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         if (part->unk_34 <= 0) {
             nd_val_prim(0, 0, 0, 0, 0, part->alpha);
 
@@ -261,6 +263,7 @@ void func_E0080448(EffectInstance* effect) {
 
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);
