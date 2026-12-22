@@ -53,8 +53,7 @@ def serve(listener, blob):
             n = ODD_CHUNKS[i % len(ODD_CHUNKS)]
             conn.sendall(blob[pos:pos + n])
             pos += n
-            i += 1
-            time.sleep(0.002)
+            i += 1 # no pacing: the reader takes whatever arrives, and the odd chunk sizes still split the frames
     except OSError:
         pass
     finally:
@@ -98,11 +97,12 @@ def check_timeout(out_dir):
     listener.listen(1)
     port = listener.getsockname()[1]
     accepted = []
+    done = threading.Event()
 
     def silent():
         conn, _ = listener.accept()
         accepted.append(conn)
-        time.sleep(3)
+        done.wait(10) # holds the connection open until the client has timed out (an event, not a 3 s sleep)
 
     t = threading.Thread(target=silent, daemon=True)
     t.start()
@@ -117,6 +117,7 @@ def check_timeout(out_dir):
         else:
             raise AssertionError("expected timeout")
     finally:
+        done.set()
         client.close()
         listener.close()
         t.join(timeout=10)
@@ -178,7 +179,7 @@ def check_retry(out_dir):
     assert buf.getvalue().startswith("[logrecv] refused on 127.0.0.1:%d: nothing listens" % port), buf.getvalue()
 
     def late():
-        time.sleep(1.5)
+        time.sleep(0.1) # the server starts after the first refused connect (real time: the retry must see a refused first try)
         ls = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         ls.bind(("127.0.0.1", port))
@@ -189,7 +190,7 @@ def check_retry(out_dir):
             ls.close()
     t = threading.Thread(target=late, daemon=True)
     t.start()
-    rc = pm_logrecv.main(["--ip", "127.0.0.1", "--port", str(port), "--out", out_dir, "--label", "R1", "--retry", "8", "--timeout", "20"])
+    rc = pm_logrecv.main(["--ip", "127.0.0.1", "--port", str(port), "--out", out_dir, "--label", "R1", "--retry", "8", "--retry-step", "0.05", "--timeout", "20"])
     t.join(timeout=20)
     assert rc == 0, rc
     assert read_file(os.path.join(out_dir, "hw_R1_log.txt")) == LOG_PAYLOAD

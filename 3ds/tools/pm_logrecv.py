@@ -149,7 +149,8 @@ def main(argv=None):
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--out", default="build3ds")
     ap.add_argument("--port", type=int, default=PORT)  # CAPTOOL: the tests use a local port
-    ap.add_argument("--retry", type=float, default=0.0, help="retry the connect for this many seconds, 1 s apart")
+    ap.add_argument("--retry", type=float, default=0.0, help="retry the connect for this many seconds, --retry-step apart")
+    ap.add_argument("--retry-step", type=float, default=1.0, help="seconds between connect retries (the host test uses 0.05)")
     args = ap.parse_args(argv)
 
     end = time.monotonic() + args.retry
@@ -162,7 +163,7 @@ def main(argv=None):
             if time.monotonic() >= end:
                 print(connect_diag(args.ip, args.port, cls), flush=True)
                 return 1
-            time.sleep(1)
+            time.sleep(args.retry_step)
     got = []
     try:
         sock.sendall(b"sendlog\n")
