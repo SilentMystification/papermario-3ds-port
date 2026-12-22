@@ -12,6 +12,7 @@ commands:
   gate     merge a row into main through its gate (3ds/tools/merge_row.sh)
   audit    the daily audit of main (3ds/tools/pm.d/audit.sh)
   status   one screen: main, dirty files, jobs, last gate stages, last audit, cache
+  push-build  the console build of main (no lane): a stored tree is a hit, binchk of the ELF
 exit codes:
   0   ok
   1   test failed (nd_host_test.sh)
@@ -79,6 +80,17 @@ cat <<'EOF'
 usage: sh 3ds/pm status
   one screen: main commit, dirty files, running jobs, last gate stage seconds, last audit line, cache state.
 example: sh 3ds/pm status
+EOF
+}
+
+push_build_help() {
+cat <<'EOF'
+usage: sh 3ds/pm push-build
+  the console build of main: 3ds/build.sh with no lane, so the build number has no lane suffix and the output
+  folder is build3ds/. The artifact store (3ds/tools/artifact_cache.sh) answers a tree that was built before
+  (the merge gate stores its build): no compile. Then binchk of build3ds/pm_3ds.elf against docs/handoff/push_strings.txt.
+  Prints the CIA path, the sha1 of the 3dsx and binchk ok (or the binchk output and its exit code).
+example: sh 3ds/pm push-build
 EOF
 }
 
@@ -151,9 +163,27 @@ cmd_status() {
     echo "cache: host ${hs:-none}; gate $([ -f "$out/gate_nocache" ] && echo 'off (audit FAIL)' || echo on)"
 }
 
+cmd_push_build() {
+    case "${1:-}" in
+        -h|--help) push_build_help; exit 0 ;;
+        "") ;;
+        *) bad_arg "$1" ;;
+    esac
+    unset PM_LANE; export PM_ROW=${PM_ROW:-main}
+    sh 3ds/build.sh || exit $?
+    h=$(sha1sum < build3ds/pm_3ds.3dsx | cut -c1-40)
+    case "${PM_HEADER:-n3ds}" in o3ds) cia=build3ds/pm_3ds_o3ds.cia ;; *) cia=build3ds/pm_3ds.cia ;; esac
+    echo "push-build: cia $cia 3dsx sha1 $h"
+    mkdir -p build3ds/out
+    python3 3ds/tools/binchk.py build3ds/pm_3ds.elf --file docs/handoff/push_strings.txt > build3ds/out/push_binchk.txt 2>&1
+    rc=$?; tail -n 1 build3ds/out/push_binchk.txt
+    [ "$rc" = 0 ] || echo "push-build: binchk failed (output build3ds/out/push_binchk.txt)" >&2
+    exit $rc
+}
+
 case "${1:-}" in
     "") top_help >&2; exit 2 ;;
     -h|--help) top_help; exit 0 ;;
-    build|test|gate|audit|status) c=$1; shift; "cmd_$c" "$@" ;;
+    build|test|gate|audit|status|push-build) c=$1; shift; "cmd_$(echo "$c" | tr - _)" "$@" ;;
     *) echo "pm: unknown command '$1' (commands: build test gate audit status; sh 3ds/pm --help)" >&2; exit 2 ;;
 esac

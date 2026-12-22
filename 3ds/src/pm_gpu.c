@@ -264,16 +264,15 @@ static void rebuild_3d(void) {
     {   /* GV1a: orientation of the map from N64 clip (x y w) to PICA clip. The game matrix is applied before, so it does not count. */
         C3D_Mtx* post = &gv_post;
         Mtx_Multiply(post, gs.off_active ? &off_proj : &projection, &view);
-        const C3D_FVec *a = &post->r[0], *b = &post->r[1], *c = &post->r[3];
-        float det = a->x * (b->y * c->w - b->w * c->y) - a->y * (b->x * c->w - b->w * c->x) + a->w * (b->x * c->y - b->y * c->x);
-        gv_wind = det < 0.f ? -1 : 1;
+        gv_wind = nd_post_wind((const float(*)[4])post->m); /* CULL5: nd_cullbox.h, the same det as GV1a */
         post_gen++;
         nd_mtx_pcomp(shader_3d.m, post->m, game_mvp); /* S1-4: nd_mtx.c. SEAM: the same product, in the same order, as pcomp_calc: post x game. The CPU path and the raw path then give bit-identical positions. */
     }
 }
 
 /* WIND1: the PICA cull mode of a draw with cull type ct (1 front, 2 back) and game matrix m: the winding sign of m decides the side. */
-static int cullm_for(int wind, int ct) { int ccw = wind <= 0; if (ct == 2) ccw = !ccw; return ccw ? GPU_CULL_BACK_CCW : GPU_CULL_FRONT_CCW; }
+extern int pm_cull_none; /* CULL5: pm_options.c debug switch: GPU_CULL_NONE for every batch */
+static int cullm_for(int wind, int ct) { if (pm_cull_none) return GPU_CULL_NONE; return nd_cull_ccw(wind, ct) ? GPU_CULL_BACK_CCW : GPU_CULL_FRONT_CCW; } /* CULL5: nd_cull_ccw (nd_cullbox.h) */
 static unsigned gv_det_n; /* LAG1W: determinant evaluations of the winding (one per palette entry made, one per batch opened) */
 static signed char pal_wind[GPAL]; /* LAG1W: the winding sign of each palette entry, made once when the entry is added */
 int pm_gpu_wind_of(const float m[4][4]) { return nd_wind_eff(gv_wind, m); } /* WIND1: the native model cull sign of a record (nd_model.c c->wind) */

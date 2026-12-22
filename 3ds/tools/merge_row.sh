@@ -83,8 +83,10 @@ done
 [ -f "$out/gate_nocache" ] && export PM_CACHE=off
 g_build=0; g_c0=0; g_host=0; g_tests=0; scope=src
 git diff --name-only "$pre" HEAD | grep -Eq '^(3ds/tools/|3ds/tests/|libs/ctr-devkit|3ds/build\.sh|docker/)' && scope=tools
+# PIPE9: the gate runs with no lane (PM_LANE empty): its build number and output match main's (the push-build hit). Its c0gate
+# reads build3ds/pm_3ds.elf.
 gate_bg() { # <stage> <command>: background; rc and seconds go to $tmpd/rc_<stage> and $tmpd/g_<stage>
-    ( s=$(date +%s); PM_ROW=merge PM_LANE=merge sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1; echo $? > "$tmpd/rc_$1"
+    ( s=$(date +%s); PM_ROW=merge PM_LANE= sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1; echo $? > "$tmpd/rc_$1"
       echo $(( $(date +%s) - s )) > "$tmpd/g_$1" ) &
 }
 gate_bg build "${PM_FG_BUILD:-sh 3ds/build.sh}"; pb=$!
@@ -99,15 +101,15 @@ gate_rc build
 # 4b. PIPE10 memcheck: the margin (KB) of the gated build against the margin recorded for the main commit the gate started
 # from (build3ds/out/memcheck_main.txt: "<commit> <margin>", written when a row lands). Below the parent margin is a
 # regression: refused, exit 11. A standing OVER (below the safety) is not a gate failure. No record for $pre: not judged.
-mc=$(head -n 1 "$gwt/build3ds/lane-merge/memcheck_line.txt" 2>/dev/null | sed -n 's/.* margin \(-*[0-9][0-9]*\) .*/\1/p')
+mc=$(head -n 1 "$gwt/build3ds/memcheck_line.txt" 2>/dev/null | sed -n 's/.* margin \(-*[0-9][0-9]*\) .*/\1/p')
 pmrec=$(cat "$out/memcheck_main.txt" 2>/dev/null); pm_commit=${pmrec%% *}; pm_margin=${pmrec#* }
 if [ -z "$mc" ]; then echo "merge_row: memcheck: no margin line in the gated build (not judged)" >&2
 elif [ "$pm_commit" = "$pre" ] && [ -n "$pm_margin" ] && [ "$mc" -lt "$pm_margin" ]; then
     wait; echo "merge_row: refused: gate memcheck: margin $mc KB is below the parent margin $pm_margin KB (a regression); main unchanged" >&2; exit 11
 else echo "merge_row: memcheck margin $mc KB (parent margin ${pm_margin:-none} KB)"; fi
-c0_stage() { # the c0gate of the lane-merge elf; refused (exit 11) unless its last line is the zero line
+c0_stage() { # the c0gate of the gate elf (build3ds/pm_3ds.elf, PIPE9); refused (exit 11) unless its last line is the zero line
     s=$(date +%s)
-    sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
+    sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
     case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
         wait; echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
     g_c0=$(( $(date +%s) - s ))

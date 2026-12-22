@@ -210,7 +210,7 @@ result $p "(r) main moved onto a file the row changes: refused exit 2, branch ke
 # (the margin of the main the gate started from, recorded when a row lands) is refused. A standing OVER is not a failure.
 cat > "$T/memstub.sh" <<'STUB'
 #!/bin/sh
-mkdir -p build3ds/lane-merge && echo "memcheck: static 1 margin $MM device o3ds_xl ${VERD:-OK}" > build3ds/lane-merge/memcheck_line.txt
+mkdir -p build3ds && echo "memcheck: static 1 margin $MM device o3ds_xl ${VERD:-OK}" > build3ds/memcheck_line.txt
 STUB
 mk s; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"; git checkout -q main
 MM=300 PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc1=$?

@@ -8,21 +8,28 @@ cd "$(dirname "$0")/../../.."
 ROOT=$(pwd)
 T="$ROOT/build3ds/out/azslot_test"
 rm -rf "$T"; mkdir -p "$T/rec"
-export PM_AZSLOT_DIR="$T/slots" PM_AZ_SLOTS=3
+export PM_AZSLOT_DIR="$T/slots" PM_AZ_SLOTS=3 AZSLOT_POLL=0.05 # the take retry step (default 1 s)
 fail() { echo "azslot test: FAIL $1"; exit 1; }
+# A holder keeps its slot until the file $T/release exists (an event, not a 3 s sleep). HOLD=0: no hold.
 cat > "$T/dummy.sh" <<'DUM'
 #!/bin/sh
 . "$ROOT/3ds/tools/az_slot.sh"
 azslot_take || exit 11
 echo "start $AZ_SLOT $(date +%s%N)" >> "$T/rec/$1"
-sleep "${HOLD:-3}" 7>&- 8>&- 9>&- # the child does not inherit the slot: a killed holder frees its slot at once
+if [ "${HOLD:-x}" != 0 ]; then
+    n=0; while [ ! -f "$T/release" ] && [ $n -lt 600 ]; do sleep 0.05 7>&- 8>&- 9>&-; n=$((n+1)); done # the child does not inherit the slot: a killed holder frees its slot at once
+fi
 echo "end $AZ_SLOT $(date +%s%N)" >> "$T/rec/$1"
 azslot_release
 DUM
 export ROOT T
 
-# Five parallel runs. Each writes its status (stderr) to rec/<n>.err.
+# Five parallel runs. Each writes its status (stderr) to rec/<n>.err. The release file is closed until three starts are seen.
+rm -f "$T/release"
 for i in 1 2 3 4 5; do sh "$T/dummy.sh" r$i 2>"$T/rec/r$i.err" & done
+n=0; while [ "$(cat "$T"/rec/r* 2>/dev/null | grep -c '^start ')" -lt 3 ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
+n=0; while [ "$(cat "$T"/rec/r*.err 2>/dev/null | grep -c 'waiting for azahar slot')" -lt 1 ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
+touch "$T/release"
 wait
 for i in 1 2 3 4 5; do
     grep -q "^start " "$T/rec/r$i" || fail "dummy r$i did not start"
@@ -43,20 +50,20 @@ for k in 1 2 3; do
 done
 
 # Killed holder: a dummy takes slot 1 of 1 and is SIGKILLed; the next dummy must get the slot at once.
-rm -rf "$T/slots" "$T/rec"; mkdir -p "$T/rec"
+rm -rf "$T/slots" "$T/rec"; mkdir -p "$T/rec"; rm -f "$T/release"
 export PM_AZ_SLOTS=1
 sh "$T/dummy.sh" k1 2>/dev/null &
 kp=$!
-sleep 1
+n=0; while ! grep -q '^start ' "$T/rec/k1" 2>/dev/null && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
 kill -9 "$kp" 2>/dev/null || true
 wait "$kp" 2>/dev/null || true
 kout=$(HOLD=0 timeout 20 sh "$T/dummy.sh" k2 2>&1) || fail "after a killed holder the next dummy did not get the slot: $kout"
 grep -q "^end " "$T/rec/k2" || fail "dummy k2 did not end after the killed holder"
 echo "killed holder: the next dummy took the slot and ended"
-# Case X (TOOLDET6): an exclusive take (PM_AZ_EXCL=1) holds every slot. A holder keeps slot 2 for 6 s: the exclusive take waits,
-# gets slot 1 within 3 s after the holder ends, and a normal take after the release gets slot 1.
+# Case X (TOOLDET6): an exclusive take (PM_AZ_EXCL=1) holds every slot. A holder keeps slot 2 until the file xrel exists: the exclusive take
+# waits (its status line), gets slot 1 within 3 s after the release, and a normal take after the release gets slot 1.
 # Seed: PM_AZ_EXCL_TEST=0 (a normal take in the exclusive shell) takes slot 1 at once: case X fails.
-rm -rf "$T/xslots"; mkdir -p "$T/xslots"
+rm -rf "$T/xslots"; mkdir -p "$T/xslots"; rm -f "$T/xrel"
 export PM_AZSLOT_DIR="$T/xslots" PM_AZ_SLOTS=3
 cat > "$T/xexcl.sh" <<'XEX'
 #!/bin/sh
@@ -73,18 +80,23 @@ echo "normal $AZ_SLOT"
 azslot_release
 XNO
 export ROOT
-sh -c 'exec 8>"$PM_AZSLOT_DIR/slot2.lock"; flock 8 && date +%s%N > "$T/xhold"; sleep 6' &
-sleep 1
+sh -c 'exec 8>"$PM_AZSLOT_DIR/slot2.lock"; flock 8 && date +%s%N > "$T/xhold"; n=0; while [ ! -f "$T/xrel" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done' &
+n=0; while [ ! -s "$T/xhold" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
 xs=$(cat "$T/xhold" 2>/dev/null || echo 0)
 [ "$xs" -gt 0 ] || fail "case X: holder did not take slot 2"
-sh "$T/xexcl.sh" > "$T/xout" 2> "$T/xerr" || fail "case X: exclusive take failed"
+sh "$T/xexcl.sh" > "$T/xout" 2> "$T/xerr" &
+xp=$!
+n=0; while ! grep -q 'waiting for all azahar slots' "$T/xerr" 2>/dev/null && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
+grep -q 'waiting for all azahar slots' "$T/xerr" || fail "case X: exclusive take did not wait (no status line)"
+xrt=$(date +%s%N); touch "$T/xrel"
+wait $xp || fail "case X: exclusive take failed"
 wait
 line=$(grep "^took " "$T/xout" || true)
 [ -n "$line" ] || fail "case X: no took line"
 xslot=$(echo "$line" | awk '{print $2}'); xt=$(echo "$line" | awk '{print $3}')
 [ "$xslot" = 1 ] || fail "case X: exclusive take got slot $xslot, want 1"
-[ $((xt - xs)) -ge 5000000000 ] || fail "case X: exclusive take did not wait for slot 2 (took $((xt - xs)) ns after the holder)"
-[ $((xt - xs)) -le 9500000000 ] || fail "case X: exclusive take came later than 3 s after slot 2 was free ($((xt - xs)) ns)"
+[ "$xt" -ge "$xrt" ] || fail "case X: exclusive take did not wait for slot 2 (took before the release)"
+[ $((xt - xrt)) -le 3000000000 ] || fail "case X: exclusive take came later than 3 s after slot 2 was free ($((xt - xrt)) ns)"
 sh "$T/xnorm.sh" > "$T/xnout" 2>/dev/null || fail "case X: normal take after the release failed"
 grep -q "^normal 1$" "$T/xnout" || fail "case X: normal take after the release did not get slot 1: $(cat "$T/xnout")"
 echo "azslot excl ok"
