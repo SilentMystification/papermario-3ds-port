@@ -23,6 +23,7 @@ void pm_interp_drop_keys(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 /* pm_gu.c:40-50 guMtxF2L body without the record. */
 static void pack(float mf[4][4], Mtx* m) {

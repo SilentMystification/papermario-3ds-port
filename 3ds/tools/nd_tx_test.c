@@ -29,6 +29,7 @@ char __end__[1];
 u8 gMapShapeData[1];
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 void pm_log_evt(const char* fmt, ...) { (void)fmt; }
 void pm_fatal_stop(const char* msg) { (void)msg; }
 int pm_debug_has(const char* name) { (void)name; return 0; } /* the switches are off in the host test (nd_model.c PM5) */

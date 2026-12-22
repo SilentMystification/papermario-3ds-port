@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -250,12 +251,15 @@ void squirt_appendGfx(void* effect) {
     nd_draw_list(unk_00 == 0 ? NDN(D_09000800_3B5B40) : NDN(D_090008A8_3B5BE8), ND_SELF);
 
     for (i = 0; i < savedIdx - 1; i++) {
+        FI_OPEN("squirt_loop_252", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 i2 = i * 2;
 
         if (i < zero) {
+            FI_CLOSE();
             continue;
         }
         nd_mesh_tri2(i2, i2 + 2, i2 + 1, i2, i2 + 1, i2 + 2, i2 + 3, i2);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

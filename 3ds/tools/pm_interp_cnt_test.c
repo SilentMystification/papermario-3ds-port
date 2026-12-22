@@ -32,6 +32,7 @@ void pm_interp_drop_keys(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 static Mtx a1[1], a2[1], l1[3], l2[3], l3[3], m1[2], m2[3];
 

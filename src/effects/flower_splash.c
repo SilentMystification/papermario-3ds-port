@@ -115,6 +115,7 @@ void flower_splash_update(EffectInstance* effect) {
     s32 i;
 
     for (i = 0; i < effect->numParts; i++, data++) {
+        FI_OPEN("flower_splash_loop_117", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         if (data->alive) {
             data->timeLeft--;
             if (data->timeLeft <= 0) {
@@ -125,6 +126,7 @@ void flower_splash_update(EffectInstance* effect) {
                 flower_splash_update_part_transform(data);
             }
         }
+        FI_CLOSE();
     }
 
     if (!anyAlive) {

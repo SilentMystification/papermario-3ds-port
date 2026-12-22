@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_dust_164, 0xfcffb3ff, 0xff65feff, 0x1e083c00, 0x00504b50, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -151,6 +152,7 @@ void dust_appendGfx(void* effect) {
     unk_00 = part->unk_00;
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("dust_loop_153", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         matrix = &gDisplayContext->matrixStack[gMatrixListPos++];
 
         guScaleF(sp18, part->unk_20, part->unk_1C, part->unk_20);
@@ -169,5 +171,6 @@ void dust_appendGfx(void* effect) {
         }
 
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 }

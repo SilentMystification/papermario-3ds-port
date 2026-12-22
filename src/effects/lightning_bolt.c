@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -318,7 +319,9 @@ void lightning_bolt_appendGfx(void* effect) {
     nd_pso_geom_clr(G_SHADING_SMOOTH);
 
     for (i = 0; i < quadCount - 1; i++) {
+        FI_OPEN("lightning_bolt_loop_320", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         nd_mesh_tri2(i * 2 + 1, i * 2 + 0, i * 2 + 2, 0, i * 2 + 1, i * 2 + 2, i * 2 + 3, 0);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

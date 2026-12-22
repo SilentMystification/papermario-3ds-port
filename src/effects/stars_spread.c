@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_stars_spread_154_k0, 0xfcffb3ff, 0xff65feff, 0x1e082cf0, 0x00504340, 0x00000005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -145,6 +146,7 @@ void stars_spread_appendGfx(void* effect) {
     part++;
     s32 fxk = 0;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("stars_spread_loop_147", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(sp18, part->unk_04, part->unk_08, part->unk_0C);
         guRotateF(sp58, part->unk_1C, 0.0f, 0.0f, 1.0f);
         guMtxCatF(sp58, sp18, sp18);
@@ -159,6 +161,7 @@ void stars_spread_appendGfx(void* effect) {
         }
         fxk = 1;
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

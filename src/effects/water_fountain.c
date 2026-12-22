@@ -268,6 +268,7 @@ void water_fountain_appendGfx(void* effect) {
     for (i = 0; i < var_s6 / 2; i++) {
         FI_OPEN("water_fountain_part_267", i); /* FLKRX8: the part index is the sub-object key of the draw */
         for (j = 0; j < spB0; j++) {
+            FI_OPEN("water_fountain_loop_270", j); /* FLKRX8b: the loop index is the sub-object key of the draws */
             s32 idx = (lifeTime + i * 2) % var_s6;
             UnkStruct* ptr = &basePtr[j * var_s6];
 
@@ -287,6 +288,7 @@ void water_fountain_appendGfx(void* effect) {
                     nd_xf_pop(G_MTX_MODELVIEW);
                 }
             }
+            FI_CLOSE();
         }
         FI_CLOSE();
     }

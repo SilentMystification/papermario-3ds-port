@@ -15,6 +15,7 @@ S=3ds/tests/corpus/order1_sample.gvin
 cat > $N/weak.c <<'WEAK'
 #include <stdint.h>
 __attribute__((weak)) void pm_log_e(const char* fmt, ...) { (void)fmt; }
+__attribute__((weak)) void pm_log_w(const char* fmt, ...) { (void)fmt; }
 __attribute__((weak)) void pm_log_evt(const char* fmt, ...) { (void)fmt; }
 __attribute__((weak)) void pm_fatal_stop(const char* msg) { (void)msg; }
 __attribute__((weak)) void nd_rm_dev(void) {}

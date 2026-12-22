@@ -2507,7 +2507,7 @@ typedef struct CreditsLine {
     /* 0x68 */ s32 posX;
     /* 0x6C */ s32 posY;
     /* 0x70 */ s16 flags;
-    /* 0x72 */ char unk_72[2];
+    /* 0x72 */ u16 serial; /* FLKRX8b: pm_interp_serial() low 16 bits, never 0: a reused slot is a new line (its node key) */
 } CreditsLine; // size = 0x74
 
 typedef struct CreditsChar {

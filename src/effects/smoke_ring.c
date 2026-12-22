@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_smoke_ring_169, 0xfcffabff, 0xff0d92ff, 0x1e182cf0, 0x0c184b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0);
@@ -163,12 +164,14 @@ void smoke_ring_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("smoke_ring_loop_165", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(sp18, part->unk_04, part->unk_08, part->unk_0C);
         guMtxF2L(sp18, &gDisplayContext->matrixStack[gMatrixListPos]);
 
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(dlist, pe_smoke_ring_169);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -291,9 +292,11 @@ void firework_rocket_appendGfx(void* effect) {
     }
 
     for (i = 0; i < numSparks; i++, sparkDir++) {
+        FI_OPEN("firework_rocket_loop_293", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         if (isExploded == true) {
             // create blinking effect
             if (rand_int(16) < 6) {
+                FI_CLOSE();
                 continue;
             }
             x = (sparkDir->x * cosTheta + sparkDir->z * sinTheta) * radius + centerX;
@@ -318,6 +321,7 @@ void firework_rocket_appendGfx(void* effect) {
             z = outZ * outS;
 
             if (z <= -1.0f || x <= -1.0f || x >= 1.0f || y <= -1.0f || y >= 1.0f) {
+                FI_CLOSE();
                 continue;
             }
             z = 4.0f; // required to match
@@ -332,6 +336,7 @@ void firework_rocket_appendGfx(void* effect) {
 
             nd_rect_scis(x, y, x + 8.0f, y + 8.0f, G_TX_RENDERTILE, 4 << 5, 4 << 5, 16 << 10, 16 << 10);
         }
+        FI_CLOSE();
     }
 }
 

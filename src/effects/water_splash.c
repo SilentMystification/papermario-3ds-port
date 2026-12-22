@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "nu/nusys.h"
 #include "effects_internal.h"
 #include "nd_gtab.h"
@@ -194,6 +195,7 @@ void water_splash_appendGfx(void* effect) {
     data++;
     nd_mark(G_PM_ND_SPLASH, 1);
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("water_splash_loop_196", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 temp_t2 = (s32)data->unk_04.x + sp94;
         s32 temp_t3 = (s32)data->unk_04.y + temp_fp;
 
@@ -222,6 +224,7 @@ void water_splash_appendGfx(void* effect) {
         nd_val_env(0, 32, 32, 0);
         nd_draw_list(D_E00BEAF0[(i + (gGameStatusPtr->frameCounter / 2)) & 3], pe_water_splash_222);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
     nd_mark(G_PM_ND_SPLASH, 0);
     nd_xf_pop(G_MTX_MODELVIEW);

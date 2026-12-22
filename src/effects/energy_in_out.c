@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_energy_in_out_286, 0xfc309661, 0x552eff7f, 0x1e082cf0, 0x00504340, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 0);
@@ -268,6 +269,7 @@ void energy_in_out_appendGfx(void* effect) {
 
     part++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("energy_in_out_loop_270", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         f32 scale = part->scale;
 
         nd_val_prim(0, 0, unk_18, unk_1C, unk_20, (unk_24 * part->unk_24) / 255);
@@ -286,6 +288,7 @@ void energy_in_out_appendGfx(void* effect) {
         nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
         nd_draw_list(D_E00D6E40[unk_00], pe_energy_in_out_286);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

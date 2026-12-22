@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -214,6 +215,7 @@ void whirlwind_appendGfx(void* effect) {
 
     // Generate main display list
     for(i = 0; i < (MAX_WHIRLWIND_SEGMENTS - 1); i++) {
+        FI_OPEN("whirlwind_loop_216", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guPositionF(sp20, 0.0f, 0.0f, data->unk_118[i], 1.0f, data->unk_38[i] * 10.0f, data->unk_58[i] * 10.0f, data->unk_78[i] * 10.0f);
         guRotateF(sp60, data->unk_138 + i * i, -0.03f, 1.0f, 0.1f);
         guMtxCatF(sp60, sp20, sp20);
@@ -250,6 +252,7 @@ void whirlwind_appendGfx(void* effect) {
 
         // Call the display list to create triangles from the verticies
         for (j = 0; j < 15; j++) nd_mesh_tri2(j + 0x10, j + 1, j, 0, j + 0x10, j + 0x11, j + 1, 0); /* TUB2: after the tile sizes of this segment */
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

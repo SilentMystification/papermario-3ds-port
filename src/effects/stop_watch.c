@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -193,8 +194,10 @@ static void stop_watch_body(Vtx_t* vtxBuffer) {
     nd_mesh_vtx(vtxBuffer, 32, 0);
 
     for (i = 0; i < 15; i++) {
+        FI_OPEN("stop_watch_loop_195", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 i2 = i * 2;
         nd_mesh_tri2(i2, i2 + 2, i2 + 1, i2, i2 + 1, i2 + 2, i2 + 3, i2);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);
@@ -249,6 +252,7 @@ void stop_watch_appendGfx(void* effect) {
     }
 
     for (i = 0; i < 10; i++) {
+        FI_OPEN("stop_watch_loop_251", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guPositionF(sp20, data->unk_AC[i], data->unk_D4[i], data->unk_FC[i], D_E00C49D0[i % 4] * 0.01, data->unk_34[i], data->unk_5C[i], data->unk_84[i]);
         guMtxF2L(sp20, &gDisplayContext->matrixStack[gMatrixListPos]);
 
@@ -256,6 +260,7 @@ void stop_watch_appendGfx(void* effect) {
         nd_val_prim(0, 0, D_E00C49D4[i], D_E00C49E8[i], D_E00C49FC[i], unk_24 * data->unk_124[i] / 255);
         stop_watch_body(vtxBuffer);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

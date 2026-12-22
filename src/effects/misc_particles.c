@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_misc_particles_330_k0, 0xfc3117ff, 0x5ffefe38, 0x1e182cf0, 0x0c184b50, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0);
@@ -322,6 +323,7 @@ void misc_particles_appendGfx(void* effect) {
     s32 first45 = TRUE; /* MISCP: the v4/v5 list leaves its own combine for the next particle */
     particle++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, particle++) {
+        FI_OPEN("misc_particles_loop_324", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         if (particle->animTime >= 0) {
             guPositionF(mtxTransform, 0.0f, -gCameras[gCurrentCameraID].curYaw, 0.0f, particle->scale * alphaScale, particle->pos.x, particle->pos.y, particle->pos.z);
             guMtxF2L(mtxTransform, &gDisplayContext->matrixStack[gMatrixListPos]);
@@ -351,5 +353,6 @@ void misc_particles_appendGfx(void* effect) {
             }
             nd_xf_pop(G_MTX_MODELVIEW);
         }
+        FI_CLOSE();
     }
 }

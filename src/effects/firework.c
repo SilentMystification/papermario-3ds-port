@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_val.h"
@@ -265,6 +266,7 @@ void func_E00863B4(EffectInstance* effect) {
             static const s16 cs[4] = { 0, 1024, 1024, 0 }, ct[4] = { 0, 0, 1024, 1024 };
             part++;
             for (i = 0; i < nsp; i++, part++) {
+                FI_OPEN("firework_loop_267", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
                 s32 c;
                 guRotateF(sp20, part->unk_1C, 0.0f, 0.0f, 1.0f);
                 guRotateF(sp60, part->unk_24, 0.0f, 1.0f, 0.0f);
@@ -283,6 +285,7 @@ void func_E00863B4(EffectInstance* effect) {
                     v->v.tc[1] = ct[c] + temp_s32 * 1024;
                     v->v.cn[0] = 120; v->v.cn[1] = 120; v->v.cn[2] = 0; v->v.cn[3] = 255;
                 }
+                FI_CLOSE();
             }
             (void)cond;
             guScaleF(sp20, 1.0f / 32.0f, 1.0f / 32.0f, 1.0f / 32.0f);
@@ -296,7 +299,9 @@ void func_E00863B4(EffectInstance* effect) {
             nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
             nd_mesh_vtx(vbuf, nsp * 4, 0);
             for (i = 0; i < nsp; i++) {
+                FI_OPEN("firework_loop_298", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
                 nd_mesh_tri2(4 * i, 4 * i + 1, 4 * i + 2, 0, 4 * i, 4 * i + 2, 4 * i + 3, 0);
+                FI_CLOSE();
             }
             nd_xf_pop(G_MTX_MODELVIEW);
         }

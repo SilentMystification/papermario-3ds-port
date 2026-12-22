@@ -852,9 +852,9 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                             phi_s2_4 = 1;
                         }
                         msg_draw_frame_keyed(0xC0000000u, 40, 28, 240, 58, MSG_STYLE_INSPECT, msg_drawState->framePalette, phi_s2_4, phi_s3_2, phi_s3_2);
-                        draw_ci_image_with_clipping(printer->letterBackgroundImg, 150, 105, G_IM_FMT_CI, G_IM_SIZ_4b,
+                        PM_CI_OWNED(printer->serial, printer->letterBackgroundImg, 150, 105, G_IM_FMT_CI, G_IM_SIZ_4b,
                                                     printer->letterBackgroundPal, 85, 97, 10, 10, 300, 220, phi_s3_2);
-                        draw_ci_image_with_clipping(printer->letterContentImg, 70, 95, G_IM_FMT_CI, G_IM_SIZ_8b,
+                        PM_CI_OWNED(printer->serial, printer->letterContentImg, 70, 95, G_IM_FMT_CI, G_IM_SIZ_8b,
                                                     printer->letterContentPal, 160, 102, 10, 10, 300, 220, phi_s3_2);
                         msg_reset_gfx_state();
                         spAE = phi_s3_2 & 0xFF;
@@ -1013,7 +1013,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                         imgDrawPosY = (s16)((msg_drawState->nextPos[1] + (msg_drawState->textStartPos[1] + (printer->windowBasePos.y + posY))) -
                                    additionalOffsetY);
 
-                        draw_ci_image_with_clipping(msgImageData->raster, msgImageData->width, msgImageData->height, msgImageData->format, msgImageData->bitDepth,
+                        PM_CI_OWNED(printer->serial * 256u + (unsigned)msg_drawState->printBuffer[msg_drawState->drawBufferPos + 1], msgImageData->raster, msgImageData->width, msgImageData->height, msgImageData->format, msgImageData->bitDepth,
                                                     msgImageData->palette, imgDrawPosX, imgDrawPosY, (s32) msg_drawState->clipX[0], (s32) msg_drawState->clipY[0],
                                                     msg_drawState->clipX[1] - msg_drawState->clipX[0], msg_drawState->clipY[1] - msg_drawState->clipY[0], phi_t5);
                         msg_drawState->printModeFlags |= (MSG_PRINT_FLAG_2 | MSG_PRINT_FLAG_10);
@@ -1033,7 +1033,9 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                             imgDrawPosY = (s16)((msg_drawState->nextPos[1] + (msg_drawState->textStartPos[1] + (printer->windowBasePos.y + posY))) -
                                        additionalOffsetY);
 
-                            s32 drawn = draw_ci_image_with_clipping(sprRasterInfo.raster, sprRasterInfo.width, sprRasterInfo.height, G_IM_FMT_CI, G_IM_SIZ_4b, sprRasterInfo.defaultPal, imgDrawPosX, imgDrawPosY,
+                            unsigned sprOwner = ((unsigned)((msg_drawState->printBuffer[msg_drawState->drawBufferPos + 1] << 8) | msg_drawState->printBuffer[msg_drawState->drawBufferPos + 2]) << 8)
+                                              | (unsigned)msg_drawState->printBuffer[msg_drawState->drawBufferPos + 3]; /* FLKRX8b: the sprite and raster id: a reload keeps it */
+                            s32 drawn = PM_CI_OWNED(sprOwner, sprRasterInfo.raster, sprRasterInfo.width, sprRasterInfo.height, G_IM_FMT_CI, G_IM_SIZ_4b, sprRasterInfo.defaultPal, imgDrawPosX, imgDrawPosY,
                                                         msg_drawState->clipX[0], msg_drawState->clipY[0], msg_drawState->clipX[1] - msg_drawState->clipX[0],
                                                         msg_drawState->clipY[1] - msg_drawState->clipY[0], phi_s0_6);
                             msg_dbg_spr_draw(drawn, imgDrawPosX, imgDrawPosY, msg_drawState->clipX[0], msg_drawState->clipY[0]);
@@ -1715,7 +1717,7 @@ void appendGfx_message(MessagePrintState* printer, s16 posX, s16 posY, u16 addit
                          msgVarImage->width + 15, msgVarImage->height + 14, varImgFinalAlpha, 0, 0.0f, 0.0f, 0.0f, 0.0f,
                          0.0f, nullptr, 0, nullptr, SCREEN_WIDTH, SCREEN_HEIGHT, nullptr);
             }
-            draw_ci_image_with_clipping(msgVarImage->raster, msgVarImage->width, msgVarImage->height,
+            PM_CI_OWNED(printer->serial * 256u + (unsigned)printer->curImageIndex, msgVarImage->raster, msgVarImage->width, msgVarImage->height,
                                         msgVarImage->format, msgVarImage->bitDepth, msgVarImage->palette,
                                         printer->varImageScreenPos.x, printer->varImageScreenPos.y, 0, 0,
                                         SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1, varImgFinalAlpha);

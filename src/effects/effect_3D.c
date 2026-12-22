@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_api.h"
@@ -88,6 +89,7 @@ void effect_3D_main(s32 arg0, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, 
 
                 part++;
                 for (i = 1; i < arg7; i++, part++) {
+                    FI_OPEN("effect_3D_loop_90", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
                     part->pos.x = 0;
                     part->pos.y = 0;
                     part->pos.z = 0;
@@ -108,6 +110,7 @@ void effect_3D_main(s32 arg0, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, 
                     part->unk_58 = 255;
                     part->unk_64 = ((i - 1) / 5) * 2;
                     part->unk_5C = 10;
+                    FI_CLOSE();
                 }
 
                 *outEffect = effect;
@@ -237,6 +240,7 @@ void effect_3D_appendGfx(void* effect) {
     NdParts pb;
     nd_parts_begin(&pb, 2, 1);
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("effect_3D_loop_239", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
 
         guTranslateF(sp18, part->pos.x, part->pos.y, part->pos.z);
         guRotateF(sp58, -gCameras[gCurrentCameraID].curYaw, 0.0f, 1.0f, 0.0f);
@@ -255,6 +259,7 @@ void effect_3D_appendGfx(void* effect) {
             NDXF_POP(ND_NR_AT);
             nd_parts_add(&pb, g);
         }
+        FI_CLOSE();
     }
     nd_parts_end(&pb);
 

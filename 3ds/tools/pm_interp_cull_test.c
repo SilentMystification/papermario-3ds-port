@@ -27,6 +27,7 @@ void pm_interp_drop_keys(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 static Mtx objs[5];
 

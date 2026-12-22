@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 #include "nd_api.h"
@@ -196,6 +197,7 @@ void snaking_static_appendGfx(void* effect) {
     nd_parts_begin(&pb, 4, 1);
     data++;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("snaking_static_loop_198", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guTranslateF(sp18, data->pos.x, data->pos.y, 0.0f);
         guRotateF(sp58, data->unk_3C, 0.0f, 0.0f, 1.0f);
         guMtxCatF(sp58, sp18, sp18);
@@ -213,6 +215,7 @@ void snaking_static_appendGfx(void* effect) {
             NDXF_POP(ND_NR_AT);
             nd_parts_add(&pb, g);
         }
+        FI_CLOSE();
     }
     nd_parts_end(&pb);
     nd_pso_alcmp(G_AC_NONE);

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nu/nusys.h"
 #include "nd_gtab.h"
@@ -162,6 +163,7 @@ void motion_blur_flame_appendGfx(void* effect) {
     nd_mark(G_PM_ND_GRABHOLD, 1); /* SBLK2 B1: the strips share one frame copy */
 
     for (i = 0; i < UNK_ARRAY_SIZE_1; i++) {
+        FI_OPEN("motion_blur_flame_loop_164", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         f32 temp_f12 = data->unk_1C[i];
         f32 temp_f14 = data->unk_2C[i];
         f32 temp_f0 = data->unk_3C[i];
@@ -240,12 +242,15 @@ void motion_blur_flame_appendGfx(void* effect) {
                 nd_val_tile_size(G_TX_RENDERTILE, (s32) (s3 * temp_s1->unk_08) * 4, (s32) (temp_s1->unk_04 * 20 - var_t2_2 * temp_s1->unk_14 * temp_s1->unk_0C) * 4, (s32) (s3 * temp_s1->unk_08 + temp_s1->unk_00) * 4, (s32) (temp_s1->unk_04 * 21 - var_t2_2 * temp_s1->unk_14 * temp_s1->unk_0C) * 4);
 
                 for (var_t4 = 0; var_t4 < 2; var_t4++) {
+                    FI_OPEN("motion_blur_flame_loop_242", var_t4); /* FLKRX8b: the loop index is the sub-object key of the draws */
                     nd_tex_load_mtile(VIRTUAL_TO_PHYSICAL(nuGfxCfb_ptr + uly * SCREEN_WIDTH), 0x0100, 1, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH, SCREEN_HEIGHT, s3 + var_a1, 0, t6 - 1, height - 1, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 9, 8, G_TX_NOLOD, G_TX_NOLOD);
                     nd_rect_tex((s3 + var_a1) * 4, uly * 4, t6 * 4, (uly + height) * 4, G_TX_RENDERTILE, ((u32) (s3 + var_a1) % 0x200) * 32, 0, 0x0400, 0x0400);
+                    FI_CLOSE();
                 }
                 var_t2_2++;
             }
         }
+        FI_CLOSE();
     }
 
     nd_mark(G_PM_ND_GRABHOLD, 0);

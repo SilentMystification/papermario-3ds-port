@@ -131,6 +131,7 @@ void flower_trail_update(EffectInstance* effect) {
     s32 i;
 
     for (i = 0; i < effect->numParts; i++, part++) {
+        FI_OPEN("flower_trail_loop_133", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         if (part->alive) {
             part->timeLeft--;
             if (part->timeLeft <= 0) {
@@ -141,6 +142,7 @@ void flower_trail_update(EffectInstance* effect) {
                 flower_trail_update_part_transform(part);
             }
         }
+        FI_CLOSE();
     }
 
     if (!anyAlive) {

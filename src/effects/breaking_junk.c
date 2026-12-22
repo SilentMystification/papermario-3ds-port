@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_breaking_junk_154, 0xfc309661, 0x552eff7f, 0x1e082cf0, 0x00504b50, 0x00200005, 0x00000000, 0x00000000, 0x0000007f, 1, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 0);
@@ -145,6 +146,7 @@ void breaking_junk_appendGfx(void* effect) {
     nd_draw_list(D_E01187C0[0], ND_SELF);
 
     for (i = 0; i < ((EffectInstance*)effect)->numParts; i++, data++) {
+        FI_OPEN("breaking_junk_loop_147", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guPositionF(sp20, 0.0f, -gCameras[gCurrentCameraID].curYaw, 0.0f, data->scale * 0.5, data->pos.x, data->pos.y, data->pos.z);
         guRotateF(sp60, data->rot, 0.0f, 0.0f, 1.0f);
         guMtxCatF(sp60, sp20, sp20);
@@ -154,6 +156,7 @@ void breaking_junk_appendGfx(void* effect) {
         nd_val_env(data->envR, data->envG, data->envB, data->envA);
         nd_draw_list(D_E01187B0[(u32)i % ARRAY_COUNT(D_E01187B0)], pe_breaking_junk_154);
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
 }

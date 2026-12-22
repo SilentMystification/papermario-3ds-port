@@ -752,7 +752,7 @@ void N(credits_worker_render)(void) {
 
     for (i = 0; i < ARRAY_COUNT(data->lines); i++) {
         if (data->lines[i].flags & CREDITS_LINE_FLAG_1) {
-            FI_OPEN("credits_line", i); /* FLKRX8: the line slot keeps its node while the line scrolls */
+            FI_OPEN("credits_line", ((unsigned)data->lines[i].serial << 16) | (unsigned)i); /* FLKRX8: the line serial and slot: a scrolled line keeps its node, a reused slot does not */
             N(credits_update_line)(&data->lines[i]);
             FI_CLOSE();
         }
@@ -775,6 +775,10 @@ void N(credits_load_message)(CreditsEntry* entry) {
     }
 
     line = &N(CreditsDataPtr)->lines[i];
+    line->serial = (u16) pm_interp_serial(); /* FLKRX8b: a new line in a reused slot is a new node */
+    if (line->serial == 0) {
+        line->serial = 1;
+    }
     if (entry->msgID != MSG_NONE) {
         if (!MSG_IS_BUF(entry->msgID)) {
             dma_load_msg(entry->msgID, N(CreditsMessageBuffers)[N(CreditsBufferIndex)]);

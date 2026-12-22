@@ -225,6 +225,9 @@ extern unsigned pm_call_key;
 #define PM_DRAW_BOX_AT(key, ...) (pm_call_key = (key), (draw_box)(__VA_ARGS__))
 #define draw_ci_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, (draw_ci_image_with_clipping)(__VA_ARGS__))
 #define draw_image_with_clipping(...) (pm_call_key = PM_CALL_KEY, (draw_image_with_clipping)(__VA_ARGS__))
+/* FLKRX8b: an image whose raster its owner reloads. The owner id (the printer serial with an index, or a sprite and raster id) is
+ * mixed into the call key, so a reload keeps the key and two owners never share it. Static ROM images stay draw_ci_image_with_clipping. */
+#define PM_CI_OWNED(owner, ...) (pm_call_key = PM_CALL_KEY ^ ((unsigned)(owner) * 2246822519u), (draw_ci_image_with_clipping)(__VA_ARGS__))
 
 s32 partner_can_open_world_menus(void);
 s32 disable_player_static_collisions(void);

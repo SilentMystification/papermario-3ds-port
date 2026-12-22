@@ -252,17 +252,21 @@ void star_appendGfx(void* effect) {
         guMtxF2L(sp20, &data->trailMatrices[data->trailMatrixPos]);
 
         for (i = 0; i < 5; i++) {
+            FI_OPEN("star_loop_254", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             idx = (baseIdx - i + ARRAY_COUNT(data->trailMatrices)) % ARRAY_COUNT(data->trailMatrices);
             pm_interp_copy(&gDisplayContext->matrixStack[gMatrixListPos], &data->trailMatrices[idx]);
 
             nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_PUSH | G_MTX_MUL | G_MTX_MODELVIEW);
             nd_mesh_vtx(&D_09001400_333AA0[i * 2], 2, i * 2);
             nd_xf_pop(G_MTX_MODELVIEW);
+            FI_CLOSE();
         }
 
         for (i = 0; i < 4; i++) {
+            FI_OPEN("star_loop_263", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
             s32 i2 = i * 2;
             nd_mesh_tri2(i2, i2 + 1, i2 + 2, i2, i2 + 1, i2 + 3, i2 + 2, i2 + 1);
+            FI_CLOSE();
         }
 
     }

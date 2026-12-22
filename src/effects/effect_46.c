@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pm_interp_fi.h" /* FLKRX8b */
 #include "effects_internal.h"
 #include "nd_gtab.h"
 ND_PSO_DESC(pe_effect_46_247_k0, 0xfcff97ff, 0xff2dfeff, 0x1e082cf0, 0x00504b50, 0x00200005, 0x00000000, 0x00000000, 0x00000000, 1, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0);
@@ -229,6 +230,7 @@ void effect_46_appendGfx(void* effect) {
     part++;
     s32 fxk = 0;
     for (i = 1; i < ((EffectInstance*)effect)->numParts; i++, part++) {
+        FI_OPEN("effect_46_loop_231", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         guPositionF(mtxTransform, part->rot.x, 0.0f, part->rot.z, curScale * part->scale, part->pos.x, part->pos.y, part->pos.z);
         guRotateF(mtxTemp, part->rot.y, 0.0f, 1.0f, 0.0f);
         guMtxCatF(mtxTemp, mtxTransform, mtxTransform);
@@ -252,6 +254,7 @@ void effect_46_appendGfx(void* effect) {
         }
         fxk = 1;
         nd_xf_pop(G_MTX_MODELVIEW);
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

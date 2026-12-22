@@ -211,22 +211,26 @@ void shape_spell_appendGfx(void* effect) {
         }
         guPositionF(mA, 0.0f, yawIn, 0.0f, unk_28, unk_10, unk_14, unk_18);
         for (j = 0; j < 3; j++) {
+            FI_OPEN("shape_spell_loop_213", j); /* FLKRX8b: the loop index is the sub-object key of the draws */
             guTranslateF(mT, sin_deg(angle) * factor, cos_deg(angle) * factor, 0.0f);
             angle += 120.0f;
             guMtxCatF(mT, mA, mL);
             for (c = 0; c < 4; c++) {
                 guMtxXFMF(mL, cx[c] * half, cy[c] * half, 0.0f, &corner[i][j][c][0], &corner[i][j][c][1], &corner[i][j][c][2]);
             }
+            FI_CLOSE();
         }
         angle -= 120.0f; /* the N64 loop adds 120 twice per step (none after the third T_j); the loop above adds it three times */
         FI_CLOSE();
     }
     for (k = 0; k < ncopy; k++) {
+        FI_OPEN("shape_spell_loop_224", k); /* FLKRX8b: the loop index is the sub-object key of the draws */
         if (isChild) {
             guRotateF(mR[k], 30.0f * (k + 1), 0.0f, 0.0f, 1.0f);
         } else {
             guMtxIdentF(mR[k]);
         }
+        FI_CLOSE();
     }
 
     vbuf = (Vtx*) nd_rec_data(9 * 4 * ncopy * sizeof(Vtx)); /* DIRECT D6c: the vertex buffer is stream data */
@@ -261,17 +265,23 @@ void shape_spell_appendGfx(void* effect) {
     nd_xf_push(&gDisplayContext->matrixStack[gMatrixListPos++], G_MTX_NOPUSH | G_MTX_MUL | G_MTX_MODELVIEW);
 
     for (i = 0; i < 3; i++) {
+        FI_OPEN("shape_spell_loop_263", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         s32 primA = i == 0 ? data->unk_34 : data->unk_34 * 100 / 255;
         for (j = 0; j < 3; j++) {
+            FI_OPEN("shape_spell_loop_265", j); /* FLKRX8b: the loop index is the sub-object key of the draws */
             Vtx* v = vbuf + (i * 3 + j) * 4 * ncopy;
             nd_val_prim(0, 0, func_E00243BC(D_E0024CC0[j].unk_01, D_E0024CC0[j].unk_00), func_E00243BC(D_E0024CC0[j].unk_02, D_E0024CC0[j].unk_00), func_E00243BC(D_E0024CC0[j].unk_03, D_E0024CC0[j].unk_00), primA);
             nd_val_env(func_E0024324(D_E0024CC0[j].unk_01, D_E0024CC0[j].unk_00), func_E0024324(D_E0024CC0[j].unk_02, D_E0024CC0[j].unk_00), func_E0024324(D_E0024CC0[j].unk_03, D_E0024CC0[j].unk_00), 255);
             nd_val_tile_size(G_TX_RENDERTILE, 0, shape_spell_ult[j], 0x0100, shape_spell_ult[j] + 0x0100);
             nd_mesh_vtx(v, 4 * ncopy, 0);
             for (k = 0; k < ncopy; k++) {
+                FI_OPEN("shape_spell_loop_271", k); /* FLKRX8b: the loop index is the sub-object key of the draws */
                 nd_mesh_tri2(4 * k, 4 * k + 1, 4 * k + 2, 0, 4 * k, 4 * k + 2, 4 * k + 3, 0);
+                FI_CLOSE();
             }
+            FI_CLOSE();
         }
+        FI_CLOSE();
     }
 
     nd_xf_pop(G_MTX_MODELVIEW);

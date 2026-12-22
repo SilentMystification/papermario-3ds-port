@@ -159,6 +159,7 @@ void tubba_heart_attack_update(EffectInstance* effect) {
     time = data->lifetime;
 
     for (i = 0; i < TUBBA_MINI_HEART_COUNT; i++) {
+        FI_OPEN("tubba_heart_attack_loop_161", i); /* FLKRX8b: the loop index is the sub-object key of the draws */
         f32 x = data->initialX[i];
         f32 y = data->initialY[i];
         f32 z = data->initialZ[i];
@@ -289,6 +290,7 @@ void tubba_heart_attack_update(EffectInstance* effect) {
                 data->state[i] = HEART_STATE_DONE;
                 break;
         }
+        FI_CLOSE();
     }
 }
 

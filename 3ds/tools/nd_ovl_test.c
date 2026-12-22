@@ -24,6 +24,7 @@ s32 rand_int(s32 max) { return 0; }
 PmXf pm_xf;
 void pm_log_d(const char* f, ...) {}
 void pm_log_e(const char* f, ...) {}
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 int pm_debug_has(const char* w) { return 0; }
 
 static int bad;

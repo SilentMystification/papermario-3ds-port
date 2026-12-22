@@ -31,6 +31,7 @@ void pm_interp_drop_keys(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 static Mtx s1[4], s2a[4], s2b[4], s2c[4], s2x[4], l1[3], l2[3];
 
@@ -117,17 +118,78 @@ static int flkrx8_credits(int sub) {
     return bad;
 }
 
+/* FLKRX8b: a reused credits slot is a new line. The line node key is (serial << 16) | slot (fixed) or the slot alone (old pattern).
+ * Step 1: slot 0, serial 7, glyph at 0. Step 2: slot 0, serial 8, glyph at 50: a new line has no partner, so it must not pair. */
+static Mtx r1[1], r2[1];
+static int flkrx8_reuse(int serial_key) {
+    int bad = 0;
+    pm_interp_start();
+    pm_interp_open(serial_key ? ((7u << 16) | 0u) : 0u, 0u);
+    rec(SITE_G, &r1[0], 0.f);
+    pm_interp_close();
+    pm_interp_stop();
+    pm_interp_start();
+    pm_interp_open(serial_key ? ((8u << 16) | 0u) : 0u, 0u);
+    rec(SITE_G, &r2[0], 50.f);
+    pm_interp_close();
+    pm_interp_lerp(0.5f);
+    bad += absent(&r2[0]); /* found = a wrong partner */
+    pm_interp_stop();
+    return bad;
+}
+
+/* FLKRX8b: the node cap. 3000 children of the root in one frame (each its own key): two frames give the same node id at each index.
+ * A frame of 5000 children keeps the first 4095 and counts 905 over-cap nodes; the first 3000 keep their ids. The cap is pm_interp.c
+ * MAX_NODES (4096); the old cap (1024) fails the node count. Leaves stay at 1024 (MAX_LEAVES), so these nodes carry no leaf. */
+unsigned pm_interp_node_id(int i);
+int pm_interp_node_n(void);
+unsigned pm_interp_over_nodes(void);
+unsigned pm_interp_table_bytes(void);
+static unsigned nid[3001];
+static int flkrx8_nodes(void) {
+    int bad = 0;
+    unsigned over0, over1;
+    pm_interp_start();
+    over0 = pm_interp_over_nodes();
+    for (unsigned i = 0; i < 3000; i++) { pm_interp_open(0x2000u + i, 0u); pm_interp_close(); }
+    if (pm_interp_node_n() != 3001) bad++;
+    for (int k = 1; k <= 3000; k++) nid[k] = pm_interp_node_id(k);
+    pm_interp_stop();
+    pm_interp_start();
+    for (unsigned i = 0; i < 3000; i++) { pm_interp_open(0x2000u + i, 0u); pm_interp_close(); }
+    if (pm_interp_node_n() != 3001) bad++;
+    for (int k = 1; k <= 3000; k++) if (pm_interp_node_id(k) != nid[k]) bad++;
+    pm_interp_stop();
+    if (pm_interp_over_nodes() != over0) bad++;
+    over1 = pm_interp_over_nodes();
+    pm_interp_start();
+    for (unsigned i = 0; i < 5000; i++) { pm_interp_open(0x2000u + i, 0u); pm_interp_close(); }
+    if (pm_interp_node_n() != 4096) bad++;
+    if (pm_interp_over_nodes() - over1 != 905) bad++;
+    for (int k = 1; k <= 3000; k++) if (pm_interp_node_id(k) != nid[k]) bad++;
+    pm_interp_stop();
+    printf("flkrx8 nodes table bytes %u over %u\n", pm_interp_table_bytes(), pm_interp_over_nodes());
+    return bad;
+}
+
 static int flkrx8(void) {
     int bad = 0;
     /* the fixed pattern pairs every sub-object with its own partner */
     bad += flkrx8_parts(1);
     bad += flkrx8_credits(1);
+    bad += flkrx8_reuse(1);
+    bad += flkrx8_nodes();
     /* the image key: the same size and format give the same key (a reloaded raster keeps it), another size or call does not */
     if (pm_img_key(1, 32, 16, 2, 8) != pm_img_key(1, 32, 16, 2, 8)) bad++;
     if (pm_img_key(1, 32, 16, 2, 8) == pm_img_key(1, 64, 16, 2, 8)) bad++;
     if (pm_img_key(1, 32, 16, 2, 8) == pm_img_key(2, 32, 16, 2, 8)) bad++;
-    /* the control: the old pattern (no sub-object node) must fail, else the case does not test the fix */
-    int control = flkrx8_parts(0) + flkrx8_credits(0);
+    /* FLKRX8b: an owner id (the macro PM_CI_OWNED mixes owner * 2246822519u into the call key): two owners differ, a reload of
+     * one owner keeps the key (the raster is not in it). The old key (call ^ raster) changes on a reload: that is the control. */
+    if (pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8) == pm_img_key(1u ^ (8u * 2246822519u), 16, 16, 2, 8)) bad++;
+    if (pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8) != pm_img_key(1u ^ (7u * 2246822519u), 16, 16, 2, 8)) bad++;
+    int oldkey_reload_changes = (1u ^ 0x1000u) != (1u ^ 0x2000u);
+    /* the control: the old pattern (no sub-object node, the raster in the image key) must fail, else the case does not test the fix */
+    int control = flkrx8_parts(0) + flkrx8_credits(0) + flkrx8_reuse(0) + oldkey_reload_changes;
     if (control == 0) bad++;
     printf("flkrx8 %s control %d\n", bad ? "bad" : "ok", control);
     return bad;
