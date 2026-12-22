@@ -35,6 +35,7 @@ static double dsin_c(double a, int cosine) {
 }
 static void rot_y(D4 m, double deg) { double a = deg * 3.14159265358979323846 / 180.0, c = dsin_c(a, 1), s = dsin_c(a, 0); dident(m); m[0][0] = c; m[0][2] = s; m[2][0] = -s; m[2][2] = c; }
 static void rot_z(D4 m, double deg) { double a = deg * 3.14159265358979323846 / 180.0, c = dsin_c(a, 1), s = dsin_c(a, 0); dident(m); m[0][0] = c; m[0][1] = -s; m[1][0] = s; m[1][1] = c; }
+static void rot_x(D4 m, double deg) { double a = deg * 3.14159265358979323846 / 180.0, c = dsin_c(a, 1), s = dsin_c(a, 0); dident(m); m[1][1] = c; m[1][2] = s; m[2][1] = -s; m[2][2] = c; }
 static void scl(D4 m, double x, double y, double z) { dident(m); m[0][0] = x; m[1][1] = y; m[2][2] = z; }
 static double fabs_d(double a) { return a < 0 ? -a : a; }
 static double det3d(const D4 m) {
@@ -66,12 +67,12 @@ static const double PSY[NPS] = { 120.0, -120.0 };
 static const double TRI[3][3] = { { -1, -1, 0 }, { 1, -1, 0 }, { 0, 1, 0 } };
 
 /* one draw: returns its screen side and visibility in the port's sense */
-static int draw(int ry, int rz, int sc, int di, int sz, int ey, int ps, float g[4][4], int* sd, int* vis) {
-    D4 mr, mz, ms, mm, mt, mv, pr, gd;
+static int draw(int ry, int rz, int rx, int sc, int di, int sz, int ey, int ps, float g[4][4], int* sd, int* vis) {
+    D4 mr, mz, mxr, ms, mm, mt, mv, pr, gd;
     double sx = (sc & 1) ? -1 : 1, sy = (sc & 2) ? -1 : 1, sn = (sc & 4) ? -1 : 1;
     double size = SZV[sz];
-    rot_y(mr, 15.0 * ry); rot_z(mz, 15.0 * rz); scl(ms, sx, sy, sn);
-    dmul(mm, mz, mr); dmul(mm, mm, ms);
+    rot_y(mr, 15.0 * ry); rot_z(mz, 15.0 * rz); rot_x(mxr, 15.0 * rx); scl(ms, sx, sy, sn);
+    dmul(mm, mz, mr); dmul(mm, mm, mxr); dmul(mm, mm, ms);
     dident(mt); mt[0][3] = EYV[ey] - 0.0; mt[2][3] = -DIV[di];
     dmul(mv, mt, mm);
     memset(pr, 0, sizeof pr);
@@ -116,7 +117,7 @@ static int check_base(void) {
         mode_ok[ps] = gvw;
         for (int sz = 0; sz < NSZ; sz++) {
             int sd, vis;
-            if (!draw(0, 0, 0, 0, sz, 0, ps, g, &sd, &vis)) { ok = 0; printf("windrot FAIL baseline degenerate\n"); }
+            if (!draw(0, 0, 0, 0, 0, sz, 0, ps, g, &sd, &vis)) { ok = 0; printf("windrot FAIL baseline degenerate\n"); }
             if (!vis) { ok = 0; printf("windrot FAIL baseline not visible post %d size %d\n", ps, sz); }
             sbase[ps][sz] = sd;
             m0[ps][sz] = nd_cull_ccw(nd_entry_wind(gvw, g, NULL), 1);
@@ -151,7 +152,7 @@ int main(void) {
                                 int sd, vis;
                                 c->ry = (unsigned char)ry; c->rz = (unsigned char)rz; c->sc = (unsigned char)sc; c->di = (unsigned char)di;
                                 c->sz = (unsigned char)sz; c->ey = (unsigned char)ey; c->ps = (unsigned char)ps;
-                                c->ok = draw(ry, rz, sc, di, sz, ey, ps, c->g, &sd, &vis);
+                                c->ok = draw(ry, rz, 0, sc, di, sz, ey, ps, c->g, &sd, &vis);
                                 c->sd = sd; c->vis = vis;
                                 if (!c->ok) nskip++;
                                 float post_s[4][4] = { { 160, 0, 0, 0 }, { 0, (float)PSY[ps], 0, 0 }, { 0, 0, 0.5f, 0 }, { 0, 0, 0, 1 } };
@@ -180,6 +181,27 @@ int main(void) {
             if (kp != b->vis) { bad++; report_fail("batch", j, ccw, sd, b->vis, kp); }
         }
     }
+    /* X rotation (CULL7: the flo_24 water squares o219, o220 are XLU and RotateModel about X): single draws, rx 0 to 23 (15 degree steps) */
+    int nx = 0, nxskip = 0;
+    for (int ps = 0; ps < NPS; ps++)
+        for (int sz = 0; sz < NSZ; sz++)
+            for (int rx = 0; rx < 24; rx++)
+                for (int ry = 0; ry < NRY; ry += 5)
+                    for (int sc = 0; sc < NSC; sc++)
+                        for (int di = 0; di < NDI; di++)
+                            for (int ey = 0; ey < NEY; ey++) {
+                                float g[4][4];
+                                int sd, vis;
+                                int ok = draw(ry, 0, rx, sc, di, sz, ey, ps, g, &sd, &vis);
+                                if (!ok) { nxskip++; continue; }
+                                float post_s[4][4] = { { 160, 0, 0, 0 }, { 0, (float)PSY[ps], 0, 0 }, { 0, 0, 0.5f, 0 }, { 0, 0, 0, 1 } };
+                                int wind = nd_entry_wind(nd_post_wind((const float(*)[4])post_s), g, NULL);
+                                int ccw = nd_cull_ccw(wind, 1);
+                                int kp = kept(ps, sz, ccw, sd);
+                                nx++;
+                                if (kp != vis) { bad++; nfail++; if (nfail <= 10) printf("windrot FAIL rotx: rx %d ry %d sc %d dist %g size %g post %g side %d vis %d kept %d\n", rx * 15, ry * 15, sc, DIV[di], SZV[sz], PSY[ps], sd, vis, kp); }
+                            }
+    printf("windrot: x-rotation draws %d degenerate skipped %d\n", nx, nxskip);
     printf("windrot: cases %d degenerate skipped %d batch draws %d failing %d\n", ncases, nskip, nbatch, nfail);
     if (bad) { printf("windrot FAIL\n"); return 1; }
     printf("windrot PASS\n");

@@ -1,5 +1,6 @@
 #include <3ds.h>
 #include "pm_linear.h"
+#include "pm_clipmode.h" /* CULL7: the GPU user clip state (Debug tab row GPU user clip) */
 #include "pm_shotchk.h"
 #include "pm_membytes.h"
 #include "pm_qtm.h"
@@ -901,13 +902,19 @@ static struct { int dt[3]; float dm[2]; int dm_on, at[2]; unsigned sc[5]; int bl
 #define SH_CU 32u
 #define SH_ED 64u
 #define SH_UC 128u
-/* GP2: PICA user clip w - 0.05 >= 0 on raw-batch clip positions (gv_post row 3 is 0,0,0,1). */
+/* GP2: the fragment-stage user clip data of the raw batches (pm_clipmode.h). CULL7: the state is pm_clip_mode (Debug tab row GPU user clip).
+ * Mode 0 (normal) sends (0, 0, 0, 1): the plane w >= 0 (behind the eye). */
+extern int pm_clip_mode; /* pm_options.c, RAM only */
 static u32 gp2_clip_dat[4];
 static void gp2_clip_init(void) {
-    gp2_clip_dat[0] = f32tof24(0.f);
-    gp2_clip_dat[1] = f32tof24(0.f);
-    gp2_clip_dat[2] = f32tof24(0.f);
-    gp2_clip_dat[3] = f32tof24(1.f);
+    float d[4];
+    pm_clip_data(pm_clip_mode, d);
+    for (int i = 0; i < 4; i++) gp2_clip_dat[i] = f32tof24(d[i]);
+}
+/* CULL7: the menu changed the state: the data and the enable are sent again by the next raw draw */
+void pm_gpu_clip_changed(void) {
+    gp2_clip_init();
+    sh.has &= ~SH_UC;
 }
 /* DR1: O2 merges consecutive texture rectangles and fills with equal state into one draw.
  * rect_open: the open batch holds rectangles. Their draw state (effective combine mode, rect_z) is kept in rect_ec and rect_zb and
@@ -1571,7 +1578,7 @@ static void nd_native_submit(const NdDraw* dp, int tex) {
         if (nb.buf_cur != 2 || buf_bp != bb) { C3D_BufInfo* gb = C3D_GetBufInfo(); BufInfo_Init(gb); BufInfo_Add(gb, bb, 16, 3, 0x210); nb.buf_cur = 2; buf_bp = bb; }
     }
     if (gs.off_active) scissor_off(); else stage_scissor(); /* OFF-1: an off-screen target has its own scissor (citro3d state, not in the template words) */
-    sh_user_clip(1);
+    sh_user_clip(pm_clip_enable(pm_clip_mode)); /* CULL7: state 1 (off) sends no user clip */
     if (stencil_on) { stc_set(6, false, GPU_ALWAYS, 0, 0xff, 0); stencil_on = 0; } /* the citro3d effect copy says off too, as flush_draw does: nd_leave_native sends that copy again */
     if (!ndn_mode) { nd_shadow_reset(&ndn_sh); ndn_mode = 1; sc_shr++; }
     if (*(volatile unsigned*)(__C3D_Context + 32) & 0x3800000u) { ndn_sh.cfg_valid = 0; ndn_sh.u_on[0] = ndn_sh.u_on[1] = 0; } /* a dirty texture bind: C3Di_UpdateContext rebuilds the unit enable word from the units citro3d holds (a null unit 0 after a slot drop writes it off) and sends their blocks: the native shadow of both is stale, the native words write them again */
