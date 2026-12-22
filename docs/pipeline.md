@@ -12,6 +12,7 @@ The host unit `3ds/tests/host.d/pmdoc.sh` fails when this file, `sh 3ds/pm --hel
 | `gate <row>` | `sh 3ds/tools/merge_row.sh <row>`: merge into main, then the gate on the merged tree | none (one row) |
 | `audit` | `sh 3ds/tools/pm.d/audit.sh`: slow host tier, pipeline tests, kitguard on the newest main | `--now`, `--status`, `--nocache` |
 | `status` | one screen: main commit, dirty files, running jobs, last gate stages, last audit, cache state | none |
+| `push-build` | `sh 3ds/build.sh` with no lane (main's build number), then `binchk.py` of the ELF against `docs/handoff/push_strings.txt`; prints the CIA path, the 3dsx sha1 and binchk ok | none (`--help`) |
 
 - `build`: the lane output folder is `build3ds/lane-<PM_LANE>/`.
 - `test --all`: every unit, the SLOW tier too. Without it the FAST tier runs (`# HOSTTIER:` line 2 of each host.d script).
@@ -30,6 +31,7 @@ The host unit `3ds/tests/host.d/pmdoc.sh` fails when this file, `sh 3ds/pm --hel
 | shape outputs | docker volume `pm3ds-shape` (`pm3ds-shape-cold<pid>` with `PM_CACHE=off`) | `PM_CACHE=off` |
 | assets | docker volume `pm3ds-assets-<AHASH>` | none (content key) |
 | bench base | `build3ds/basebin/` (main folder) | `bench.py base` (bench bases only) |
+| artifacts | `build3ds/artifacts/<key>/` (main folder; key = tree of the commit + build key + build number + flags) | `PM_CACHE=off` (no read, no write); newest 8 kept |
 
 ## Env vars
 
@@ -77,3 +79,19 @@ Stage seconds go to `build3ds/out/merge_time_<row>.txt` on a merged row. `sh 3ds
 `sh 3ds/pm audit` runs the slow host tier, pipeline and kitguard on the newest main, once per day, at the lowest priority.
 Result line: `build3ds/out/audit.txt` (`audit <day> <commit> PASS` or `FAIL <steps>`). A FAIL writes `build3ds/out/gate_nocache`: the next gate runs with `PM_CACHE=off` until a PASS removes it.
 Step output: `build3ds/out/audit_<step>.txt`.
+
+## One compile per tree (PIPE9)
+
+`build.sh` stores each finished build (3dsx, ELF, map, smdh, CIA, memcheck line) under `build3ds/artifacts/<key>`. The key is the
+git tree of the built commit, the build key (code, asset, shape and image ids), the build number with its lane suffix, the commit id,
+and the output flags (devkit, fncov, fprof, region, header, noasset, disc art). A later build with the same key copies the stored
+files and prints `build: cached <tree>` (no slot, no docker). The merge gate builds with no lane, so `sh 3ds/pm push-build` on main
+after a merge is a hit. Test: `sh 3ds/tests/artcache/run.sh` (run by the pipeline tests; `seed` must fail).
+
+| Repeat | Where | Same inputs | Seconds |
+|---|---|---|---|
+| console build of main after the gate (build_only.sh, untracked) | `build3ds/out/build_only.sh` | yes: removed by `push-build` (artifact hit) | OPEN (75 s measured by the orchestrator, FACT) |
+| gate build of a lane tree (lane suffix in the build number) | `merge_row.sh` gate build; `build.sh` lane key | no: the build number differs (lane suffix); not removed | OPEN |
+| cold build `PM_CACHE=off` | `build.sh` | by design (no cache read) | OPEN |
+| generator docker runs (gfx_tab, pso_tab, shapes, texkey) | `build.sh` `gen_run`, `sh_run`, `tk_run` | yes when hit (gencache); a miss runs once | OPEN |
+| host image build per unit | `nd_host_test.sh` | OPEN (not read in this pass) | OPEN |

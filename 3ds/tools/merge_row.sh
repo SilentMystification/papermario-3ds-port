@@ -69,9 +69,11 @@ for p in $(git -C "$gwt" ls-files -s | awk '$1 == 160000 {print $4}'); do
 done
 
 # 4. gate on the merged tree. Scope: pipeline and kitguard only when a tool, a test, the kit, build.sh or docker changed.
+# PIPE9: the gate builds with no lane (PM_LANE empty): its build number and output match main's, so `sh 3ds/pm push-build` on
+# main is a hit on the gate's stored artifact. The c0gate reads the gate output of build3ds/ (not lane-merge).
 gate() { # <stage> <command>
     s=$(date +%s)
-    PM_ROW=merge PM_LANE=merge sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1 || {
+    PM_ROW=merge PM_LANE= sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1 || {
         echo "merge_row: refused: gate $1 failed (output $out/merge_fg_$1_$row.txt); main unchanged" >&2; exit 11; }
     eval "g_$1=$(( $(date +%s) - s ))"
 }
@@ -79,7 +81,7 @@ gate() { # <stage> <command>
 [ -f "$out/gate_nocache" ] && export PM_CACHE=off
 gate build "${PM_FG_BUILD:-sh 3ds/build.sh}"
 s=$(date +%s)
-sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
+sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
 case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
     echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
 g_c0=$(( $(date +%s) - s ))
