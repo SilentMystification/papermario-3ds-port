@@ -545,6 +545,7 @@ SpriteComponent** spr_allocate_components(s32 count) {
         component = (SpriteComponent*) listPos;
     }
 
+    ASSERT(listStart != nullptr); /* CRASH2: the list block is written below */
     component = (SpriteComponent*)((s32)(component) + (listSize / 4) * 4);
 
     // fill list values
