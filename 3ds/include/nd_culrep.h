@@ -28,6 +28,7 @@ typedef struct {
 typedef struct {
     unsigned models, listed, emitted, drop_none, drop_other, slotfix, ringfail, ringfull, deadslot, flagged;
     unsigned box_n, box_culled; /* the game-side model box test of the window (model.c render_models) */
+    unsigned raw_a, raw_z;     /* native raw batches refused for a missing pass A / zmark template in the window (nraw_why 1 and 2) */
 } CulRepSum;
 
 /* triangles of a display list: walks at most 4096 ops, stops at ND_FS_END */

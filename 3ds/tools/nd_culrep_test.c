@@ -47,7 +47,7 @@ int main(void) {
     CHECK(bn == 0 && bc == 0, "box take clears the counters");
     s.models = 3; s.listed = 12; s.emitted = 11; s.drop_none = 1; s.deadslot = 0; s.flagged = 2; /* the three draws of the line below */
     CHECK(culrep_sum_line(lb, sizeof lb, 120u, &s) > 0, "sum line fits");
-    CHECK(strcmp(lb, "culrep sum f120 models 3 listed 12 emitted 11 drop none 1 dead 0 other 0 slotfix 0 ringfail 0 ringfull 0 flagged 2 box 3 culled 2") == 0, "sum line text");
+    CHECK(strcmp(lb, "culrep sum f120 models 3 listed 12 emitted 11 drop none 1 dead 0 other 0 slotfix 0 ringfail 0 ringfull 0 flagged 2 box 3 culled 2 rawA 0 rawZ 0") == 0, "sum line text");
     CHECK(culrep_model_line(lb, 10, 1u, &a) == 0, "short buffer refused");
 
     if (bad) return 1;

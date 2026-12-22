@@ -47,7 +47,7 @@ void culrep_sum_add(CulRepSum* s, const CulRepModel* m) {
 }
 
 int culrep_sum_line(char* out, unsigned n, unsigned f, const CulRepSum* s) {
-    int k = snprintf(out, n, "culrep sum f%u models %u listed %u emitted %u drop none %u dead %u other %u slotfix %u ringfail %u ringfull %u flagged %u box %u culled %u",
-        f, s->models, s->listed, s->emitted, s->drop_none, s->deadslot, s->drop_other, s->slotfix, s->ringfail, s->ringfull, s->flagged, s->box_n, s->box_culled);
+    int k = snprintf(out, n, "culrep sum f%u models %u listed %u emitted %u drop none %u dead %u other %u slotfix %u ringfail %u ringfull %u flagged %u box %u culled %u rawA %u rawZ %u",
+        f, s->models, s->listed, s->emitted, s->drop_none, s->deadslot, s->drop_other, s->slotfix, s->ringfail, s->ringfull, s->flagged, s->box_n, s->box_culled, s->raw_a, s->raw_z);
     return (k < 0 || (unsigned)k >= n) ? 0 : k;
 }
