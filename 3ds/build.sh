@@ -336,7 +336,8 @@ publish_3dsx() {
     fi
 }
 # MEMGATE: the console memory check of this build's map (3ds/tools/memcheck.py). OVER is a warning here (push_3ds.sh stops it).
-memcheck_line() { $PYX 3ds/tools/memcheck.py --map $OUT/pm_3ds.map > $OUT/memcheck_line.txt 2>&1 || true; cat $OUT/memcheck_line.txt; }
+# PIPE10: one line (--quiet). The gate (merge_row.sh) fails only on a margin below the parent's margin, not on OVER itself.
+memcheck_line() { $PYX 3ds/tools/memcheck.py --map $OUT/pm_3ds.map --quiet > $OUT/memcheck_line.txt 2>&1 || true; head -n 1 $OUT/memcheck_line.txt; }
 # HC0/LOOP2: the hot code line runs detached; it goes to $OUT/hotset_line.txt (temp name, one mv).
 hotset_line() {
     ht=$OUT/hotset_line.tmp.$$

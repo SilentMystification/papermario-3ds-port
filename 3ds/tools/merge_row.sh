@@ -48,6 +48,14 @@ while IFS='	' read -r sha spath; do
         echo "merge_row: refused: kit $spath commit $sha is not on the kit main; land the kit change on the kit main first, then move the gitlink" >&2; exit 9; }
 done < "$tmpd/subs"
 
+# 2b. PIPE10 conflict pre-check: git merge-tree of main and the row, before any worktree or gate. A conflict returns at
+# once (exit 3, the files printed, main untouched). Exit 1 of merge-tree is a conflict; any other failure refuses.
+pc=$(git merge-tree --write-tree --name-only --no-messages "$pre" "$row" 2>&1); pr=$?
+if [ "$pr" = 1 ]; then
+    echo "merge_row: conflict pre-check: conflicts in:" >&2; printf '%s\n' "$pc" | tail -n +2 | sed 's/^/  /' >&2; exit 3
+fi
+[ "$pr" = 0 ] || { echo "merge_row: refused: merge-tree failed: $pc" >&2; exit 2; }
+
 # 3. merge in the throwaway worktree of main
 cleanup_gwt; git worktree add -q --detach "$gwt" "$pre" || { echo "merge_row: refused: worktree of main failed" >&2; exit 2; }
 cd "$gwt" || exit 2
@@ -68,31 +76,65 @@ for p in $(git -C "$gwt" ls-files -s | awk '$1 == 160000 {print $4}'); do
         echo "merge_row: refused: kit $p checkout in the gate tree failed or timed out (MR_GIT_TIMEOUT ${MR_GIT_TIMEOUT:-120} s); main unchanged" >&2; exit 11; }
 done
 
-# 4. gate on the merged tree. Scope: pipeline and kitguard only when a tool, a test, the kit, build.sh or docker changed.
-# PIPE9: the gate builds with no lane (PM_LANE empty): its build number and output match main's, so `sh 3ds/pm push-build` on
-# main is a hit on the gate's stored artifact. The c0gate reads the gate output of build3ds/ (not lane-merge).
-gate() { # <stage> <command>
-    s=$(date +%s)
-    PM_ROW=merge PM_LANE= sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1 || {
-        echo "merge_row: refused: gate $1 failed (output $out/merge_fg_$1_$row.txt); main unchanged" >&2; exit 11; }
-    eval "g_$1=$(( $(date +%s) - s ))"
-}
+# 4. gate on the merged tree. PIPE10: build, host and tests run in parallel (none reads the build output); c0gate waits
+# for the build only. Gate time = max(build, host, tests) + c0gate. A stage writes its rc and seconds to $tmpd.
+# Scope: pipeline and kitguard only when a tool, a test, the kit, build.sh or docker changed.
 # the daily audit (pm.d/audit.sh) turns the gate cache off after a FAIL; the merge still lands or is refused by its own gate
 [ -f "$out/gate_nocache" ] && export PM_CACHE=off
-gate build "${PM_FG_BUILD:-sh 3ds/build.sh}"
-s=$(date +%s)
-sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
-case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
-    echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
-g_c0=$(( $(date +%s) - s ))
-gate host "${PM_FG_HOST:-sh 3ds/tools/nd_host_test.sh}"
-g_tests=0; scope=src
+g_build=0; g_c0=0; g_host=0; g_tests=0; scope=src
 git diff --name-only "$pre" HEAD | grep -Eq '^(3ds/tools/|3ds/tests/|libs/ctr-devkit|3ds/build\.sh|docker/)' && scope=tools
-if [ "$scope" = tools ]; then gate tests "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}"; fi
+# PIPE9: the gate runs with no lane (PM_LANE empty): its build number and output match main's (the push-build hit). Its c0gate
+# reads build3ds/pm_3ds.elf.
+gate_bg() { # <stage> <command>: background; rc and seconds go to $tmpd/rc_<stage> and $tmpd/g_<stage>
+    ( s=$(date +%s); PM_ROW=merge PM_LANE= sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1; echo $? > "$tmpd/rc_$1"
+      echo $(( $(date +%s) - s )) > "$tmpd/g_$1" ) &
+}
+gate_bg build "${PM_FG_BUILD:-sh 3ds/build.sh}"; pb=$!
+gate_bg host "${PM_FG_HOST:-sh 3ds/tools/nd_host_test.sh}"
+[ "$scope" = tools ] && gate_bg tests "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}"
+wait "$pb"
+gate_rc() { # <stage>: refuse (exit 11) when the stage rc is not 0; sets g_<stage> from its seconds
+    [ "$(cat "$tmpd/rc_$1" 2>/dev/null)" = 0 ] || { wait; echo "merge_row: refused: gate $1 failed (output $out/merge_fg_$1_$row.txt); main unchanged" >&2; exit 11; }
+    eval "g_$1=$(cat "$tmpd/g_$1")"
+}
+gate_rc build
+# 4b. PIPE10 memcheck: the margin (KB) of the gated build against the margin recorded for the main commit the gate started
+# from (build3ds/out/memcheck_main.txt: "<commit> <margin>", written when a row lands). Below the parent margin is a
+# regression: refused, exit 11. A standing OVER (below the safety) is not a gate failure. No record for $pre: not judged.
+mc=$(head -n 1 "$gwt/build3ds/memcheck_line.txt" 2>/dev/null | sed -n 's/.* margin \(-*[0-9][0-9]*\) .*/\1/p')
+pmrec=$(cat "$out/memcheck_main.txt" 2>/dev/null); pm_commit=${pmrec%% *}; pm_margin=${pmrec#* }
+if [ -z "$mc" ]; then echo "merge_row: memcheck: no margin line in the gated build (not judged)" >&2
+elif [ "$pm_commit" = "$pre" ] && [ -n "$pm_margin" ] && [ "$mc" -lt "$pm_margin" ]; then
+    wait; echo "merge_row: refused: gate memcheck: margin $mc KB is below the parent margin $pm_margin KB (a regression); main unchanged" >&2; exit 11
+else echo "merge_row: memcheck margin $mc KB (parent margin ${pm_margin:-none} KB)"; fi
+c0_stage() { # the c0gate of the gate elf (build3ds/pm_3ds.elf, PIPE9); refused (exit 11) unless its last line is the zero line
+    s=$(date +%s)
+    sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
+    case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
+        wait; echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
+    g_c0=$(( $(date +%s) - s ))
+}
+c0_stage
+wait
+gate_rc host
+[ "$scope" = tools ] && gate_rc tests
 
-# 5. land: main moves to the merged tree, only when main is still where the gate started
+# 5. land: main moves to the merged tree. PIPE10: when main moved during the gate, the row is merged onto the new main if
+# (a) the new main commits touch only docs/handoff (the code is the gated code: no re-gate), or (b) they touch no file the
+# row changes (c0gate re-runs on the gated elf). Otherwise refused, nothing landed.
 cd "$top" || exit 2
-[ "$(git rev-parse HEAD)" = "$pre" ] || { echo "merge_row: refused: main moved during the gate; nothing landed" >&2; exit 2; }
+now=$(git rev-parse HEAD)
+if [ "$now" != "$pre" ]; then
+    git diff --name-only "$pre" "$now" | sort -u > "$tmpd/newf"
+    git diff --name-only "$base" "$row" | sort -u > "$tmpd/rowf"
+    if grep -v '^docs/handoff/' "$tmpd/newf" | grep -q .; then
+        [ -z "$(comm -12 "$tmpd/newf" "$tmpd/rowf")" ] || { echo "merge_row: refused: main moved during the gate and its commits change files the row changes; nothing landed" >&2; exit 2; }
+        c0_stage
+    fi
+    git -C "$gwt" checkout -q --detach "$now" && git -C "$gwt" merge --no-ff -q -F "$msg" "$row" > "$tmpd/merge2" 2>&1 || {
+        cat "$tmpd/merge2" >&2; echo "merge_row: refused: main moved during the gate and the merge onto it conflicts; nothing landed" >&2; exit 2; }
+    echo "merge_row: main moved to $(git rev-parse --short "$now") during the gate; row merged onto it" >&2
+fi
 git merge --ff-only -q "$(git -C "$gwt" rev-parse HEAD)" > "$tmpd/ff" 2>&1 || { cat "$tmpd/ff" >&2; echo "merge_row: refused: main cannot fast-forward (main folder changed)" >&2; exit 2; }
 
 # 6. KIT: each kit folder of main is at its gitlink (git merge does not move a submodule checkout). Exit 10.
@@ -109,7 +151,9 @@ if [ -n "${WT_GC:-}" ]; then sh "$WT_GC" --apply --only "$row"; else sh 3ds/tool
 gcrc=$?
 if git branch -d "$row" >/dev/null 2>&1; then bstate=deleted; else bstate=kept; fi
 
-# 8. summary (seconds per stage). merge_time_<row>.txt: the stage seconds of the last merged gate (read by `sh 3ds/pm status`)
+# 8. the margin of the landed main (the parent margin of the next gate; PIPE10 memcheck), then the summary (seconds per stage).
+[ -n "$mc" ] && printf '%s %s\n' "$(git rev-parse HEAD)" "$mc" > "$out/memcheck_main.txt"
+# merge_time_<row>.txt: the stage seconds of the last merged gate (read by `sh 3ds/pm status`)
 printf 'build=%s c0=%s host=%s tests=%s total=%s\n' "$g_build" "$g_c0" "$g_host" "$g_tests" "$(( $(date +%s) - t0 ))" > "$out/merge_time_$row.txt"
 echo "merge_row: merged $row as $(git rev-parse --short HEAD) in $(( $(date +%s) - t0 )) s: merge $(( mt - t0 )) s, build $g_build s, c0gate $g_c0 s, host $g_host s, tests $g_tests s"
 echo "merge_row: wt_gc rc $gcrc; branch $row $bstate"
