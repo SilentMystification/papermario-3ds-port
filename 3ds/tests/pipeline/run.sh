@@ -14,6 +14,7 @@ set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
 self="$ROOT/3ds/tests/pipeline/run.sh"
+
 mode=${1:-real}
 if [ "$mode" = all ]; then
     # PIPE6: the real run and every seed run in parallel (xargs -P 13, not the cpu pool: a test grant would wait behind
@@ -38,6 +39,8 @@ if [ "$mode" = all ]; then
     echo "pipeline e2e all: rc $rc ($ncaught of $nseed seeds caught)"
     exit $rc
 fi
+# PIPE9: the artifact store (one build per tree): a fake build counts its calls (3ds/tests/artcache/run.sh)
+if [ "$mode" = real ]; then sh "$ROOT/3ds/tests/artcache/run.sh" > "$ROOT/build3ds/out/artcache.txt" 2>&1 || { echo "PIPELINE FAIL stage artcache: see build3ds/out/artcache.txt"; tail -n 5 "$ROOT/build3ds/out/artcache.txt"; exit 1; }; echo "stage artcache: ok"; fi
 seed=""
 if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|stale|otherkit|wtgc|setE|norc|nopre>}; fi
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
