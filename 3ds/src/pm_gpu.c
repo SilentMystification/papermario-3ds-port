@@ -5,6 +5,7 @@
 #include "pm_membytes.h"
 #include "pm_qtm.h"
 #include "nd_srmap.h"
+#include "nd_rawplan.h" /* CULL9 C: the passes of a raw batch */
 #include "pm_hangdump.h"
 void pm_gx_room(void); /* HANG1a */
 #include <3ds/gpu/gpu.h>
@@ -1686,7 +1687,7 @@ void pm_gpu_native_submit_draw(NdDraw* d, const uint16_t* sd, unsigned nidx, int
 
 
 const float (*pm_gbi_combined_ptr(void))[4];
-static unsigned nraw_why[10]; /* nd_raw_native refusals (the walker draws the batch): 4 pm5 zmark, 6 plan tex1 without unit 1 words, 8 unit 0 (off-screen image or debug override), 9 template table full. CULL9: 1 pass A not built (raw_decal_pass_a), 2 zmark pass 3 not built (raw_zmark_pass): silent, no refusal. Slots 3, 5 and 7 are no longer refusals. */
+static unsigned nraw_why[10]; /* nd_raw_native refusals (the walker draws the batch): 1 pass A template missing (decal2), 2 zmark pass 3 template missing, 4 pm5 zmark, 6 plan tex1 without unit 1 words, 8 unit 0 (off-screen image or debug override), 9 template table full. Slots 3, 5 and 7 are no longer refusals. */
 void pm_gpu_nraw_why(unsigned* o) { for (unsigned i = 0; i < 10; i++) o[i] = nraw_why[i]; }
 void pm_gpu_fb2_stat(unsigned* o); /* FB-2 log: template high mark, evictions, forced splits */
 /* OFF-2: the unit 0 words of the grab copy (grab_tex), as the walker bind (dc_bind) sends them. The copy is one fixed buffer: force keeps the words in
@@ -1806,20 +1807,12 @@ static __attribute__((cold, noinline)) void wl_log(const NdDraw* d, int z, int d
     }
 }
 /* S6-2c-3 decal pass A of a native raw batch: the stencil mark, no colour, no depth write (out of line: rare, keeps nd_raw_native small) */
-static __attribute__((noinline)) void raw_decal_pass_a(const NdTmplKey* nk, const NdDraw* d, int tex) {
-    NdTmplKey ka = *nk;
-    ka.pass = 1;
-    int ida = nd_tmpl_build(&ka);
-    if (ida >= 0) { NdDraw da = *d; da.tmpl = ida; nd_native_submit(&da, tex); }
-    else nraw_why[1]++; /* CULL9 C1: no pass A (template table full): the pass B below draws with no stencil mark, no refusal */
+static __attribute__((noinline)) void raw_decal_pass_a(int ida, const NdDraw* d, int tex) {
+    NdDraw da = *d; da.tmpl = ida; nd_native_submit(&da, tex); /* CULL9 C: ida built and checked by nd_raw_native (raw_batch_plan) */
 }
 /* FB-1 ZM: pass 3 is the same triangles at the constant depth r_zmark_zn (z clip = zn * w: palette row 2 := zn * row 3, as nd_model.c). Stencil EQUAL, cleared as it passes */
-static __attribute__((noinline)) void raw_zmark_pass(const NdTmplKey* nk, const NdDraw* d, const float (*palk)[16], unsigned npal, int tex) {
-    NdTmplKey kb = *nk;
-    kb.pass = 3; kb.zmark = 0;
-    int idb = nd_tmpl_build(&kb);
-    if (idb < 0) nraw_why[2]++; /* CULL9 C2: no zmark pass 3 (template table full): the depth of the zmark is not written, no refusal */
-    if (idb >= 0) {
+static __attribute__((noinline)) void raw_zmark_pass(int idb, const NdDraw* d, const float (*palk)[16], unsigned npal, int tex) {
+    { /* CULL9 C: idb built and checked by nd_raw_native (raw_batch_plan) */
         float palz[ND_NPAL][16], palzk[ND_NPAL][16];
         for (unsigned k = 0; k < npal; k++) {
             memcpy(palz[k], palk[k], 64);
@@ -1908,6 +1901,14 @@ static int nd_raw_native(void) {
     if (gs.combine == 8) { nk.w0 = plan_k[0]; nk.w1 = plan_k[1]; nk.two = (uint8_t)plan_k[2]; nk.t1only = (uint8_t)(plan_k[3] & 1u); nk.dblend = (uint8_t)((plan_k[3] >> 4) & 1u); } /* KAMEK2 */
     int id = nd_tmpl_build(&nk);
     if (id < 0) { nd_native_refused++; nraw_why[9]++; cen_why = CW_NRK(9); return 0; }
+    /* CULL9 C: pass A (decal2) and pass Z (zmark) are built before any pass is submitted. A missing one refuses the whole batch to the walker
+     * (raw_batch_plan, nd_rawplan.h): pass B never draws without its stencil mark, and no zmark pass is dropped silently. */
+    NdTmplKey ka_ = nk, kz_ = nk; ka_.pass = 1; kz_.pass = 3; kz_.zmark = 0;
+    const int ida_ = decal2 ? nd_tmpl_build(&ka_) : -1;
+    const int idz_ = (z && gs.r_zmark) ? nd_tmpl_build(&kz_) : -1;
+    unsigned rw_ = 0u;
+    const unsigned pl_ = raw_batch_plan(decal2, z && gs.r_zmark, ida_ >= 0, id >= 0, idz_ >= 0, &rw_);
+    if (!pl_) { nd_native_refused++; nraw_why[rw_]++; cen_why = CW_NRK(rw_); return 0; } /* rw_ 1: pass A, 2: zmark pass, 3: pass B */
     if (gs.combine == 8 && __builtin_expect(ndplan_on != 0, 0)) ndplan_check(nk.w0, nk.w1, nk.two, nk.t1only);
     { extern unsigned pm_gbi_dbg_orb_tag(void); if (__builtin_expect(pm_gbi_dbg_orb_tag() != 0, 0)) orb_log("native", z, -1, i8_0, i8_1, nb.gni / 3u, 1); } /* FX1-3; PERF2: the cold call only for a tagged list (else GCC predicts the close never executed) */
     /* from here the batch is drawn natively */
@@ -1949,9 +1950,9 @@ static int nd_raw_native(void) {
     d.nidx = nb.gni;
     if (ndm_live) ndm_cmp(&nk, &d);
     if (wl_on()) wl_log(&d, z, decal2, id, tex, tex1, &u0, &u1);
-    if (decal2) raw_decal_pass_a(&nk, &d, tex);
+    if (pl_ & RAW_PASS_A) raw_decal_pass_a(ida_, &d, tex);
     nd_native_submit(&d, tex);
-    if (z && gs.r_zmark) raw_zmark_pass(&nk, &d, (const float(*)[16])palk, npal, tex);
+    if (pl_ & RAW_PASS_Z) raw_zmark_pass(idz_, &d, (const float(*)[16])palk, npal, tex);
     if (rd_st == 2) orbreg_dump(); /* FX1-2 plan 5 orbreg: the register shadow at a glow draw */
     return 1;
 }
