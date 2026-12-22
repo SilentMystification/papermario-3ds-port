@@ -11,6 +11,8 @@ D="$ROOT/build3ds/out/cachekey"; mkdir -p "$D"
 W="$T/gate"
 cleanup() { git worktree remove --force "$W" >/dev/null 2>&1; rm -rf "$T"; }
 trap cleanup EXIT
+# the build key file goes: an up-to-date tree skips without the artifact store, so the first build must take the store path
+rm -f "$ROOT/build3ds/build_key.txt"
 env -u PM_LANE -u PM_ROW sh 3ds/build.sh > "$D/first.txt" 2>&1 || { echo "cachekey: FAIL first build exit $?: see $D/first.txt"; exit 1; }
 git worktree add --detach "$W" HEAD >/dev/null 2>&1 || { echo "cachekey: FAIL worktree add"; exit 1; }
 (cd "$W" && git -c protocol.file.allow=always submodule update --init libs/ctr-devkit >/dev/null 2>&1) || { echo "cachekey: FAIL submodule init"; exit 1; }
