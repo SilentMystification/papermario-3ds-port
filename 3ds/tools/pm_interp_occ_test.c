@@ -86,6 +86,14 @@ int main(int argc, char** argv) {
                 r_close();
             }
         }
+        /* FLKRX8b: a burst of 5000 opens in each frame reaches the node cap (4096), so capn > 0 is certain, not a count of the random walk */
+        for (int c = 0; c < 32; c++) { pm_interp_close(); r_close(); } /* back to the root: the depth cap would skip every open */
+        for (unsigned k = 0; k < 5000; k++) {
+            pm_interp_open(7, k & 0xFFF);
+            r_open(7, k & 0xFFF);
+            pm_interp_close();
+            r_close();
+        }
         if ((int)pm_interp_node_n() != rnnode) bad++;
         for (int i = 0; i < rnnode; i++) {
             unsigned rid = rn[i].id;
