@@ -41,6 +41,8 @@ if [ "$mode" = all ]; then
 fi
 # PIPE9: the artifact store (one build per tree): a fake build counts its calls (3ds/tests/artcache/run.sh)
 if [ "$mode" = real ]; then sh "$ROOT/3ds/tests/artcache/run.sh" > "$ROOT/build3ds/out/artcache.txt" 2>&1 || { echo "PIPELINE FAIL stage artcache: see build3ds/out/artcache.txt"; tail -n 5 "$ROOT/build3ds/out/artcache.txt"; exit 1; }; echo "stage artcache: ok"; fi
+# PIPE11: two worktrees of one commit give one artifact key (a docker build of the image: real mode only)
+if [ "$mode" = real ]; then sh "$ROOT/3ds/tests/cachekey/run.sh" > "$ROOT/build3ds/out/cachekey.txt" 2>&1 || { echo "PIPELINE FAIL stage cachekey: see build3ds/out/cachekey.txt"; tail -n 5 "$ROOT/build3ds/out/cachekey.txt"; exit 1; }; echo "stage cachekey: ok"; fi
 seed=""
 if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|stale|otherkit|wtgc|setE|norc|nopre>}; fi
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
