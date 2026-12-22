@@ -1281,9 +1281,9 @@ void load_player_actor(void) {
     s32 j;
 
     player = battleStatus->playerActor = heap_malloc(sizeof(*player));
-    player->serial = pm_interp_serial(); /* FLKRX6 */
 
     ASSERT(player != nullptr);
+    player->serial = pm_interp_serial(); /* FLKRX6 */
 
     player->ordinal = battleStatus->nextActorOrdinal++;
     player->footStepCounter = 0;
@@ -1525,10 +1525,10 @@ void load_partner_actor(void) {
         }
         partCount = actorBP->partCount;
         battleStatus->partnerActor = heap_malloc(sizeof(*partnerActor));
-        partnerActor->serial = pm_interp_serial(); /* FLKRX6 */
         partnerActor = battleStatus->partnerActor;
 
         ASSERT(partnerActor != nullptr);
+        partnerActor->serial = pm_interp_serial(); /* FLKRX6: after the assignment and the ASSERT (a NULL or unset local here faulted) */
 
         actorBP->level = playerData->partners[playerData->curPartner].level;
         partnerActor->ordinal = battleStatus->nextActorOrdinal++;
@@ -1775,9 +1775,9 @@ Actor* create_actor(Formation formation) {
     }
 
     actor = battleStatus->enemyActors[i] = heap_malloc(sizeof(*actor));
-    actor->serial = pm_interp_serial(); /* FLKRX6: a new interp node per actor, also when the slot is reused */
 
     ASSERT(actor != nullptr);
+    actor->serial = pm_interp_serial(); /* FLKRX6: a new interp node per actor, also when the slot is reused */
 
     actor->ordinal = battleStatus->nextActorOrdinal++;
     actor->footStepCounter = 0;

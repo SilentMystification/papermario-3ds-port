@@ -124,9 +124,9 @@ s32 create_npc_impl(NpcBlueprint* blueprint, AnimID* animList, s32 isPeachNpc) {
     ASSERT(i < MAX_NPCS);
 
     (*gCurrentNpcListPtr)[i] = npc = heap_malloc(sizeof(*npc));
-    npc->serial = pm_interp_serial(); /* FLKRX6: a new interp node per npc, also when the list slot is reused */
     gNpcCount++;
     ASSERT(npc != nullptr);
+    npc->serial = pm_interp_serial(); /* FLKRX6: a new interp node per npc, also when the list slot is reused */
 
     npc->flags = blueprint->flags | (NPC_FLAG_TOUCHES_GROUND | NPC_FLAG_DIRTY_SHADOW | NPC_FLAG_HAS_SHADOW | NPC_FLAG_ENABLED);
     if (isPeachNpc) {
