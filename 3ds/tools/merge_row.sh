@@ -96,18 +96,34 @@ gate_rc() { # <stage>: refuse (exit 11) when the stage rc is not 0; sets g_<stag
     eval "g_$1=$(cat "$tmpd/g_$1")"
 }
 gate_rc build
-s=$(date +%s)
-sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
-case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
-    wait; echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
-g_c0=$(( $(date +%s) - s ))
+c0_stage() { # the c0gate of the lane-merge elf; refused (exit 11) unless its last line is the zero line
+    s=$(date +%s)
+    sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
+    case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
+        wait; echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
+    g_c0=$(( $(date +%s) - s ))
+}
+c0_stage
 wait
 gate_rc host
 [ "$scope" = tools ] && gate_rc tests
 
-# 5. land: main moves to the merged tree, only when main is still where the gate started
+# 5. land: main moves to the merged tree. PIPE10: when main moved during the gate, the row is merged onto the new main if
+# (a) the new main commits touch only docs/handoff (the code is the gated code: no re-gate), or (b) they touch no file the
+# row changes (c0gate re-runs on the gated elf). Otherwise refused, nothing landed.
 cd "$top" || exit 2
-[ "$(git rev-parse HEAD)" = "$pre" ] || { echo "merge_row: refused: main moved during the gate; nothing landed" >&2; exit 2; }
+now=$(git rev-parse HEAD)
+if [ "$now" != "$pre" ]; then
+    git diff --name-only "$pre" "$now" | sort -u > "$tmpd/newf"
+    git diff --name-only "$base" "$row" | sort -u > "$tmpd/rowf"
+    if grep -v '^docs/handoff/' "$tmpd/newf" | grep -q .; then
+        [ -z "$(comm -12 "$tmpd/newf" "$tmpd/rowf")" ] || { echo "merge_row: refused: main moved during the gate and its commits change files the row changes; nothing landed" >&2; exit 2; }
+        c0_stage
+    fi
+    git -C "$gwt" checkout -q --detach "$now" && git -C "$gwt" merge --no-ff -q -F "$msg" "$row" > "$tmpd/merge2" 2>&1 || {
+        cat "$tmpd/merge2" >&2; echo "merge_row: refused: main moved during the gate and the merge onto it conflicts; nothing landed" >&2; exit 2; }
+    echo "merge_row: main moved to $(git rev-parse --short "$now") during the gate; row merged onto it" >&2
+fi
 git merge --ff-only -q "$(git -C "$gwt" rev-parse HEAD)" > "$tmpd/ff" 2>&1 || { cat "$tmpd/ff" >&2; echo "merge_row: refused: main cannot fast-forward (main folder changed)" >&2; exit 2; }
 
 # 6. KIT: each kit folder of main is at its gitlink (git merge does not move a submodule checkout). Exit 10.

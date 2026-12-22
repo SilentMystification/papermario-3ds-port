@@ -174,5 +174,37 @@ if [ "$rc" = 3 ] && [ ! -f "$T/built" ] && [ "$(git rev-parse HEAD)" = "$before"
 result $p "(o) conflict pre-check: exit 3 before the gate, file named, no gate stage rc=$rc"
 rm -f "$T/built"
 
+# PIPE10: main moves during the gate. The build stub commits to main (MVD main folder, MVF file) while the gate runs.
+cat > "$T/mvmain.sh" <<'STUB'
+#!/bin/sh
+cd "$MVD" && mkdir -p "$(dirname "$MVF")" && echo moved >> "$MVF" && git add -- "$MVF" && git commit -q -m "main: move $MVF"
+STUB
+C0LINE='echo x >> '"$T"'/c0_runs; echo c0gate calls 0 interp 0 state 0'
+
+# (p) new main commits touch only docs/handoff: the row lands on the new main, no re-gate (c0gate runs once)
+mk p; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; rm -f "$T/c0_runs"
+MVD="$T/rp" MVF=docs/handoff/note_p.md PM_FG_BUILD="sh $T/mvmain.sh" PM_FG_C0="$C0LINE" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 0 ] && [ -f g.txt ] && [ -f docs/handoff/note_p.md ] && [ "$(wc -l < "$T/c0_runs")" = 1 ] \
+   && [ -z "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
+result $p "(p) main moved by docs/handoff only: row lands, no re-gate rc=$rc"
+
+# (q) new main commits touch code the row does not change: the row lands, c0gate re-runs (twice in all)
+mk q; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; rm -f "$T/c0_runs"
+MVD="$T/rq" MVF=m.txt PM_FG_BUILD="sh $T/mvmain.sh" PM_FG_C0="$C0LINE" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 0 ] && [ -f g.txt ] && [ -f m.txt ] && [ "$(wc -l < "$T/c0_runs")" = 2 ]; then p=yes; fi
+result $p "(q) main moved by a disjoint file: row lands after a c0gate re-run rc=$rc"
+
+# (r) seeded fault: new main commits touch a file the row changes: refused (exit 2), nothing landed, branch kept
+mk r; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main
+MVD="$T/rr" MVF=g.txt PM_FG_BUILD="sh $T/mvmain.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 2 ] && grep -q "change files the row changes" "$OUT" && [ "$(cat g.txt)" = moved ] && [ -n "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
+result $p "(r) main moved onto a file the row changes: refused exit 2, branch kept rc=$rc"
+
 if [ "$pass" = "$n" ]; then echo "mergerow: $pass/$n PASS"; exit 0; fi
 echo "mergerow: $pass/$n PASS"; exit 1
