@@ -1,6 +1,7 @@
 #include "pause_common.h"
 #include "nd_gtab.h"
 #include "message_ids.h"
+#include "pm_interp_fi.h" /* FLK9: the badge name text is an anchor (the badge icon is a hud element anchor; both scroll) */
 #include "nd_val.h"
 #include "nd_st.h"
 
@@ -511,13 +512,19 @@ void pause_badges_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width
 
                 if (i == 0) {
                     if (isNone) {
+                        pm_anchor_begin("pause_badges_text", badgeIndex, badgeListX + pause_badges_scroll_offset_x(posX) + badgeEntryOffsetX,
+                                        badgeListY + pause_badges_scroll_offset_y(posY) + badgeEntryOffsetY);
                         draw_msg(pause_get_menu_msg(PAUSE_MSG_NO_BADGE), badgeListX + pause_badges_scroll_offset_x(posX) + badgeEntryOffsetX,
                                 badgeListY + pause_badges_scroll_offset_y(posY) + badgeEntryOffsetY, 255, palette, style);
+                        pm_anchor_end();
                     } else {
                         if (gItemTable[badgeID].nameMsg) {
                             if (gItemTable[badgeID].nameMsg > 0) {
+                                pm_anchor_begin("pause_badges_text", badgeIndex, badgeListX + pause_badges_scroll_offset_x(posX) + badgeEntryOffsetX,
+                                                badgeListY + pause_badges_scroll_offset_y(posY) + badgeEntryOffsetY);
                                 draw_msg(gItemTable[badgeID].nameMsg, badgeListX + pause_badges_scroll_offset_x(posX) + badgeEntryOffsetX,
                                         badgeListY + pause_badges_scroll_offset_y(posY) + badgeEntryOffsetY, 255, palette, style);
+                                pm_anchor_end();
                             }
                         }
                         draw_number(gMoveTable[gItemTable[badgeID].moveID].costBP, baseX + X_VAR2 + pause_badges_scroll_offset_x(posX),
