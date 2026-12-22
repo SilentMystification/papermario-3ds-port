@@ -15,7 +15,7 @@ Usage:
   hostsel.py store <root> <k0 file> <host_in.txt> <list> [prep log]          list lines: unit, trace log, out file, must, needs
   hostsel.py selftest                                                        seeded faults (host.d/hostsel.sh)
 """
-import hashlib, os, shutil, sys, tempfile, time
+import hashlib, os, shutil, subprocess, sys, tempfile, time
 
 KEEP = 4  # read states kept per unit K0
 VER = "hostsel v2"
@@ -144,6 +144,13 @@ def store_unit(root, k0u, ids, log, out, must=None, extra=(), prep=None):
         if pp is None:
             return None, 0
         allp |= pp
+    # PIPE12: a read of a file that the key does not hold (not in host_in, not made by the unit) is an input this key misses.
+    # Such a unit is never stored: every run of it runs (-1 is the return, not a fault). A file the unit made lives below build3ds/
+    # (the output folders) or does not exist on the host, so it is no input.
+    outside = sorted(t for t in allp if not keep_read(t, ids) and not t.startswith(("@", "!", "build3ds/")) and os.path.isfile(t))
+    if outside:
+        print("HOSTSEL NOSTORE: %s reads %s, a tree file the key does not hold. Not stored (the unit runs every time)." % (k0u.split("\n")[-1], outside[0]))
+        return None, -1
     reads = sorted(t for t in allp if keep_read(t, ids))
     key = full_key(k0u, reads, ids)
     kd = os.path.join(root, sha1(k0u.encode("utf-8"))[:16])
@@ -233,6 +240,58 @@ def selftest():
     finally:
         shutil.rmtree(r, ignore_errors=True)
     print("hostsel ok (empty, store, hit, unit, K0, unread hit, read miss, removed read, root and folder files, probe, byte, must, no trace, needs, prep, read list)")
+    nested_selftest()
+
+
+def nested_selftest():
+    """PIPE12: the read list of a unit is the real include closure (gcc -MM, the same reads the trace logs). A header that the
+    unit reaches only through a nested include is in the key: its edit misses (the unit reruns, a stale entry is caught). A tree
+    file the closure does not read (an unread file of the tree) hits. A tree file read but not in the key is never stored."""
+    gcc = shutil.which("gcc")
+    if not gcc:
+        print("hostsel nested: gcc missing, case skipped")
+        return
+    cwd = os.getcwd()
+    r = tempfile.mkdtemp(prefix="hostsel_nest_")
+    try:
+        files = {"n/a.c": '#include "b.h"\nint main(void) { return 0; }\n', "n/b.h": '#include "c.h"\n',
+                 "n/c.h": "#define C_VAL 1\n", "n/u.c": "int u;\n", "n/outside.txt": "read, not in the key\n"}
+        for p, txt in files.items():
+            os.makedirs(os.path.dirname(os.path.join(r, p)), exist_ok=True)
+            open(os.path.join(r, p), "w", encoding="utf-8", newline="\n").write(txt)
+        os.chdir(r)
+        try:
+            mm = subprocess.run([gcc, "-MM", "n/a.c"], capture_output=True, text=True, check=True).stdout
+            closure = [t for t in mm.replace("\\\n", " ").split()[1:] if not t.endswith(":")]
+            closure = sorted(set(closure) | {"n/a.c"})
+            # the key holds every fixture file but n/outside.txt (a tree file the key does not list)
+            ids = {p: "b:" + sha1(open(p, "rb").read()) for p in files if p != "n/outside.txt"}
+            log = os.path.join(r, "trace.log")
+            with open(log, "w", encoding="utf-8", newline="\n") as f:
+                for t in closure + ["n/outside.txt"]:
+                    f.write("cc1\t%s\n" % t)
+            out = os.path.join(r, "out.txt"); open(out, "w").write("unit ok\n")
+            root = os.path.join(r, "hs"); k0u = k0_of("K nest", "nest")
+            def chk(c, msg):
+                if not c:
+                    raise SystemExit("hostsel FAIL nested: " + msg)
+            # outside read: not stored (the unit runs every time)
+            d0, n0 = store_unit(root, k0u, ids, log, out, "n/a.c")
+            chk(d0 is None and n0 == -1, "a tree file read outside the key was stored")
+            with open(log, "w", encoding="utf-8", newline="\n") as f:
+                for t in closure:
+                    f.write("cc1\t%s\n" % t)
+            d, n = store_unit(root, k0u, ids, log, out, "n/a.c")
+            chk(d is not None, "the closure was not stored")
+            chk(lookup_unit(root, k0u, ids) == d, "no hit on the unchanged closure")
+            chk(lookup_unit(root, k0u, dict(ids, **{"n/u.c": "b:0"})) == d, "an edit outside the closure missed")
+            ids_c = dict(ids, **{"n/c.h": "b:" + sha1(b"#define C_VAL 2\n")})
+            chk(lookup_unit(root, k0u, ids_c) is None, "a nested header edit (n/c.h, reached through n/b.h) hit: a stale entry")
+        finally:
+            os.chdir(cwd)
+    finally:
+        shutil.rmtree(r, ignore_errors=True)
+    print("hostsel nested ok (gcc -MM closure: a nested header edit misses, an edit outside it hits, an outside read is not stored)")
 
 
 def main(a):
@@ -255,6 +314,8 @@ def main(a):
             u, log, out, must = f[:4]
             extra = [x for x in (f[4].split(",") if len(f) > 4 else []) if x]
             d, n = store_unit(a[2], k0_of(k0, u), ids, log, out, must, extra, prep)
+            if d is None and n == -1:
+                continue
             if d is None:
                 print("HOSTSEL FAULT: the read trace of %s (or of a unit it needs, or of the /tmp/gconv prep) is missing or lacks %s. Nothing stored for it." % (u, must))
                 bad = 1

@@ -10,7 +10,7 @@ The host unit `3ds/tests/host.d/pmdoc.sh` fails when this file, `sh 3ds/pm --hel
 | `build` | `sh 3ds/build.sh` with PM_ROW and PM_LANE set (defaults: the branch name; PM_LANE = PM_ROW) | `--row R`, `--lane L`; other args go to build.sh |
 | `test` | `sh 3ds/tools/nd_host_test.sh` (host units in the host image) | `--all`, `--unit NAME` |
 | `gate <row>` | `sh 3ds/tools/merge_row.sh <row>`: merge into main, then the gate on the merged tree | none (one row) |
-| `audit` | `sh 3ds/tools/pm.d/audit.sh`: slow host tier, pipeline tests, kitguard on the newest main | `--now`, `--status`, `--nocache` |
+| `audit` | `sh 3ds/tools/pm.d/audit.sh`: slow host tier, pipeline tests, kitguard, and the fast tier warm vs cold (`PM_CACHE=off`, a difference names the units) on the newest main | `--now`, `--status`, `--nocache` |
 | `status` | one screen: main commit, dirty files, running jobs, last gate stages, last audit, cache state | none |
 | `push-build` | `sh 3ds/build.sh` with no lane (main's build number), then `binchk.py` of the ELF against `docs/handoff/push_strings.txt`; prints the CIA path, the 3dsx sha1 and binchk ok | none (`--help`) |
 
@@ -95,3 +95,4 @@ after a merge is a hit. Test: `sh 3ds/tests/artcache/run.sh` (run by the pipelin
 | cold build `PM_CACHE=off` | `build.sh` | by design (no cache read) | OPEN |
 | generator docker runs (gfx_tab, pso_tab, shapes, texkey) | `build.sh` `gen_run`, `sh_run`, `tk_run` | yes when hit (gencache); a miss runs once | OPEN |
 | host image build per unit | `nd_host_test.sh` | OPEN (not read in this pass) | OPEN |
+| gate time budget (code merges, `code=1` in merge_time) | `3ds/tests/pipeline/gatetime.sh` on `build3ds/out/merge_time_<row>.txt` | n/a | FAIL when the median gate total of the newest 10 code merges is over 125% of the 10 before, or a stage (build, c0, host, tests) doubles by 10 s or more; SKIP under 10 code rows |

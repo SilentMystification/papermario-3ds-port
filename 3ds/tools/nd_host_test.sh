@@ -92,7 +92,8 @@ gen sh 3ds/tools/gen_gfx_tab.sh /gcw/nd_gfx_tab.c /gcw
 assets $AHASH
 rk $(rk_id)"
 RK_PATHS=$OUT/host_files.txt # PIPE3B: the tar list gives the folder name lists and created probes of the read keys, not a K0 line
-TEST_KEY=$( { echo "host v3"; cat $OUT/host_in.txt; echo "assets $AHASH"; echo "$IMG_ID $SELF gfx v3 $(rk_id)"; } | sha1sum | cut -d' ' -f1)
+GT_KEY=$(cat "$MAIN_ROOT"/build3ds/out/merge_time_*.txt 2>/dev/null | sha1sum | cut -c1-40) # GATETIME: the gate time rows of main are input of the whole-run key
+TEST_KEY=$( { echo "host v3"; cat $OUT/host_in.txt; echo "assets $AHASH"; echo "$IMG_ID $SELF gfx v3 $(rk_id) gt $GT_KEY"; } | sha1sum | cut -d' ' -f1)
 stage keys
 # SELFTEST: one changed byte of one input changes its key line (in_manifest of an untracked file; a stale entry can never match).
 st=build3ds/out/cache_selftest_$RUN; rm -rf $st; mkdir -p $st; cp 3ds/tools/gen_gfx_tab.sh $st/gen_gfx_tab.sh
@@ -180,7 +181,7 @@ stage gfx-table
 # every unit are text of this script (self) or of the image (img). PM_HOSTSEL=all runs every unit and fails a unit that had a hit but fails now (the daily audit, 3ds/tools/pm.d/audit.sh).
 PY=python; command -v python >/dev/null 2>&1 || PY=python3; command -v py >/dev/null 2>&1 && PY="py -3"
 HS=$MAINR/build3ds/hostsel; HSR=build3ds/out/hs_run_$RUN; rm -rf $HSR; mkdir -p $HSR/hd $HSR/rt
-write_k0() { printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/hostd_unit.sh 3ds/tools/host_prep.sh | sha1sum | cut -c1-40)" "assets $AHASH" "rk $(rk_id)" "gfx $( [ -n "$GE" ] && sha1sum < "$GE/key.txt" | cut -c1-40 || echo pending)" > $HSR/k0.txt; }
+write_k0() { printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/hostd_unit.sh 3ds/tools/host_prep.sh 3ds/tools/host_sched.py 3ds/tools/nd_host_test.sh | sha1sum | cut -c1-40)" "assets $AHASH" "rk $(rk_id)" "gfx $( [ -n "$GE" ] && sha1sum < "$GE/key.txt" | cut -c1-40 || echo pending)" > $HSR/k0.txt; }
 write_k0
 if [ -n "$UNIT" ]; then echo "$UNIT" > $HSR/units.txt; else { echo inline; for t in 3ds/tests/host.d/*.sh; do [ -f "$t" ] && echo "$t"; done; } > $HSR/units.txt; fi
 : > $HSR/hits.txt
@@ -257,6 +258,9 @@ stage hostsel-store
 # CRASHALL part 2 (crash page render) is the host.d unit crashpage.sh (PIPE5: no docker run of its own).
 # PIPETEST: the pipeline tests need git, and the host image has none: they run on the host shell (3ds/tests/pipeline, KITGUARD, MERGEROW).
 stage pipeline-host
+# GATETIME (PIPE12): the gate time budget (code merges, host shell; the self test runs with it). Fast tier too.
+echo "pipeline-host: sh 3ds/tests/pipeline/gatetime.sh" >> "$TMPLOG"
+sh 3ds/tests/pipeline/gatetime.sh >> "$TMPLOG" 2>&1 || { echo "FAIL pipeline-host: gatetime" >> "$TMPLOG"; fail=1; }
 # PIPE5 TIER: these take 345 s (FACT: run.sh all 244 s, kit 57 s, kitguard 29 s, doctor 8 s, fixtools 7 s). They are SLOW: run only with --all (the daily audit).
 if [ "$ALLTIER" = 1 ]; then
 for t in "sh 3ds/tests/pipeline/run.sh all" "sh 3ds/tests/pipeline/kit.sh" "sh 3ds/tests/pipeline/doctor.sh" "sh 3ds/tests/pipeline/fixtools.sh" "sh 3ds/tests/kitguard/run.sh"; do
