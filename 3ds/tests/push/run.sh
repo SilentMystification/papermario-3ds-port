@@ -50,20 +50,26 @@ fi
 
 # (b) a 3dsx whose build key (build_key.txt) is not the key of the tree now: exit 5, nothing sent.
 printf '0000\n' >"$tmp/build_key_old.txt"
-ob=$(env PM_SRC3DSX= PM_BUILD_KEY_FILE="$tmp/build_key_old.txt" sh 3ds/push_3ds.sh --no-build -t 1 2>&1) && rb=0 || rb=$?
+# TESTFIX: the memcheck gate runs before this check; with no map here it is a note only, so the stale check is what is tested.
+ob=$(env PM_SRC3DSX= PM_MEMCHECK_MAP="$tmp/absent.map" PM_BUILD_KEY_FILE="$tmp/build_key_old.txt" sh 3ds/push_3ds.sh --no-build -t 1 2>&1) && rb=0 || rb=$?
 if [ "$rb" -eq 5 ] && echo "$ob" | grep -q 'STALE 3DSX'; then echo "ok   stale 3dsx exit 5"
 else echo "FAIL stale 3dsx (rc $rb)"; echo "$ob" | tail -n 20; fail=1; fi
 
+# (b1) TESTFIX: memcheck OVER with a map present: exit 4 and the MEMORY OVER block, nothing sent. The map is synthetic: __start__ and
+# __end__ 0x1FF00000 apart, so the image is larger than the console heap (memcheck exit 3).
+printf "Linker script and memory map\n PROVIDE (__start__ = 0x00100000)\n 0x1ff00000 __end__ = ABSOLUTE(0x1ff00000)\n" > "$tmp/over.map"
+om=$(env PM_SRC3DSX="$tmp/pm_3ds.3dsx" PM_MEMCHECK_MAP="$tmp/over.map" sh 3ds/push_3ds.sh --no-build --dry --ip 127.0.0.1 -t 1 2>&1) && rm_=0 || rm_=$?
+if [ "$rm_" -eq 4 ] && echo "$om" | grep -q "MEMORY OVER"; then echo "ok   memcheck OVER with a map: exit 4"
+else echo "FAIL memcheck OVER exit (rc $rm_)"; echo "$om" | tail -n 12; fail=1; fi
 # (b2) a build key file holding the worktree's own key: no STALE line, SEND FILE printed, the fake 3dslink sends.
-PM_LANE= PM_KEY_ONLY=1 sh 3ds/build.sh >"$tmp/build_key_now.txt"
+PM_LANE= PM_KEY_ONLY=1 sh 3ds/build.sh >"$tmp/build_key_now.txt" 2>/dev/null
 ob2=$(env PM_SRC3DSX="$tmp/pm_3ds.3dsx" PM_BUILD_KEY_FILE="$tmp/build_key_now.txt" PM_3DSLINK="$fake_ok" PM_ARCHIVE_DIR="$tmp" PM_PUSH_LOG="$tmp/pushed.txt" \
     sh 3ds/push_3ds.sh --no-build --ip 127.0.0.1 -t 1 --idle 1 2>&1) || true
 if ! echo "$ob2" | grep -q 'STALE 3DSX' && echo "$ob2" | grep -q 'SEND FILE:' && echo "$ob2" | grep -q 'Sending'; then echo "ok   matching key checked, SEND FILE printed, fake 3dslink sent"
 else echo "FAIL matching key"; echo "$ob2" | tail -n 20; fail=1; fi
 # (b3) PUSHKEY: the key-only output is one line of 40 hex digits, twice the same, and equal to the build_key.txt of a built folder.
 kf=build3ds/${PM_LANE:+lane-$PM_LANE/}build_key.txt
-# TESTFIX: build.sh prints its disk_guard line ("disk: N GB free") on stdout before the key; the key is the line that is not that line.
-k1=$(PM_KEY_ONLY=1 sh 3ds/build.sh 2>/dev/null | grep -v '^disk: '); k2=$(PM_KEY_ONLY=1 sh 3ds/build.sh 2>/dev/null | grep -v '^disk: ')
+k1=$(PM_KEY_ONLY=1 sh 3ds/build.sh 2>/dev/null); k2=$(PM_KEY_ONLY=1 sh 3ds/build.sh 2>/dev/null)
 if [ "$(printf '%s\n' "$k1" | wc -l | tr -d ' ')" = 1 ] && echo "$k1" | grep -Eq '^[0-9a-f]{40}$' && [ "$k1" = "$k2" ] && [ -f "$kf" ] && [ "$k1" = "$(cat "$kf")" ]; then echo "ok   key only: one key line, equal to $kf"
 else echo "FAIL key only (k1 '$(printf '%s' "$k1" | tr '\n' '|')', file $kf '$(cat "$kf" 2>/dev/null)')"; fail=1; fi
 
