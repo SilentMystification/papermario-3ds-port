@@ -15,6 +15,7 @@ unsigned pm_frame_n;
 int pm_debug_has(const char* word) { (void)word; return 0; }
 void pm_log_evt(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 int nd_cw_t1only(uint32_t w0, uint32_t w1) { return (int)((w0 ^ w1) & 1u); }
 /* the walker globals nd_msnap_gvc must not read (only nd_bo, held equal) */
 int plan_active, comb_mode5; PmPlan cur_plan; NdLight lt[9]; unsigned lt_n; int8_t lk[2][3]; float vp_sx, vp_sy, vp_tx, vp_ty; NdBo nd_bo;

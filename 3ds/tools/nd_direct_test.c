@@ -35,6 +35,7 @@ static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL nd_direct line %d\n", __LINE__); fails++; } } while (0)
 
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_evt(const char* fmt, ...) { (void)fmt; } /* NAT5D: link stub for the census line in nd_direct.c */
 NdBo nd_bo; /* NC0T1 */

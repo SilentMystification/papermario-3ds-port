@@ -26,6 +26,7 @@ cmp -s $N/seedD_pm_gpu.c 3ds/src/pm_gpu.c && { echo "stateleak seed D not made";
 # weak.c: link stubs for the symbols of nd_rec.c that this link does not define (the test never runs them; weak, so a real definition wins)
 cat > $N/weak.c <<'EOF'
 __attribute__((weak)) void pm_log_e(const char* fmt, ...) { (void)fmt; }
+__attribute__((weak)) void pm_log_w(const char* fmt, ...) { (void)fmt; }
 __attribute__((weak)) void pm_log_evt(const char* fmt, ...) { (void)fmt; }
 __attribute__((weak)) void pm_fatal_stop(const char* msg) { (void)msg; }
 __attribute__((weak)) void nd_rm_dev(void) {}

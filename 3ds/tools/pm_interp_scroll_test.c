@@ -19,6 +19,7 @@ void pm_gpu_kc_cut(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 static int bad;
 static void expect(const char* what, int got, int want) {

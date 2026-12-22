@@ -13,10 +13,10 @@ void pm_interp_stop(void);
 unsigned pm_interp_node_id(int i);
 int pm_interp_node_n(void);
 
-#define T_MAX_NODES 1024
+#define T_MAX_NODES 4096 /* FLKRX8b: the library cap (pm_interp.c MAX_NODES) */
 #define T_MAX_DEPTH 16
 #define T_FRAMES 5
-#define T_STEPS 4000
+#define T_STEPS 12000 /* FLKRX8b: enough opens to reach the cap */
 
 PmOpt pm_opt;
 int pm_debug_has(const char* word) { return strcmp(word, "fps60") == 0; }
@@ -25,6 +25,7 @@ void pm_interp_drop_keys(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 /* A copy of hash4 from pm_interp.c. */
 static unsigned hash4(unsigned p, unsigned a, unsigned b, unsigned occ) {

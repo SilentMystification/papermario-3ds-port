@@ -13,13 +13,15 @@
 /* Sizes: leaf peak 297 (F06-1, toad and mac_00 start), 49 in the toad smoke (F06-2v). F06-3 adds one node per model, entity,
  * render task and effect: the tables are larger. The overflow count is in the f06 rec log line. */
 #define MAX_LEAVES 1024
-#define MAX_NODES 1024
+#define MAX_NODES 4096 /* FLKRX8b: was 1024; the loops of the effects open one node per part (79 loops) */
 #define MAX_DEPTH 16
 #define RT_BITS 11 /* 2048 slots, 2 x MAX_LEAVES */
 #define RT_SIZE (1 << RT_BITS)
 #define PT_SIZE 2048
-#define NT_SIZE 2048
-#define OT_SIZE 2048 /* GD1: 2 x MAX_NODES */
+#define NT_SIZE (2 * MAX_NODES) /* FLKRX8b: 2 x MAX_NODES, the open addressing needs free slots */
+#define OT_BITS 13 /* FLKRX8b: OT_SIZE = 2^OT_BITS = 2 x MAX_NODES (GD1 occurrence table) */
+#define OT_SIZE (2 * MAX_NODES)
+_Static_assert((1 << OT_BITS) == OT_SIZE, "OT_BITS must match OT_SIZE");
 #define SO_N 2048 /* INTERP8: site table, 2 x MAX_LEAVES */
 
 typedef struct {
@@ -75,6 +77,14 @@ static int skipped, nleaf, nnode, depth, recording, pnleaf, pnnode;
 static int stack[MAX_DEPTH];
 static unsigned frames, tot_leaves, tot_nodes, peak, peak_nodes, over_leaves, over_nodes, pair_leaves, pair_total;
 
+/* FLKRX8b: the bytes of the record tables (one malloc at the first start with fps60). The host unit prints it. */
+unsigned pm_interp_table_bytes(void) {
+    return (unsigned)(2 * MAX_LEAVES * sizeof(Leaf) + 2 * MAX_NODES * sizeof(Node) + RT_SIZE * sizeof(RT) +
+                      MAX_LEAVES * 64 + (PT_SIZE + NT_SIZE) * sizeof(short) + OT_SIZE * sizeof(short) + MAX_NODES * sizeof(unsigned short) +
+                      VSLOTS * VMAX * 3 * sizeof(Vtx) + SO_N * sizeof(SO));
+}
+unsigned pm_interp_over_nodes(void) { return over_nodes; } /* FLKRX8b: the nodes that did not fit (cumulative), for the host unit */
+
 static unsigned hash4(unsigned p, unsigned a, unsigned b, unsigned occ) {
     unsigned h = 2166136261u;
     unsigned v[4] = { p, a, b, occ };
@@ -82,7 +92,7 @@ static unsigned hash4(unsigned p, unsigned a, unsigned b, unsigned occ) {
     return h;
 }
 
-static unsigned occ_slot(unsigned p, unsigned a, unsigned b) { return ((p * 2654435761u) ^ (a * 2246822519u) ^ (b * 3266489917u)) >> (32 - 11); }
+static unsigned occ_slot(unsigned p, unsigned a, unsigned b) { return ((p * 2654435761u) ^ (a * 2246822519u) ^ (b * 3266489917u)) >> (32 - OT_BITS); }
 
 void pm_interp_open(unsigned a, unsigned b) {
     if (!recording) return;
@@ -122,9 +132,7 @@ void pm_interp_start(void) {
     pm_interp_want = -1;
     if (!pm_interp_on) return;
     if (!leaves) {
-        leaves = malloc(2 * MAX_LEAVES * sizeof(Leaf) + 2 * MAX_NODES * sizeof(Node) + RT_SIZE * sizeof(RT) +
-                        MAX_LEAVES * 64 + (PT_SIZE + NT_SIZE) * sizeof(short) + OT_SIZE * sizeof(short) + MAX_NODES * sizeof(unsigned short) +
-                        VSLOTS * VMAX * 3 * sizeof(Vtx) + SO_N * sizeof(SO));
+        leaves = malloc(pm_interp_table_bytes());
         if (!leaves) { pm_log_e("f06: no memory for the tables, fps60 off"); pm_interp_on = 0; return; }
         pleaves = leaves + MAX_LEAVES;
         nodes = (Node*)(pleaves + MAX_LEAVES);
@@ -361,6 +369,7 @@ void pm_interp_stop(void) {
         pm_log_d("f06 rec leaves=%u nodes=%u peak=%u (table %d) peak_nodes=%u (table %d) over leaves=%u nodes=%u", tot_leaves / 600, tot_nodes / 600, peak, MAX_LEAVES, peak_nodes, MAX_NODES, over_leaves, over_nodes);
         pm_log_d("f06 skip=%u", nskip); nskip = 0;
         pm_log_d("f06 pair=%u", pair_total ? pair_leaves * 100 / pair_total : 0); /* percent of leaves with an old pair */
+        if (over_nodes || over_leaves) pm_log_w("f06 OVER nodes=%u leaves=%u (tables %d %d): the overflow loses its pairs", over_nodes, over_leaves, MAX_NODES, MAX_LEAVES); /* FLKRX8b */
         tot_leaves = tot_nodes = pair_leaves = pair_total = 0;
     }
 }

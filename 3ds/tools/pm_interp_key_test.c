@@ -31,6 +31,7 @@ void pm_interp_drop_keys(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 static Mtx s1[4], s2a[4], s2b[4], s2c[4], s2x[4], l1[3], l2[3];
 
@@ -137,12 +138,47 @@ static int flkrx8_reuse(int serial_key) {
     return bad;
 }
 
+/* FLKRX8b: the node cap. 3000 children of the root in one frame (each its own key): two frames give the same node id at each index.
+ * A frame of 5000 children keeps the first 4095 and counts 905 over-cap nodes; the first 3000 keep their ids. The cap is pm_interp.c
+ * MAX_NODES (4096); the old cap (1024) fails the node count. Leaves stay at 1024 (MAX_LEAVES), so these nodes carry no leaf. */
+unsigned pm_interp_node_id(int i);
+int pm_interp_node_n(void);
+unsigned pm_interp_over_nodes(void);
+unsigned pm_interp_table_bytes(void);
+static unsigned nid[3001];
+static int flkrx8_nodes(void) {
+    int bad = 0;
+    unsigned over0, over1;
+    pm_interp_start();
+    over0 = pm_interp_over_nodes();
+    for (unsigned i = 0; i < 3000; i++) { pm_interp_open(0x2000u + i, 0u); pm_interp_close(); }
+    if (pm_interp_node_n() != 3001) bad++;
+    for (int k = 1; k <= 3000; k++) nid[k] = pm_interp_node_id(k);
+    pm_interp_stop();
+    pm_interp_start();
+    for (unsigned i = 0; i < 3000; i++) { pm_interp_open(0x2000u + i, 0u); pm_interp_close(); }
+    if (pm_interp_node_n() != 3001) bad++;
+    for (int k = 1; k <= 3000; k++) if (pm_interp_node_id(k) != nid[k]) bad++;
+    pm_interp_stop();
+    if (pm_interp_over_nodes() != over0) bad++;
+    over1 = pm_interp_over_nodes();
+    pm_interp_start();
+    for (unsigned i = 0; i < 5000; i++) { pm_interp_open(0x2000u + i, 0u); pm_interp_close(); }
+    if (pm_interp_node_n() != 4096) bad++;
+    if (pm_interp_over_nodes() - over1 != 905) bad++;
+    for (int k = 1; k <= 3000; k++) if (pm_interp_node_id(k) != nid[k]) bad++;
+    pm_interp_stop();
+    printf("flkrx8 nodes table bytes %u over %u\n", pm_interp_table_bytes(), pm_interp_over_nodes());
+    return bad;
+}
+
 static int flkrx8(void) {
     int bad = 0;
     /* the fixed pattern pairs every sub-object with its own partner */
     bad += flkrx8_parts(1);
     bad += flkrx8_credits(1);
     bad += flkrx8_reuse(1);
+    bad += flkrx8_nodes();
     /* the image key: the same size and format give the same key (a reloaded raster keeps it), another size or call does not */
     if (pm_img_key(1, 32, 16, 2, 8) != pm_img_key(1, 32, 16, 2, 8)) bad++;
     if (pm_img_key(1, 32, 16, 2, 8) == pm_img_key(1, 64, 16, 2, 8)) bad++;

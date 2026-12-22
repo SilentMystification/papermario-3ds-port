@@ -12,6 +12,7 @@ N=/tmp/order2; rm -rf $N; mkdir -p $N
 cat > $N/weak.c <<'EOW'
 #include <stdint.h>
 __attribute__((weak)) void pm_log_e(const char* fmt, ...) { (void)fmt; }
+__attribute__((weak)) void pm_log_w(const char* fmt, ...) { (void)fmt; }
 __attribute__((weak)) void pm_log_evt(const char* fmt, ...) { (void)fmt; }
 __attribute__((weak)) void pm_fatal_stop(const char* msg) { (void)msg; }
 __attribute__((weak)) void nd_snapchk_tri(void) {}

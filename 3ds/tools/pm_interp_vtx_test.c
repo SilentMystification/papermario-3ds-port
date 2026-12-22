@@ -17,6 +17,7 @@ void pm_gpu_kc_cut(void) { }
 void pm_log(const char* fmt, ...) { (void)fmt; }
 void pm_log_d(const char* fmt, ...) { (void)fmt; }
 void pm_log_e(const char* fmt, ...) { (void)fmt; }
+void pm_log_w(const char* fmt, ...) { (void)fmt; }
 
 int main(int argc, char** argv) {
     const int fault = argc > 1 && !strcmp(argv[1], "--fault");
