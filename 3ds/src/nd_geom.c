@@ -285,10 +285,11 @@ void gv_epoch_enter(void) { /* NWS4B */
 
 /* GV1: one triangle of ring vertices. Returns 1 when it is done (rejected or sent to the GPU). Returns 0 when the CPU path must take it (reason in gv_fb). */
 extern unsigned char pm_gv_rejm; /* pm_gpu.c */
+extern int pm_cull_off; /* CULL4: pm_options.c, the debug switch: 1 rejects no triangle here */
 static int gv_tri_core(const int* idx) {
     int a = idx[0], b = idx[1], c = idx[2];
     int why = -1;
-    const unsigned rm = pm_gv_rejm; /* WIDE4: 0x2c with wide and an orthographic matrix (pm_gpu_set_mvp): the UI spans clip x -1.25..1.25, so the x planes reject nothing (the GPU clips at the screen edge) */
+    const unsigned rm = nd_rej_rm(pm_gv_rejm, pm_cull_off); /* CULL4 (0 when the switch is on). WIDE4: 0x2c with wide and an orthographic matrix (pm_gpu_set_mvp): the UI spans clip x -1.25..1.25, so the x planes reject nothing (the GPU clips at the screen edge) */
     if (nd_tri_out_view(vert_cb[a], vert_cb[b], vert_cb[c], vert_cbk[a], vert_cbk[b], vert_cbk[c], rm, pm_tw_on)) { n_out++; ctr_out = 1; PH_ADD(C_GVREJ, 1); GP_LAP(GPL_EARLY); return 1; }
     if ((vert_cb[a] | vert_cb[b] | vert_cb[c]) & 0x2f) {
         if (!(vert_gvf[a] & 1) && vert_cb[a]) gv_xf(a);
