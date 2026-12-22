@@ -1,5 +1,5 @@
 #!/bin/sh
-# HOSTTIER: slow
+# HOSTTIER: fast
 # MERGEQ: mergeq.py stop reasons, the status file and mergeq_check.sh. Fake merge_row (env MERGE_ROW) and fake git (env
 # MERGEQ_GIT) in a temp folder. Each seeded fault must make the check print FAULT. Prints "mergeq ok".
 set -e
