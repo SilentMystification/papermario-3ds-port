@@ -17,7 +17,8 @@ Option:
   FreeProductCode              : true
   MediaFootPadding             : false
   EnableCrypt                  : false
-  EnableCompress               : true
+  # PIPE11: no LZ11 of the code. makerom spends 65 s on it per CIA (FACT, build3ds/out/PIPE11_steps.txt); the CIA grows by 8.4 MB.
+  EnableCompress               : false
 
 AccessControlInfo:
   CoreVersion                  : 2
