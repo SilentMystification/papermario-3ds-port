@@ -248,7 +248,7 @@ esac
 U="$pt_T/units"; mkdir -p "$U"
 printf 'echo pass\nexit 0\n' > "$U/pass.sh"
 printf 'echo first guard failed\nexit 1\n' > "$U/guard.sh"
-printf 'sleep 5\n' > "$U/slow.sh"
+printf 'sleep 3\n' > "$U/slow.sh" # killed by HOSTD_CAP=1 (rc 124); 3 s is above the cap
 LST="$pt_T/hd_list.txt"; printf '%s\n' "$U/pass.sh" "$U/guard.sh" "$U/slow.sh" > "$LST"
 for run in A B; do
     mkdir -p "$pt_T/hd$run"

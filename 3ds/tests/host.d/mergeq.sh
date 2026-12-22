@@ -1,5 +1,5 @@
 #!/bin/sh
-# HOSTTIER: slow
+# HOSTTIER: fast
 # MERGEQ: mergeq.py stop reasons, the status file and mergeq_check.sh. Fake merge_row (env MERGE_ROW) and fake git (env
 # MERGEQ_GIT) in a temp folder. Each seeded fault must make the check print FAULT. Prints "mergeq ok".
 set -e
@@ -13,7 +13,7 @@ case "$FAKE_MERGE" in
   conflict) echo "merge_row: conflicts in:" >&2; echo "  3ds/src/x.c" >&2; exit 3 ;;
   kit) echo "merge_row: conflicts in:" >&2; echo "  libs/ctr-devkit" >&2; exit 3 ;;
   fail) echo "merge_row: refused: merged-tree gate failed" >&2; exit 11 ;;
-  hang) sleep 4; exit 0 ;;
+  hang) n=0; while [ ! -f "$HANGREL" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done; exit 0 ;; # HANGREL: the test writes it after the kill
   *) echo "merged $1"; exit 0 ;;
 esac
 EOF
@@ -35,6 +35,7 @@ esac
 EOF
 chmod +x "$T/fake_merge.sh" "$T/fake_git.sh"
 cd "$T"
+export HANGREL="$T/hangrel"
 MQ="$ROOT/3ds/tools/mergeq.py"
 CHK="$ROOT/3ds/tools/mergeq_check.sh"
 
@@ -81,9 +82,10 @@ MERGE_ROW="$T/fake_merge.sh" MERGEQ_GIT="$T/fake_git.sh" FAKE_MERGE=hang FAKE_GI
   python3 -I "$MQ" --out "$o" A B > "$o.log" 2>&1 &
 pid=$!
 i=0
-while [ "$i" -lt 40 ] && ! grep -q '"step": "merge_row A"' "$o/status.json" 2>/dev/null; do sleep 0.1; i=$((i+1)); done
+while [ "$i" -lt 200 ] && ! grep -q '"step": "merge_row A"' "$o/status.json" 2>/dev/null; do sleep 0.05; i=$((i+1)); done
 kill -9 "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
+touch "$HANGREL" # the orphaned fake merge ends now
 grep -q '"state": "running"' "$o/status.json" || { echo "FAIL kill: state not running"; exit 1; }
 chk=$(sh "$CHK" "$o/status.json") && { echo "FAIL kill: check passed: $chk"; exit 1; }
 case "$chk" in FAULT*dead*) ;; *) echo "FAIL kill: check $chk"; exit 1 ;; esac

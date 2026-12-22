@@ -218,7 +218,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --cpus ${PM_HOST_CPUS:-8} --cpu-shares 128 -i
   if [ "$HS_INLINE" = 1 ]; then r=0; ( set -e; export RT_LOG=/tmp/rt/inline.log RT_ROOT=/work/ RT_ROOT2=/tmp/gconv/ RT_KINDS=1 LD_PRELOAD=/tmp/rt/\$PLATFORM/rt.so; sh /work/3ds/tools/host_inline.sh ) > /tmp/inline.out 2>&1 & INLPID=$!; fi
   hd=$(mktemp -d /tmp/hostd.XXXXXX)
   # PIPETEST: each unit runs by 3ds/tools/hostd_unit.sh (rc file always written, timeout rc 124); the report prints no cp error
-  PM_HOST_JOBS=${PM_HOST_JOBS:-8} python3 /work/3ds/tools/host_sched.py /hso/run_hd.txt /hso/tok.txt "$hd"
+  PM_HOST_JOBS=${PM_HOST_JOBS:-8} python3 /work/3ds/tools/host_sched.py /hso/run_hd.txt /hso/tok.txt "$hd" /hso/needs.txt
   if [ "$HS_INLINE" = 1 ]; then r=0; wait $INLPID || r=$?; echo $r > /hso/inline.rc; cp /tmp/inline.out /hso/inline.out; cp /tmp/rt/inline.log /hso/rt/inline.log 2>/dev/null || true; cat /tmp/inline.out; fi
   hdfail=0; sh /work/3ds/tools/hostd_unit.sh report "$hd" /hso/run_hd.txt || hdfail=$? # set -e: a failing unit must not stop the count below
   while read -r t; do n=$(echo "$t" | tr / _); cp "$hd/$n.sec" "$hd/$n.rc" /hso/hd/ 2>/dev/null; cp /tmp/rt/$n.log /hso/rt/ 2>/dev/null || true; done < /hso/run_hd.txt

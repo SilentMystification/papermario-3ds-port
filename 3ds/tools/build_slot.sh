@@ -92,7 +92,7 @@ build_slot_take() {
             echo "buildslot: waiting ($BUILD_SLOTS_N builds running:$lanes) $n s"
             last=$n
         fi
-        sleep 2
+        sleep "${BUILD_SLOT_POLL:-2}" # the retry step of a full pool (the host test sets 0.05)
     done
 }
 

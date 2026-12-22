@@ -8,6 +8,7 @@
 #include "model_clear_render_tasks.h"
 #include "nu/nusys.h"
 #include "pm_interp_fi.h"
+#include "pm_modelcull.h"
 #include "nd_cmd.h"
 #include "nd_op.h"
 #include "nd_geo.h"
@@ -2482,12 +2483,7 @@ void render_models(void) {
     RenderTask rt;
     RenderTask* rtPtr = &rt;
     f32 outX, outY, outZ, outW;
-    f32 m00, m01, m02, m03;
-    f32 m10, m11, m12, m13;
-    f32 m20, m21, m22, m23;
-    f32 m30, m31, m32, m33;
     f32 centerX, centerY, centerZ;
-    f32 bbx, bby, bbz;
 
     Camera* camera = &gCameras[gCurrentCameraID];
     Model* model;
@@ -2498,43 +2494,9 @@ void render_models(void) {
     f32 wsCullX = pm_wide ? 1.25f : 1.0f; /* F07-2 */
 
     s32 distance;
-    s32 notVisible;
     s32 i;
     s32 roomPanes = 0; /* WINDOWS */
 
-#define TEST_POINT_VISIBILITY \
-    outX = (m00 * xComp) + (m10 * yComp) + (m20 * zComp) + m30; \
-    outY = (m01 * xComp) + (m11 * yComp) + (m21 * zComp) + m31; \
-    outZ = (m02 * xComp) + (m12 * yComp) + (m22 * zComp) + m32; \
-    outW = (m03 * xComp) + (m13 * yComp) + (m23 * zComp) + m33; \
-    if (outW == 0.0f) { \
-        break; \
-    } \
-    /* Perspective divide */ \
-    outW = 1.0f / outW; \
-    xComp = outX * outW; \
-    yComp = outY * outW; \
-    zComp = outZ * outW; \
-    if (zComp > -1.0f && xComp >= -wsCullX && xComp <= wsCullX && yComp >= -1.0f && yComp <= 1.0f) { \
-        break; \
-    }
-
-    m00 = camera->mtxPerspective[0][0];
-    m01 = camera->mtxPerspective[0][1];
-    m02 = camera->mtxPerspective[0][2];
-    m03 = camera->mtxPerspective[0][3];
-    m10 = camera->mtxPerspective[1][0];
-    m11 = camera->mtxPerspective[1][1];
-    m12 = camera->mtxPerspective[1][2];
-    m13 = camera->mtxPerspective[1][3];
-    m20 = camera->mtxPerspective[2][0];
-    m21 = camera->mtxPerspective[2][1];
-    m22 = camera->mtxPerspective[2][2];
-    m23 = camera->mtxPerspective[2][3];
-    m30 = camera->mtxPerspective[3][0];
-    m31 = camera->mtxPerspective[3][1];
-    m32 = camera->mtxPerspective[3][2];
-    m33 = camera->mtxPerspective[3][3];
 
     // enqueue all visible models not in transform groups
     for (i = 0; i < ARRAY_COUNT(*gCurrentModels); i++) {
@@ -2562,76 +2524,11 @@ void render_models(void) {
         centerY = model->center.y;
         centerZ = model->center.z;
 
-        // for models that are small enough to do bounds culling, only render if at least one
-        // corner of its boundary box is visible
+        // for models that are small enough to do bounds culling, skip the model when its box is outside the view
         if (model->flags & MODEL_FLAG_DO_BOUNDS_CULLING) {
-            notVisible = false;
             boundingBox = (ModelBoundingBox*) model->modelNode->propertyList;
-            bbx = boundingBox->halfSizeX;
-            bby = boundingBox->halfSizeY;
-            bbz = boundingBox->halfSizeZ;
-
-            while (true) {
-                if (true) {
-                    xComp = centerX - bbx;
-                    yComp = centerY - bby;
-                    zComp = centerZ - bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-
-                if (bbx != 0.0f) {
-                    xComp = centerX + bbx;
-                    yComp = centerY - bby;
-                    zComp = centerZ - bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-
-                if (bby != 0.0f) {
-                    xComp = centerX - bbx;
-                    yComp = centerY + bby;
-                    zComp = centerZ - bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-
-                if (bbx != 0.0f && bby != 0.0f) {
-                    xComp = centerX + bbx;
-                    yComp = centerY + bby;
-                    zComp = centerZ - bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-
-                if (bbz != 0.0f) {
-                    xComp = centerX - bbx;
-                    yComp = centerY - bby;
-                    zComp = centerZ + bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-
-                if (bbx != 0.0f && bbz != 0.0f) {
-                    xComp = centerX + bbx;
-                    yComp = centerY - bby;
-                    zComp = centerZ + bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-
-                if (bby != 0.0f && bbz != 0.0f) {
-                    xComp = centerX - bbx;
-                    yComp = centerY + bby;
-                    zComp = centerZ + bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-
-                if (bbx != 0.0f && bby != 0.0f && bbz != 0.0f) {
-                    xComp = centerX + bbx;
-                    yComp = centerY + bby;
-                    zComp = centerZ + bbz;
-                    TEST_POINT_VISIBILITY;
-                }
-                notVisible = true;
-                break;
-            }
-            // no points of the models bounding box were visible
-            if (notVisible) {
+            if (pm_box_culled(camera->mtxPerspective, centerX, centerY, centerZ,
+                              boundingBox->halfSizeX, boundingBox->halfSizeY, boundingBox->halfSizeZ, wsCullX)) {
                 continue;
             }
         }

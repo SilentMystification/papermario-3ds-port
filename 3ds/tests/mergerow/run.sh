@@ -131,5 +131,104 @@ p=no
 if [ "$rc" = 0 ] && [ $((t1 - t0)) -lt 5 ] && ! grep -q "post_merge" "$OUT"; then p=yes; fi
 result $p "(i) no post-merge queue: merge_row took $((t1 - t0)) s rc=$rc"
 
+# (m) PIPE10: the build and the host gate run in parallel. Each stub waits (cap 10 s) for the other to start; the build
+# stub writes $T/overlap only when the host stub started while the build still ran. Sequential stages: no overlap file.
+cat > "$T/bstub.sh" <<'STUB'
+#!/bin/sh
+touch "$HS_T/b_started"; n=0
+while [ ! -f "$HS_T/h_started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+[ -f "$HS_T/h_started" ] && touch "$HS_T/overlap"
+exit 0
+STUB
+cat > "$T/hstub.sh" <<'STUB'
+#!/bin/sh
+n=0; while [ ! -f "$HS_T/b_started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+touch "$HS_T/h_started"; exit 0
+STUB
+export HS_T="$T"
+mk m; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; echo m > main.txt; git add main.txt; git commit -q -m "main: m"
+PM_FG_BUILD="sh $T/bstub.sh" PM_FG_HOST="sh $T/hstub.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 0 ] && [ -f "$T/overlap" ] && [ -f g.txt ]; then p=yes; fi
+result $p "(m) build and host gate stages overlap: rc=$rc"
+rm -f "$T/b_started" "$T/h_started" "$T/overlap"
+
+# (n) PIPE10 seeded fault: the build fails while the host stage runs in parallel: exit 11, the build is named, main unchanged
+mk n; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; echo m > main.txt; git add main.txt; git commit -q -m "main: m"
+before=$(git rev-parse HEAD)
+PM_FG_BUILD=false sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 11 ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "gate build failed" "$OUT"; then p=yes; fi
+result $p "(n) failing build with parallel host: exit 11, main unchanged rc=$rc"
+
+# (o) PIPE10 conflict pre-check: a conflict is found before the gate starts: the pre-check message names the file, exit 3,
+# no gate stage ran (the build stub writes $T/built only when it runs). Seeded fault: without the pre-check the message is missing.
+mk o; git checkout -q -b X; echo branch > f.txt; git commit -q -am "X: f"
+git checkout -q main; echo main > f.txt; git commit -q -am "main: f"
+before=$(git rev-parse HEAD)
+PM_FG_BUILD="touch $T/built" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 3 ] && [ ! -f "$T/built" ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "conflict pre-check" "$OUT" && grep -q "^  f.txt" "$OUT"; then p=yes; fi
+result $p "(o) conflict pre-check: exit 3 before the gate, file named, no gate stage rc=$rc"
+rm -f "$T/built"
+
+# PIPE10: main moves during the gate. The build stub commits to main (MVD main folder, MVF file) while the gate runs.
+cat > "$T/mvmain.sh" <<'STUB'
+#!/bin/sh
+cd "$MVD" && mkdir -p "$(dirname "$MVF")" && echo moved >> "$MVF" && git add -- "$MVF" && git commit -q -m "main: move $MVF"
+STUB
+C0LINE='echo x >> '"$T"'/c0_runs; echo c0gate calls 0 interp 0 state 0'
+
+# (p) new main commits touch only docs/handoff: the row lands on the new main, no re-gate (c0gate runs once)
+mk p; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; rm -f "$T/c0_runs"
+MVD="$T/rp" MVF=docs/handoff/note_p.md PM_FG_BUILD="sh $T/mvmain.sh" PM_FG_C0="$C0LINE" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 0 ] && [ -f g.txt ] && [ -f docs/handoff/note_p.md ] && [ "$(wc -l < "$T/c0_runs")" = 1 ] \
+   && [ -z "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
+result $p "(p) main moved by docs/handoff only: row lands, no re-gate rc=$rc"
+
+# (q) new main commits touch code the row does not change: the row lands, c0gate re-runs (twice in all)
+mk q; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; rm -f "$T/c0_runs"
+MVD="$T/rq" MVF=m.txt PM_FG_BUILD="sh $T/mvmain.sh" PM_FG_C0="$C0LINE" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 0 ] && [ -f g.txt ] && [ -f m.txt ] && [ "$(wc -l < "$T/c0_runs")" = 2 ]; then p=yes; fi
+result $p "(q) main moved by a disjoint file: row lands after a c0gate re-run rc=$rc"
+
+# (r) seeded fault: new main commits touch a file the row changes: refused (exit 2), nothing landed, branch kept
+mk r; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main
+MVD="$T/rr" MVF=g.txt PM_FG_BUILD="sh $T/mvmain.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 2 ] && grep -q "change files the row changes" "$OUT" && [ "$(cat g.txt)" = moved ] && [ -n "$(git rev-parse --verify -q refs/heads/X)" ]; then p=yes; fi
+result $p "(r) main moved onto a file the row changes: refused exit 2, branch kept rc=$rc"
+
+# PIPE10 memcheck: the gated build prints its margin (stub: MM KB, verdict VERD). A margin below the parent's margin
+# (the margin of the main the gate started from, recorded when a row lands) is refused. A standing OVER is not a failure.
+cat > "$T/memstub.sh" <<'STUB'
+#!/bin/sh
+mkdir -p build3ds && echo "memcheck: static 1 margin $MM device o3ds_xl ${VERD:-OK}" > build3ds/memcheck_line.txt
+STUB
+mk s; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"; git checkout -q main
+MM=300 PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc1=$?
+git checkout -q -b Y; echo h > h.txt; git add h.txt; git commit -q -m "Y: h"; git checkout -q main
+before=$(git rev-parse HEAD)
+MM=200 PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" Y "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc1" = 0 ] && [ "$rc" = 11 ] && grep -q "gate memcheck" "$OUT" && [ "$(git rev-parse HEAD)" = "$before" ]; then p=yes; fi
+result $p "(s) margin 200 below the parent margin 300: refused exit 11 rc=$rc (first rc=$rc1)"
+
+# (t) a standing OVER (margin below the safety) with no regression: both merges pass
+mk t; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"; git checkout -q main
+MM=100 VERD=OVER PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc1=$?
+git checkout -q -b Y; echo h > h.txt; git add h.txt; git commit -q -m "Y: h"; git checkout -q main
+MM=100 VERD=OVER PM_FG_BUILD="sh $T/memstub.sh" sh "$SCRIPT" Y "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc1" = 0 ] && [ "$rc" = 0 ]; then p=yes; fi
+result $p "(t) standing OVER, no regression: both merge rc=$rc1 $rc"
+
 if [ "$pass" = "$n" ]; then echo "mergerow: $pass/$n PASS"; exit 0; fi
 echo "mergerow: $pass/$n PASS"; exit 1
