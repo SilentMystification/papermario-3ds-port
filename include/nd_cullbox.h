@@ -77,4 +77,15 @@ static inline int nd_det3_sign(const float m[4][4]) {
  * keeps gvw (the old rule); a mirrored one flips it, as the N64 screen-space cull does. */
 static inline int nd_wind_eff(int gvw, const float m[4][4]) { return -gvw * nd_det3_sign(m); }
 
+/* CULL5: the winding sign of the post matrix (pm_gpu.c gv_wind, GV1a): the sign of det of rows 0, 1, 3 and columns 0, 1, 3. */
+static inline int nd_post_wind(const float p[4][4]) {
+    const float* a = p[0];
+    const float* b = p[1];
+    const float* c = p[3];
+    float d = a[0] * (b[1] * c[3] - b[3] * c[1]) - a[1] * (b[0] * c[3] - b[3] * c[0]) + a[3] * (b[0] * c[1] - b[1] * c[0]);
+    return d < 0.f ? -1 : 1;
+}
+/* CULL5: 1 when the PICA cull mode of a draw is the CCW side (pm_gpu.c cullm_for): wind <= 0, the other side for ct 2 */
+static inline int nd_cull_ccw(int wind, int ct) { int ccw = wind <= 0; if (ct == 2) ccw = !ccw; return ccw; }
+
 #endif
