@@ -1,0 +1,10 @@
+#!/bin/sh
+# FAST1 INLPAR: job seam of the inline unit (host_inline.sh). Lines of the former serial block, in order, from host_inline.sh lines 21,97,98,99.
+set -e
+fail=0
+FP="-msse2 -mfpmath=sse -ffp-contract=off"
+  gcc -m32 -Wall -Wextra -Werror $FP -DF3DEX_GBI_2 -D_LANGUAGE_C -DTARGET_3DS -DVERSION_US -D_MIPS_SZLONG=32 -I 3ds/tools/gbi_inc -I include -I ver/us/build/include -I 3ds/include -I 3ds/stub_include -o /tmp/ndseam 3ds/tools/nd_seam_test.c 3ds/src/nd_mtx.c 3ds/src/nd_seam.c 3ds/src/nd_dlc.c -lm
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && { if SEAM_SEED=5 /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin > /tmp/ndseam5.txt; then echo "FAIL: seam seed 5 passed"; exit 1; fi; grep -q "FAIL: mac_01 step 5" /tmp/ndseam5.txt; }
+  sh 3ds/tools/game_local.sh need 3ds/tests/ndref/ndref_*.bin && { if SEAM_SEED=6 /tmp/ndseam assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_02_shape.bin 3ds/tests/ndref/ndref_*.bin -- assets/us/mapfs/geom/mac_01_shape.bin assets/us/mapfs/geom/mac_00_shape.bin assets/us/mapfs/geom/kkj_14_shape.bin assets/us/mapfs/geom/iwa_10_shape.bin assets/us/mapfs/geom/kmr_20_shape.bin assets/us/mapfs/geom/nok_11_shape.bin > /tmp/ndseam6.txt; then echo "FAIL: seam seed 6 passed"; exit 1; fi; grep -q "FAIL: mac_01 step 6" /tmp/ndseam6.txt; }
+[ "$fail" = 0 ]

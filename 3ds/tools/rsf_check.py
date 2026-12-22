@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 NEW3DS_KEYS = ("SystemModeExt", "CpuSpeed", "EnableL2Cache", "CanAccessCore2")
-PM64_SHA1 = "7a6b7a8c509d3ac773228b249d7f725e98b4df7b"  # the original N3DS rsf (before PM_HEADER)
+PM64_SHA1 = "0a24402aec5b84c879c57de8fc613df7b32dca00"  # the N3DS rsf (PIPE11: EnableCompress false; was 7a6b7a8c before PIPE11)
 
 fails = []
 
