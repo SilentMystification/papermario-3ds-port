@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/../.." || exit 2
 seed=0; [ "$1" = --seed ] && seed=1; fail=0
 RE='f32tof24\(|Mtx_Multiply\(|nd_mtx_pcomp\(|nd_mtx_cmul\(|nd_mtx_mul\(|FLOATUNIFORM_CONFIG|C3D_FVUnif(Set|Mtx4x4)\('
-WANT="3ds/include/nd.h=3 3ds/src/nd_mtx.c=8 3ds/src/nd_tmpl.c=3 3ds/src/pm_gpu.c=14 "
+WANT="3ds/include/nd.h=3 3ds/src/nd_mtx.c=8 3ds/src/nd_tmpl.c=3 3ds/src/pm_gpu.c=11 "
 sites=$( { grep -nE "$RE" 3ds/src/*.c 3ds/src/*.h 3ds/include/*.h; [ $seed = 1 ] && echo "3ds/src/nd_emit.c:1:f32tof24(seed)"; } | cut -d: -f1 | LC_ALL=C sort | uniq -c | awk '{printf "%s=%s ", $2, $1}')
 [ "$sites" = "$WANT" ] || { echo "seamlint FAIL sites: $sites(want $WANT)"; fail=1; }
 up=$(grep -nE 'one\(o, 0x2C0|0x2C0u \| 0xF|FLOATUNIFORM_CONFIG' 3ds/src/*.c)
