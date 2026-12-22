@@ -15,7 +15,7 @@
 set -e
 [ -n "$PM_PCWRAP" ] || { . "$(dirname "$0")/tools/cpu_pool.sh"; pc_wrap "$0" "$@"; } # PCWRAP: low priority (cpu_pool.sh)
 cd "$(dirname "$0")/.."
-sh 3ds/tools/disk_guard.sh || exit $? # DISKGC: free space check first (cleanup below 40 GB, stop below 15 GB)
+sh 3ds/tools/disk_guard.sh >&2 || exit $? # TESTFIX: its disk line goes to stderr (stdout is the key with PM_KEY_ONLY); DISKGC: free space check first (cleanup below 40 GB, stop below 15 GB)
 TB=$(date +%s)
 # WTASSETS: assets/us and ver/us/build are git-ignored ROM-derived inputs, read from the main worktree when this one has none.
 MAIN_ROOT=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)

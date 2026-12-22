@@ -5,6 +5,9 @@
 #   read id misses; a changed id of an unread file hits; a changed stored byte misses and removes the entry; PM_CACHE=check misses.
 # 2 inc_scan: an include in an #if 0 branch counts; every -I folder counts (a shadowing header); an include by macro exits 3.
 # 3 asset stat cache: a reused id needs size and mtime equal; a racy file (mtime within 2 s of the scan) is hashed again.
+# TESTFIX: the unit stores its own entries with gc_put, and gc_put writes nothing under PM_CACHE=off (a cold run): the unit
+# runs with the cache on, so its store and its lookups are the ones it tests.
+PM_CACHE=on; export PM_CACHE
 T=/tmp/buildkey; rm -rf $T; mkdir -p $T/gc $T/out $T/w/a
 R=$(pwd); fail() { echo "buildkey FAIL: $1"; rm -rf $T; exit 1; }
 OUT=$T/out; MAIN_ROOT=$T; GENCACHE_DIR=$T/gc

@@ -203,6 +203,9 @@ else
     cp "$ROOT/3ds/tools/gencache.sh" "$GCS"
 fi
 export GENCACHE_DIR="$pt_T/gc"
+# TESTFIX: this stage stores its own entry; gc_put writes nothing under PM_CACHE=off (a cold run). The stage runs with the cache on
+# and the run's value is put back after it.
+PM_CACHE_RUN=${PM_CACHE:-on}; PM_CACHE=on; export PM_CACHE
 printf 'cache payload\n' > "$pt_T/cf1.txt"
 ( . "$GCS"; gc_put g K1 f.txt:"$pt_T/cf1.txt" ) || die "gc_put of a cache entry"
 dk=$( . "$GCS"; gc_dir g K1 )
@@ -210,6 +213,7 @@ printf 'corrupt\n' > "$dk/f.txt"
 ( . "$GCS"; gc_get g K1 f.txt:"$pt_T/cf2.txt" ) 2>/dev/null; r=$?
 [ "$r" = 1 ] || die "a stale cache entry (content differs from out.sha1) is a hit (rc $r)"
 [ ! -d "$dk" ] || die "a stale cache entry was not removed"
+PM_CACHE=$PM_CACHE_RUN; export PM_CACHE
 ok
 
 stage key
