@@ -131,5 +131,37 @@ p=no
 if [ "$rc" = 0 ] && [ $((t1 - t0)) -lt 5 ] && ! grep -q "post_merge" "$OUT"; then p=yes; fi
 result $p "(i) no post-merge queue: merge_row took $((t1 - t0)) s rc=$rc"
 
+# (m) PIPE10: the build and the host gate run in parallel. Each stub waits (cap 10 s) for the other to start; the build
+# stub writes $T/overlap only when the host stub started while the build still ran. Sequential stages: no overlap file.
+cat > "$T/bstub.sh" <<'STUB'
+#!/bin/sh
+touch "$HS_T/b_started"; n=0
+while [ ! -f "$HS_T/h_started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+[ -f "$HS_T/h_started" ] && touch "$HS_T/overlap"
+exit 0
+STUB
+cat > "$T/hstub.sh" <<'STUB'
+#!/bin/sh
+n=0; while [ ! -f "$HS_T/b_started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+touch "$HS_T/h_started"; exit 0
+STUB
+export HS_T="$T"
+mk m; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; echo m > main.txt; git add main.txt; git commit -q -m "main: m"
+PM_FG_BUILD="sh $T/bstub.sh" PM_FG_HOST="sh $T/hstub.sh" sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 0 ] && [ -f "$T/overlap" ] && [ -f g.txt ]; then p=yes; fi
+result $p "(m) build and host gate stages overlap: rc=$rc"
+rm -f "$T/b_started" "$T/h_started" "$T/overlap"
+
+# (n) PIPE10 seeded fault: the build fails while the host stage runs in parallel: exit 11, the build is named, main unchanged
+mk n; git checkout -q -b X; echo g > g.txt; git add g.txt; git commit -q -m "X: g"
+git checkout -q main; echo m > main.txt; git add main.txt; git commit -q -m "main: m"
+before=$(git rev-parse HEAD)
+PM_FG_BUILD=false sh "$SCRIPT" X "$MSG" > "$OUT" 2>&1; rc=$?
+p=no
+if [ "$rc" = 11 ] && [ "$(git rev-parse HEAD)" = "$before" ] && grep -q "gate build failed" "$OUT"; then p=yes; fi
+result $p "(n) failing build with parallel host: exit 11, main unchanged rc=$rc"
+
 if [ "$pass" = "$n" ]; then echo "mergerow: $pass/$n PASS"; exit 0; fi
 echo "mergerow: $pass/$n PASS"; exit 1

@@ -68,25 +68,34 @@ for p in $(git -C "$gwt" ls-files -s | awk '$1 == 160000 {print $4}'); do
         echo "merge_row: refused: kit $p checkout in the gate tree failed or timed out (MR_GIT_TIMEOUT ${MR_GIT_TIMEOUT:-120} s); main unchanged" >&2; exit 11; }
 done
 
-# 4. gate on the merged tree. Scope: pipeline and kitguard only when a tool, a test, the kit, build.sh or docker changed.
-gate() { # <stage> <command>
-    s=$(date +%s)
-    PM_ROW=merge PM_LANE=merge sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1 || {
-        echo "merge_row: refused: gate $1 failed (output $out/merge_fg_$1_$row.txt); main unchanged" >&2; exit 11; }
-    eval "g_$1=$(( $(date +%s) - s ))"
-}
+# 4. gate on the merged tree. PIPE10: build, host and tests run in parallel (none reads the build output); c0gate waits
+# for the build only. Gate time = max(build, host, tests) + c0gate. A stage writes its rc and seconds to $tmpd.
+# Scope: pipeline and kitguard only when a tool, a test, the kit, build.sh or docker changed.
 # the daily audit (pm.d/audit.sh) turns the gate cache off after a FAIL; the merge still lands or is refused by its own gate
 [ -f "$out/gate_nocache" ] && export PM_CACHE=off
-gate build "${PM_FG_BUILD:-sh 3ds/build.sh}"
+g_build=0; g_c0=0; g_host=0; g_tests=0; scope=src
+git diff --name-only "$pre" HEAD | grep -Eq '^(3ds/tools/|3ds/tests/|libs/ctr-devkit|3ds/build\.sh|docker/)' && scope=tools
+gate_bg() { # <stage> <command>: background; rc and seconds go to $tmpd/rc_<stage> and $tmpd/g_<stage>
+    ( s=$(date +%s); PM_ROW=merge PM_LANE=merge sh -c "$2" > "$out/merge_fg_$1_$row.txt" 2>&1; echo $? > "$tmpd/rc_$1"
+      echo $(( $(date +%s) - s )) > "$tmpd/g_$1" ) &
+}
+gate_bg build "${PM_FG_BUILD:-sh 3ds/build.sh}"; pb=$!
+gate_bg host "${PM_FG_HOST:-sh 3ds/tools/nd_host_test.sh}"
+[ "$scope" = tools ] && gate_bg tests "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}"
+wait "$pb"
+gate_rc() { # <stage>: refuse (exit 11) when the stage rc is not 0; sets g_<stage> from its seconds
+    [ "$(cat "$tmpd/rc_$1" 2>/dev/null)" = 0 ] || { wait; echo "merge_row: refused: gate $1 failed (output $out/merge_fg_$1_$row.txt); main unchanged" >&2; exit 11; }
+    eval "g_$1=$(cat "$tmpd/g_$1")"
+}
+gate_rc build
 s=$(date +%s)
 sh -c "${PM_FG_C0:-python3 3ds/tools/c0gate.py build3ds/lane-merge/pm_3ds.elf}" > "$out/merge_fg_c0_$row.txt" 2>&1
 case "$(tail -n 1 "$out/merge_fg_c0_$row.txt")" in "c0gate calls 0 interp 0 state 0") ;; *)
-    echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
+    wait; echo "merge_row: refused: gate c0gate failed (output $out/merge_fg_c0_$row.txt); main unchanged" >&2; exit 11 ;; esac
 g_c0=$(( $(date +%s) - s ))
-gate host "${PM_FG_HOST:-sh 3ds/tools/nd_host_test.sh}"
-g_tests=0; scope=src
-git diff --name-only "$pre" HEAD | grep -Eq '^(3ds/tools/|3ds/tests/|libs/ctr-devkit|3ds/build\.sh|docker/)' && scope=tools
-if [ "$scope" = tools ]; then gate tests "${PM_FG_TESTS:-sh 3ds/tests/pipeline/run.sh all && sh 3ds/tests/kitguard/run.sh}"; fi
+wait
+gate_rc host
+[ "$scope" = tools ] && gate_rc tests
 
 # 5. land: main moves to the merged tree, only when main is still where the gate started
 cd "$top" || exit 2
