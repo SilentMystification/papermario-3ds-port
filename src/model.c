@@ -2205,6 +2205,7 @@ void mdl_create_model(ModelBlueprint* bp, s32 unused) {
     }
 
     (*gCurrentModels)[modelIdx] = model = heap_malloc(sizeof(*model));
+    ASSERT(model != nullptr);
     model->flags = bp->flags | MODEL_FLAG_VALID;
     model->modelID = TreeIterPos;
     model->serial = pm_interp_serial(); /* FLKRX5: a new interp node per model, also when the list slot is reused */
@@ -3335,6 +3336,7 @@ void mdl_make_transform_group(u16 modelID) {
         }
 
         (*gCurrentTransformGroups)[i] = newMtg = heap_malloc(sizeof(*newMtg));
+        ASSERT(newMtg != nullptr);
         newMtg->flags = TRANSFORM_GROUP_FLAG_VALID;
         newMtg->serial = pm_interp_serial(); /* FLKRX5 */
         newMtg->groupModelID = modelID;
@@ -3434,6 +3436,7 @@ void clone_model(u16 srcModelID, u16 newModelID) {
     }
 
     (*gCurrentModels)[i] = newModel = heap_malloc(sizeof(*newModel));
+    ASSERT(newModel != nullptr);
     *newModel = *srcModel;
     newModel->modelID = newModelID;
     newModel->serial = pm_interp_serial(); /* FLKRX5: the copy is a new object, not the source */

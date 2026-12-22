@@ -106,6 +106,7 @@ s32 load_entity_model(EntityModelScript* cmdList) {
     ASSERT(i < MAX_ENTITY_MODELS);
 
     (*gCurrentEntityModelList)[i] = newEntityModel = heap_malloc(sizeof(*newEntityModel));
+    ASSERT(newEntityModel != nullptr);
     newEntityModel->serial = pm_interp_serial(); /* FLKRX6 */
     entityModelCount = &gEntityModelCount;
     (*entityModelCount)++;
@@ -146,6 +147,7 @@ s32 ALT_load_entity_model(EntityModelScript* cmdList) {
     {
         s32* entityModelCount;
         (*gCurrentEntityModelList)[i] = newEntityModel = heap_malloc(sizeof(*newEntityModel));
+        ASSERT(newEntityModel != nullptr);
         newEntityModel->serial = pm_interp_serial(); /* FLKRX6 */
         entityModelCount = &gEntityModelCount;
         (*entityModelCount)++;

@@ -1265,6 +1265,7 @@ s32 create_entity(EntityBlueprint* bp, ...) {
     }
 
     (*gCurrentEntityListPtr)[listIndex] = entity = heap_malloc(sizeof(*entity));
+    ASSERT(entity != nullptr);
     mem_clear(entity, sizeof(*entity));
     entity->serial = pm_interp_serial(); /* FLKRX3: a new interp node per spawn, also when the heap block is reused */
     entity->dataBuf.any = nullptr;
@@ -1351,6 +1352,7 @@ s32 create_shadow_from_data(ShadowBlueprint* bp, f32 x, f32 y, f32 z) {
     ASSERT(i < ARRAY_COUNT(*gCurrentShadowListPtr));
 
     shadow = heap_malloc(sizeof(*shadow));
+    ASSERT(shadow != nullptr);
     (*gCurrentShadowListPtr)[i] = shadow;
     mem_clear(shadow, sizeof(*shadow));
     shadow->serial = pm_interp_serial(); /* FLKRX3: a new interp node per spawn, also when the heap block is reused */
