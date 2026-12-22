@@ -180,7 +180,7 @@ stage gfx-table
 # every unit are text of this script (self) or of the image (img). PM_HOSTSEL=all runs every unit and fails a unit that had a hit but fails now (the daily audit, 3ds/tools/pm.d/audit.sh).
 PY=python; command -v python >/dev/null 2>&1 || PY=python3; command -v py >/dev/null 2>&1 && PY="py -3"
 HS=$MAINR/build3ds/hostsel; HSR=build3ds/out/hs_run_$RUN; rm -rf $HSR; mkdir -p $HSR/hd $HSR/rt
-write_k0() { printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/hostd_unit.sh 3ds/tools/host_prep.sh | sha1sum | cut -c1-40)" "assets $AHASH" "rk $(rk_id)" "gfx $( [ -n "$GE" ] && sha1sum < "$GE/key.txt" | cut -c1-40 || echo pending)" > $HSR/k0.txt; }
+write_k0() { printf '%s\n' "hostsel v2" "img $IMG_ID" "runner $(cat 3ds/tools/hostd_unit.sh 3ds/tools/host_prep.sh 3ds/tools/host_sched.py 3ds/tools/nd_host_test.sh | sha1sum | cut -c1-40)" "assets $AHASH" "rk $(rk_id)" "gfx $( [ -n "$GE" ] && sha1sum < "$GE/key.txt" | cut -c1-40 || echo pending)" > $HSR/k0.txt; }
 write_k0
 if [ -n "$UNIT" ]; then echo "$UNIT" > $HSR/units.txt; else { echo inline; for t in 3ds/tests/host.d/*.sh; do [ -f "$t" ] && echo "$t"; done; } > $HSR/units.txt; fi
 : > $HSR/hits.txt
