@@ -17,11 +17,14 @@ cleanup() { cp "$D/src.bak" "$SRC"; }
 trap cleanup EXIT
 export PM_ROW=$LANE PM_LANE=$LANE PM_BUILD_SLOTS=1
 fail() { echo "buildcount: FAIL $1"; exit 1; }
-sh 3ds/build.sh > "$D/a.txt" 2>&1 || fail "first build exit $?: see $D/a.txt"
-# B: unchanged tree
+# A: PM_BUILD_REV=HEAD takes the real path (no artifact hit, no skip): the workspace is synced to this tree
+PM_BUILD_REV=HEAD sh 3ds/build.sh > "$D/a.txt" 2>&1 || fail "first build exit $?: see $D/a.txt"
+# B: unchanged tree: no key file, so the build takes the artifact path; ninja finds nothing to do
+rm -f "$OUT/build_key.txt"
 sh 3ds/build.sh > "$D/b.txt" 2>&1 || fail "second build exit $?: see $D/b.txt"
-grep -q "build up to date" "$D/b.txt" || grep -q "^build: cached" "$D/b.txt" || fail "unchanged tree did not skip: see $D/b.txt"
-n=$(grep -c -E "Building|Linking|makerom|Generating" "$D/b.txt"); [ "$n" = 0 ] || fail "unchanged tree ran $n compile or pack lines: see $D/b.txt"
+n=$(grep -c -E "\] (Building|Linking|Generating pm_)|makerom" "$D/b.txt")
+# ninja step lines only (cmake configure lines are not steps)
+[ "$n" = 0 ] || fail "unchanged tree ran $n compile or pack lines: see $D/b.txt"
 cp "$OUT/pm_3ds.elf" "$D/elf.before"
 # C: one-line change in one .c file
 # the value is new every run: a repeated tree is an artifact hit (PIPE9), not a compile
