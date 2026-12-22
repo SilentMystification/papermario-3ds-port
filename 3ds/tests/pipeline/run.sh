@@ -1,9 +1,10 @@
 #!/bin/sh
 # PIPETEST pipeline e2e (ws_PIPETEST): the REAL scripts in the real order against a temp fixture repo with a kit submodule
 # (3ds/tests/pipetest/fixture.sh). Run from the repo root (git on the host; the host image has no git):
-#   sh 3ds/tests/pipeline/run.sh          the real run: stages below, each prints "stage <name>: ok"
+#   sh 3ds/tests/pipeline/run.sh          real: e2e plus the docker tests (artcache, cachekey, buildcount); each stage prints "stage <name>: ok"
 #   sh 3ds/tests/pipeline/run.sh seed <name>   the real run with one seeded fault; it must fail at the named stage
-#   sh 3ds/tests/pipeline/run.sh all      the real run, then every seed (each must fail at its stage)
+#   sh 3ds/tests/pipeline/run.sh e2e      the fixture run only (no docker build; the gate tests stage)
+#   sh 3ds/tests/pipeline/run.sh all      the e2e run, then every seed (each must fail at its stage; no docker build)
 # Seeds added for past failures: stale (gc_ok accepts an entry without the hash check: cache), otherkit (the kit blobs of the key come
 # from the kit folder, not the gitlink commit: key). Kit only in a worktree store (merge).
 # Stages: wt (wt_new.sh row, commit, kit commit in the worktree), dirty (merge_row refuses a dirty main, rc 2), lostkit
@@ -16,15 +17,16 @@ cd "$ROOT" || exit 2
 self="$ROOT/3ds/tests/pipeline/run.sh"
 
 mode=${1:-real}
+# PIPE11b: real = e2e + the docker builds (artcache, cachekey, buildcount); e2e = the fixture run only (the gate tests stage: the gate build covers the real build)
 if [ "$mode" = all ]; then
     # PIPE6: the real run and every seed run in parallel (xargs -P 13, not the cpu pool: a test grant would wait behind
     # build jobs of class build). Each run has its own fixture (pt_T); each writes its output and rc to one file.
     rc=0
     od=$(mktemp -d) || exit 2
     export self od
-    { echo real; for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload unitfail:unitfail; do echo "${s%%:*}"; done; } \
-        | xargs -P 13 -I{} sh -c 'if [ "$1" = real ]; then sh "$self" > "$od/$1.out" 2>&1; else sh "$self" seed "$1" > "$od/$1.out" 2>&1; fi; echo $? > "$od/$1.rc"' _ {}
-    r=$(cat "$od/real.rc" 2>/dev/null); if [ "$r" = 0 ]; then echo "pipeline e2e real run: ok"; else echo "pipeline e2e real run: rc ${r:-none}"; tail -n 6 "$od/real.out"; rc=1; fi
+    { echo e2e; for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload unitfail:unitfail; do echo "${s%%:*}"; done; } \
+        | xargs -P 13 -I{} sh -c 'if [ "$1" = e2e ]; then sh "$self" e2e > "$od/$1.out" 2>&1; else sh "$self" seed "$1" > "$od/$1.out" 2>&1; fi; echo $? > "$od/$1.rc"' _ {}
+    r=$(cat "$od/e2e.rc" 2>/dev/null); if [ "$r" = 0 ]; then echo "pipeline e2e run: ok"; else echo "pipeline e2e run: rc ${r:-none}"; tail -n 6 "$od/e2e.out"; rc=1; fi
     nseed=0; ncaught=0
     for s in dirty:merge brokenfixture:brokenfixture nokitmain:lostkit stale:cache otherkit:key wtgc:wtgc setE:hostrun norc:hostrun nopre:preload unitfail:unitfail; do
         n=${s%%:*}; st=${s#*:}; nseed=$((nseed + 1))
@@ -41,6 +43,10 @@ if [ "$mode" = all ]; then
 fi
 # PIPE9: the artifact store (one build per tree): a fake build counts its calls (3ds/tests/artcache/run.sh)
 if [ "$mode" = real ]; then sh "$ROOT/3ds/tests/artcache/run.sh" > "$ROOT/build3ds/out/artcache.txt" 2>&1 || { echo "PIPELINE FAIL stage artcache: see build3ds/out/artcache.txt"; tail -n 5 "$ROOT/build3ds/out/artcache.txt"; exit 1; }; echo "stage artcache: ok"; fi
+# PIPE11: two worktrees of one commit give one artifact key (a docker build of the image: real mode only)
+if [ "$mode" = real ]; then sh "$ROOT/3ds/tests/cachekey/run.sh" > "$ROOT/build3ds/out/cachekey.txt" 2>&1 || { echo "PIPELINE FAIL stage cachekey: see build3ds/out/cachekey.txt"; tail -n 5 "$ROOT/build3ds/out/cachekey.txt"; exit 1; }; echo "stage cachekey: ok"; fi
+# PIPE11: an unchanged tree runs no step; a one-line change runs one object, the link and the pack (3ds/tests/buildcount)
+if [ "$mode" = real ]; then sh "$ROOT/3ds/tests/buildcount/run.sh" > "$ROOT/build3ds/out/buildcount.txt" 2>&1 || { echo "PIPELINE FAIL stage buildcount: see build3ds/out/buildcount.txt"; tail -n 5 "$ROOT/build3ds/out/buildcount.txt"; exit 1; }; echo "stage buildcount: ok"; fi
 seed=""
 if [ "$mode" = seed ]; then seed=${2:?usage: run.sh seed <dirty|brokenfixture|stale|otherkit|wtgc|setE|norc|nopre>}; fi
 . "$ROOT/3ds/tests/pipetest/fixture.sh"
@@ -116,6 +122,15 @@ esac
 [ "$(pt_kit_head "$M")" = "$(pt_gitlink "$M")" ] || die "main kit folder is not at the gitlink of main HEAD after the merge"
 [ "$(pt_kit_head "$M")" = "$KA" ] || die "main kit folder is not the row kit commit $KA"
 pt_git -C "$M/libs/ctr-devkit" cat-file -e "$KA" || die "kit commit $KA is not in main's store after the merge"
+ok
+
+stage gatekit
+# PIPE11b: the gate worktree has the kit checked out at the gitlink of the merged commit (merge_row.sh step 3, the local URL
+# init): the key of the gate build reads the kit blobs of that commit, so it equals main's key. The stub build records the kit HEAD.
+(cd "$M" && pt_git checkout -q -b rowK main && printf 'row K\n' > rowK.txt && pt_git add rowK.txt && pt_git commit -q -m "row K" && pt_git checkout -q main) || die "fixture: row K"
+(cd "$M" && PM_FG_BUILD="git -C libs/ctr-devkit rev-parse HEAD > '$pt_T/gatekit.txt'" sh 3ds/tools/merge_row.sh rowK > "$pt_T/mkit.txt" 2>&1); r=$?
+[ "$r" = 0 ] || die "merge_row rowK rc $r (output $pt_T/mkit.txt)"
+[ "$(cat "$pt_T/gatekit.txt" 2>/dev/null)" = "$(pt_gitlink "$M")" ] || die "the gate kit checkout is not the gitlink of main: $(cat "$pt_T/gatekit.txt" 2>/dev/null) vs $(pt_gitlink "$M")"
 ok
 
 stage gatefail
