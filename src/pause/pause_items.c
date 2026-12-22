@@ -1,6 +1,7 @@
 #include "pause_common.h"
 #include "message_ids.h"
 #include "nd_st.h"
+#include "pm_interp_fi.h" /* FLK9: the item name text is an anchor (its translate moves with the icon of the row) */
 
 #if VERSION_PAL
 extern u8 D_PAL_80271B30[4];
@@ -271,14 +272,22 @@ void pause_items_draw_contents(MenuPanel* menu, s32 baseX, s32 baseY, s32 width,
                 }
 
                 if (i == 0) {
+                    /* FLK9: the name is an interp anchor keyed by the item index (the icon of the row is a hud element anchor): the name
+                     * and the icon get the same scroll step, so they do not split while the list moves. */
                     if (isNone) {
+                        pm_anchor_begin("pause_items_text", totalItemIndex, sp6C + pause_items_scroll_offset_x(posX) + itemOffsetX,
+                                        sp70 + pause_items_scroll_offset_y(posY) + itemOffsetY);
                         draw_msg(pause_get_menu_msg(PAUSE_MSG_BAGDE_DESC_NONE), sp6C + pause_items_scroll_offset_x(posX) + itemOffsetX,
                                 sp70 + pause_items_scroll_offset_y(posY) + itemOffsetY, 255, palette, style);
+                        pm_anchor_end();
                     } else {
                         if (gItemTable[itemID].nameMsg) {
                             if (gItemTable[itemID].nameMsg > 0) {
+                                pm_anchor_begin("pause_items_text", totalItemIndex, sp6C + pause_items_scroll_offset_x(posX) + itemOffsetX,
+                                                sp70 + pause_items_scroll_offset_y(posY) + itemOffsetY);
                                 draw_msg(gItemTable[itemID].nameMsg, sp6C + pause_items_scroll_offset_x(posX) + itemOffsetX,
                                         sp70 + pause_items_scroll_offset_y(posY) + itemOffsetY, 255, palette, style);
+                                pm_anchor_end();
                             }
                         }
                     }
